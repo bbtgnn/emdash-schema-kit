@@ -26,6 +26,8 @@ coverage/
 .turbo/
 .vite/
 .cache/
+.spike-tmp/
+.spike-tmp2/
 
 # editor
 .idea/
