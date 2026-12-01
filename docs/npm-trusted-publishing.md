@@ -2,7 +2,7 @@
 
 Publish from GitHub Actions **without** a long-lived `NPM_TOKEN`. npm exchanges a short-lived GitHub OIDC token for publish rights.
 
-**Requirements:** Node ≥ 22.14, npm ≥ 11.5.1, public repo, GitHub-hosted runners.  
+**Requirements:** Node ≥ 22.14 (CI uses 22.22.2+), npm ≥ 11.5.1 (CI pins `npm@11`, not `npm@latest` — npm 12 needs newer Node), public repo, GitHub-hosted runners.  
 **Workflow:** `.github/workflows/publish-packages.yml` (`permissions.id-token: write`, no `NODE_AUTH_TOKEN` on publish).
 
 ## Interactive setup

@@ -254,7 +254,7 @@ stage "Confirm OIDC workflow is on main"
 say ".github/workflows/publish-packages.yml must include:"
 note "  permissions: id-token: write"
 note "  no NODE_AUTH_TOKEN / NPM_TOKEN on the publish step"
-note "  Node ≥ 22.14 and npm ≥ 11.5.1"
+  note "  Node ≥ 22.14 (CI: 22.22.2) and npm ≥ 11.5.1 (CI pins npm@11)"
 pause "Confirm that commit is on origin/main."
 
 stage "First OIDC publish"
