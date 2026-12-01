@@ -48,17 +48,22 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          # npm@12+ needs Node ^22.22.2 || ^24.15 || >=26; keep a current Node 22.
-          node-version: "22.22.2"
-          # Avoid restoring a cached store that might inject a registry auth token.
-          registry-url: https://registry.npmjs.org
+          # Trusted publishing needs Node >= 22.14. Prefer 24 so bundled tooling
+          # is current; do NOT set registry-url here — it injects a dummy
+          # NODE_AUTH_TOKEN that breaks `npm install -g` and can bypass OIDC.
+          node-version: "24"
 
       - name: Ensure npm supports trusted publishing
         run: |
-          # Trusted publishing needs npm >= 11.5.1. Do not use npm@latest:
-          # npm 12 requires Node ^22.22.2 || ^24.15 || >=26.
-          npm install -g npm@11
+          set -euo pipefail
+          unset NODE_AUTH_TOKEN NPM_TOKEN || true
           node -v
+          npm -v
+          # Trusted publishing needs npm >= 11.5.1. Pin 11.5.1 (not @latest /
+          # npm 12) for predictable engines.
+          if ! npm -v | grep -Eq '^11\.(5|[6-9]|[1-9][0-9])|^1[2-9]\.|^[2-9][0-9]\.'; then
+            npm install -g npm@11.5.1 --no-fund --no-audit
+          fi
           npm -v
           node <<'EOF'
           const [maj, min] = process.versions.node.split(".").map(Number);
