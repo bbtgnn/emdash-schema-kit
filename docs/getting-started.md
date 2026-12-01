@@ -6,24 +6,28 @@ Install and run **emdash-schema-kit** against an EmDash **1.6.0** site.
 
 ---
 
-## 0. Install from GitHub Packages (consumers)
+## 0. Install from npm (consumers)
 
-Packages live on **GitHub Packages** under the `@bbtgnn` scope (owner-bound; not `@emdash-schema-kit` on GHP).
+Packages are on **npmjs.org**. No `.npmrc` and no PAT for install (or for consumer CI).
 
-Project `.npmrc`:
-
-```ini
-@bbtgnn:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
-```
-
-Set `NODE_AUTH_TOKEN` to a GitHub PAT with `read:packages`. Publishing (maintainers / Actions) needs `write:packages`; this repo’s Actions use `GITHUB_TOKEN` with `packages: write`.
+Recommended (umbrella — core + CLI + plugin):
 
 ```bash
-pnpm add @bbtgnn/emdash-schema-kit-core @bbtgnn/emdash-schema-kit-cli @bbtgnn/emdash-schema-kit-plugin
+pnpm add @bbtgnn/emdash-schema-kit
 ```
 
-Semver: packages ship as a set; first release is `0.1.0` on tag `v0.1.0`. See the root README for bump rules.
+```ts
+import { buildFromDefinitions } from "@bbtgnn/emdash-schema-kit";
+import schemaKit from "@bbtgnn/emdash-schema-kit/plugin";
+```
+
+```bash
+pnpm exec schema-kit --help
+```
+
+Advanced: install individual packages (`@bbtgnn/emdash-schema-kit-core`, `-cli`, `-plugin`, `-openapi`) if you only need a subset.
+
+Semver: packages ship as a set; first **npmjs** release is `0.1.1` on tag `v0.1.1`. See the root README for bump rules. (GitHub Packages is no longer the publish target.)
 
 ---
 
@@ -142,10 +146,10 @@ In this monorepo, depend on workspace packages from the site or a kit package:
 "@bbtgnn/emdash-schema-kit-plugin": "workspace:*"
 ```
 
-From GitHub Packages (consumer apps):
+From npm (consumer apps) — prefer the umbrella:
 
 ```bash
-pnpm add @bbtgnn/emdash-schema-kit-core @bbtgnn/emdash-schema-kit-cli @bbtgnn/emdash-schema-kit-plugin
+pnpm add @bbtgnn/emdash-schema-kit
 ```
 
 Wire the plugin into EmDash (example already does this):
@@ -216,7 +220,7 @@ pnpm schema-kit check --env local --root <kit-root>
 
 PR: lint, typecheck, tests, `check --local`, boot example site / e2e, post `plan` comment.  
 Deploy: `migrate` → deploy app → `check` (GitHub Environment gate when migrate exits `3`).  
-Publish: tag `vX.Y.Z` → `.github/workflows/publish-packages.yml` → GitHub Packages.
+Publish: tag `vX.Y.Z` → `.github/workflows/publish-packages.yml` → npmjs.org (`NPM_TOKEN`).
 
 Details: [`ci-staging.md`](./ci-staging.md), workflows under `.github/workflows/`.
 

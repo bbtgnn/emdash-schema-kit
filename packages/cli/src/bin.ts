@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createRequire } from "node:module";
 import { getPackageName, type SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
 import { runCheckEnv } from "./check/run-check-env.js";
 import { runCheckLocal } from "./check/run-check-local.js";
@@ -9,7 +10,7 @@ import { runGenerate } from "./generate/run-generate.js";
 import { runMigrate } from "./migrate/run-migrate.js";
 import { runPlan } from "./plan/run-plan.js";
 
-const VERSION = "0.1.0";
+const VERSION = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 
 const help = `schema-kit ${VERSION}
 

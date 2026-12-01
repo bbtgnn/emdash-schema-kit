@@ -1,0 +1,49 @@
+{
+	"name": "@bbtgnn/emdash-schema-kit",
+	"version": "0.1.1",
+	"description": "EmDash schema-kit umbrella — core DSL, CLI, and sandboxed plugin",
+	"type": "module",
+	"bin": {
+		"schema-kit": "./bin/schema-kit.mjs"
+	},
+	"exports": {
+		".": {
+			"types": "./index.d.ts",
+			"import": "./index.js"
+		},
+		"./plugin": {
+			"types": "./plugin.d.ts",
+			"import": "./plugin.js"
+		}
+	},
+	"files": [
+		"bin",
+		"index.js",
+		"index.d.ts",
+		"plugin.js",
+		"plugin.d.ts",
+		"README.md"
+	],
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/bbtgnn/emdash-schema-kit.git",
+		"directory": "packages/schema-kit"
+	},
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org"
+	},
+	"dependencies": {
+		"@bbtgnn/emdash-schema-kit-cli": "workspace:*",
+		"@bbtgnn/emdash-schema-kit-core": "workspace:*",
+		"@bbtgnn/emdash-schema-kit-plugin": "workspace:*"
+	},
+	"peerDependencies": {
+		"emdash": ">=1.6.0"
+	},
+	"peerDependenciesMeta": {
+		"emdash": {
+			"optional": true
+		}
+	}
+}

@@ -6,39 +6,40 @@ A sandboxed plugin holds the migration **ledger**, **lease lock**, and **drift**
 
 ## Status
 
-Installable from **GitHub Packages** under `@bbtgnn/emdash-schema-kit-*` (scope matches the GitHub owner; the brand scope `@emdash-schema-kit` is not used on GHP). First live line ships when tag `v0.1.0` is pushed (see Versioning).
+Installable from **[npmjs.org](https://www.npmjs.com)** (no `.npmrc`, no PAT). Prefer the umbrella **`@bbtgnn/emdash-schema-kit`**. First npmjs line is **`0.1.1`** (tag `v0.1.1`). Older GitHub Packages builds are **no longer published**.
 
 ## Install (consumers)
 
-Add a project `.npmrc`:
-
-```ini
-@bbtgnn:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```bash
+pnpm add @bbtgnn/emdash-schema-kit
 ```
 
-Auth:
+That pulls **core**, **cli** (`schema-kit` bin), and **plugin**. Usage:
 
-- Local / CI outside this repo: a GitHub PAT with `read:packages` (and `write:packages` only if you publish)
-- GitHub Actions in this repo: `GITHUB_TOKEN` with `packages: write` (see publish workflow)
+```ts
+import { buildFromDefinitions } from "@bbtgnn/emdash-schema-kit";
+import schemaKit from "@bbtgnn/emdash-schema-kit/plugin";
+
+emdash({ sandboxed: [schemaKit] });
+```
 
 ```bash
-pnpm add @bbtgnn/emdash-schema-kit-core
-pnpm add @bbtgnn/emdash-schema-kit-cli
-pnpm add @bbtgnn/emdash-schema-kit-plugin
-# optional typed OpenAPI surfaces used by the CLI:
-pnpm add @bbtgnn/emdash-schema-kit-openapi
+pnpm exec schema-kit check --local --root <kit-root>
 ```
+
+Advanced: install individual packages (`@bbtgnn/emdash-schema-kit-core`, `-cli`, `-plugin`, `-openapi`) if you need a subset.
+
+Consumer CI needs **no** package-registry token. Maintainers: repo secret `NPM_TOKEN` (npm Automation token) for the publish workflow.
 
 ## Versioning
 
-- First line: all four packages at **`0.1.0`**, released together on git tag **`v0.1.0`**.
-- Tag `vX.Y.Z` must match `version` on all four packages before publish.
+- First **npmjs** line: umbrella + siblings at **`0.1.1`**, released together on git tag **`v0.1.1`**.
+- Tag `vX.Y.Z` must match `version` on all publishable packages before publish.
 - **patch** — bugfixes / docs-in-package, no public API or CLI flag change
 - **minor** — additive API / new CLI commands / non-breaking OpenAPI pin bumps
 - **major** — breaking DSL, CLI, or plugin contract
 
-Publish: push tag `v*` (or run **Publish packages** via `workflow_dispatch`).
+Publish: push tag `v*` (or run **Publish packages** via `workflow_dispatch`) after `NPM_TOKEN` is set.
 
 ## Quick start (example site)
 
@@ -65,6 +66,7 @@ Full walkthrough: **[docs/getting-started.md](docs/getting-started.md)**.
 
 | Package | Role |
 |---------|------|
+| `@bbtgnn/emdash-schema-kit` | **Umbrella** — depends on core + cli + plugin; `.` → core, `./plugin` → plugin, `schema-kit` bin |
 | `@bbtgnn/emdash-schema-kit-core` | DSL, validate, snapshot, diff, migration builder, seed emit |
 | `@bbtgnn/emdash-schema-kit-cli` | `schema-kit` bin: `generate`, `plan`, `migrate`, `check` |
 | `@bbtgnn/emdash-schema-kit-plugin` | Ledger / lock / drift + admin widget |

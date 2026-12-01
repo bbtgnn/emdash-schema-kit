@@ -2,13 +2,7 @@
 
 Sandboxed EmDash plugin for the schema-kit **ledger**, **lease lock**, and **drift** reporting. It never writes the CMS schema.
 
-## Install (GitHub Packages)
-
-```ini
-# project .npmrc
-@bbtgnn:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
-```
+## Install
 
 ```bash
 pnpm add @bbtgnn/emdash-schema-kit-plugin
@@ -20,7 +14,7 @@ import schemaKit from "@bbtgnn/emdash-schema-kit-plugin";
 emdash({ sandboxed: [schemaKit] });
 ```
 
-Auth: GitHub PAT with `read:packages` (Actions in this repo use `GITHUB_TOKEN` with `packages: write`). See the repo root README.
+Published on **npmjs.org** (no `.npmrc` / PAT). See the repo root README.
 
 ## Develop
 
@@ -38,7 +32,7 @@ To test against a running EmDash site, run `pnpm run dev` in this directory (reb
 
 ## Publish (maintainers)
 
-npm tarball publish to GitHub Packages is owned by the monorepo workflow `.github/workflows/publish-packages.yml` (tag `v*` or `workflow_dispatch`). Do not use the EmDash PDS scaffold `login`/`publish` flow for this kit.
+npmjs publish is owned by the monorepo workflow `.github/workflows/publish-packages.yml` (tag `v*` or `workflow_dispatch`; needs repo secret `NPM_TOKEN`). Do not use the EmDash PDS scaffold `login`/`publish` flow for this kit.
 
 ## Version bumps
 

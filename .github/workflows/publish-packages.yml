@@ -1,7 +1,8 @@
-# Publish @bbtgnn/emdash-schema-kit-* to GitHub Packages.
+# Publish @bbtgnn/emdash-schema-kit* to registry.npmjs.org.
 #
 # Triggers: push tag v*, or workflow_dispatch (optional dry_run).
-# Order: openapi → core → cli → plugin (dependency order).
+# Order: openapi → core → cli → plugin → umbrella (dependency order).
+# Requires repo secret NPM_TOKEN (npm Automation token with publish rights for @bbtgnn).
 
 name: Publish packages
 
@@ -18,7 +19,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: publish-packages-${{ github.ref }}
@@ -40,8 +40,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          registry-url: https://npm.pkg.github.com
-          scope: "@bbtgnn"
+          registry-url: https://registry.npmjs.org
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -67,6 +66,7 @@ jobs:
             packages/core/package.json
             packages/cli/package.json
             packages/plugin/package.json
+            packages/schema-kit/package.json
           )
           for pkg in "${pkgs[@]}"; do
             ver="$(node -p "require('./${pkg}').version")"
@@ -75,14 +75,7 @@ jobs:
               exit 1
             fi
           done
-          echo "Tag v${tag} matches all four package versions."
-
-      - name: Configure GitHub Packages auth
-        run: |
-          echo "@bbtgnn:registry=https://npm.pkg.github.com" >> .npmrc
-          echo "//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}" >> .npmrc
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          echo "Tag v${tag} matches all package versions."
 
       - name: Publish (dry-run)
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run
@@ -91,8 +84,9 @@ jobs:
           pnpm publish --filter @bbtgnn/emdash-schema-kit-core --dry-run --no-git-checks
           pnpm publish --filter @bbtgnn/emdash-schema-kit-cli --dry-run --no-git-checks
           pnpm publish --filter @bbtgnn/emdash-schema-kit-plugin --dry-run --no-git-checks
+          pnpm publish --filter @bbtgnn/emdash-schema-kit --dry-run --no-git-checks
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Publish
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
@@ -101,5 +95,6 @@ jobs:
           pnpm publish --filter @bbtgnn/emdash-schema-kit-core --no-git-checks
           pnpm publish --filter @bbtgnn/emdash-schema-kit-cli --no-git-checks
           pnpm publish --filter @bbtgnn/emdash-schema-kit-plugin --no-git-checks
+          pnpm publish --filter @bbtgnn/emdash-schema-kit --no-git-checks
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

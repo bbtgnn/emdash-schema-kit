@@ -1,6 +1,6 @@
 {
 	"name": "@bbtgnn/emdash-schema-kit-plugin",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"main": "dist/index.mjs",
 	"exports": {
@@ -27,8 +27,8 @@
 		"url": "git+https://github.com/bbtgnn/emdash-schema-kit.git"
 	},
 	"publishConfig": {
-		"registry": "https://npm.pkg.github.com",
-		"access": "public"
+		"access": "public",
+		"registry": "https://registry.npmjs.org"
 	},
 	"dependencies": {
 		"zod": "^3.25.76"
