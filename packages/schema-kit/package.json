@@ -1,6 +1,6 @@
 {
 	"name": "@bbtgnn/emdash-schema-kit",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "EmDash schema-kit umbrella — core DSL, CLI, and sandboxed plugin",
 	"type": "module",
 	"bin": {
