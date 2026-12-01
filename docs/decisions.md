@@ -1,0 +1,56 @@
+# emdash-schema-kit — Locked Decisions
+
+**Status:** Locked (2026-12-01). Changing any entry requires an explicit new decision recorded here.
+**Context:** [`../research/schema-kit-research-brief.md`](../research/schema-kit-research-brief.md), [`../research/emdash-content-model-integration.md`](../research/emdash-content-model-integration.md).
+**Plan:** [`architecture-and-plan.md`](./architecture-and-plan.md).
+
+## Product scope
+
+| ID | Decision | Rationale |
+|----|----------|-----------|
+| D-01 | EmDash collections, fields and block types are defined in TypeScript code; code is the single source of truth. | EmDash's admin and seed workflow has weak, unversioned schema evolution. |
+| D-02 | Admin **Content Types** editing is forbidden by policy. Only the CI token changes the schema. | Code-as-source-of-truth is only coherent if humans don't edit the live schema. |
+| D-03 | Target **EmDash 1.6.0**, pinned exactly. Upgrades are deliberate and re-verified against the OpenAPI document. | Undocumented behaviour and fast release cadence (1.0 → 1.6 in two months). |
+| D-04 | **Relations**: created only through reference fields (`validation.targetCollection` + `multiple`, or binding an existing `validation.relation`) and seed `relations`. No relation-definition updates or deletes. | The public REST contract has no relation-definition CRUD. |
+| D-05 | **Taxonomies are out of v1** DSL and migrations. Hand-maintained seed fragments may still carry them. | Scope control; taxonomies have their own per-locale lifecycle. |
+| D-06 | Menus, redirects, widget areas, sections and bylines are out of v1 migrations (seed passthrough only). | They're site data, not content-model schema. |
+| D-07 | **MVP = M0–M7** (schema pipeline + content backfills). Simple backfills are automated; complex ones may be human/agent-authored under kit guidance. | Schema-only first was provisional; backfills are required for expand→contract renames and needs-data-migration ops. |
+| D-08 | Block types: create plus compatible update in v1. Version activation and `migrateBlocks` come later. | Breaking block changes need a coordinated renderer deploy. |
+
+## Architecture
+
+| ID | Decision | Rationale |
+|----|----------|-----------|
+| A-01 | Do **not** let an ORM (Drizzle, Kysely, Prisma) own EmDash `ec_*` tables. | EmDash's `SchemaRegistry` owns the tables and their metadata; external DDL desynchronizes them. |
+| A-02 | Schema changes are applied by a **CLI through EmDash's documented schema REST API** (OpenAPI), as a deploy step. | It's the stable public contract and the REST handlers do the relation and cache work; this mirrors `emdash migrate`. |
+| A-03 | No native plugin calling undocumented internals (`SchemaRegistry`, handlers) for schema writes. | REST handler logic (relations, cache invalidation) isn't exported; there's breakage risk. |
+| A-04 | A **sandboxed EmDash plugin** is required from day one for the migration **ledger** (plugin storage) and **lease lock** (KV compare-and-set with a fence token), plus drift reporting. It never writes the schema. | Multi-instance-safe state stored inside EmDash, using public plugin APIs only. |
+| A-05 | Pipeline shape: TS definitions → normalized **snapshot** → **diff** against the previous committed snapshot → immutable, checksummed **migration** files of ordered REST operations. | Directus (snapshot/diff/HTTP) plus Prisma/Atlas (immutable history, checksums, CI gates). |
+| A-06 | Renames and unsupported changes use **expand → (backfill) → contract**. The kit never emits a native rename. | EmDash has no field rename. |
+| A-07 | Typed REST client: **openapi-typescript + openapi-fetch**, generated from the OpenAPI document of the pinned EmDash version, committed to the repo. | Lightweight and typed, with no runtime codegen. |
+| A-08 | The kit also **generates `seed.json`** (structure) from the definitions so fresh environments bootstrap to the current model. Fresh environments are baselined in the ledger, not re-migrated. | Seed only applies at first setup; it must match code. |
+
+## Operational policy
+
+| ID | Decision | Rationale |
+|----|----------|-----------|
+| P-01 | **Drift**: any difference between the live schema and the committed snapshot fails CI and the deploy. No exceptions. | Follows from D-02. |
+| P-02 | **Destructive operations** (delete a field or collection, or any data loss) are auto-approved only when all automated checks pass; otherwise they pause for **human approval through a GitHub Environments manual gate**, with the plan posted as a PR comment. | Safety without blocking routine contract steps. |
+| P-03 | Destructive auto-approval checks: the developer confirmed at generate time; live impact ≤ the approved impact; the expand migration was applied in an earlier deploy; the field or collection is gone from the definitions (type-checked); the migration was rehearsed with the same checksum on staging; a backup reference is supplied. | Defined during planning; see the architecture doc. |
+| P-04 | **Backfill publish policy (post-MVP)**: auto-publish. If an entry already has an unpublished editor draft, write into the draft, do **not** publish, and report the entry. | Never publish editors' unfinished work. |
+| P-05 | Backfills always send `_rev`, iterate every configured locale, use database ids, and treat reference writes as scoped to the translation group. | EmDash i18n and revision semantics. |
+| P-06 | **Locales** are read from EmDash's build manifest (`.emdash/migrations.json`) if it carries the locale config; otherwise from `astro.config`. The kit never declares its own locale list. | Single source of locale truth; to be verified in M0. |
+| P-07 | Applied migrations are immutable: a checksum mismatch against the ledger fails `migrate` and `check`. | Prevents silent history rewrites. |
+
+## Tooling
+
+| ID | Decision |
+|----|----------|
+| T-01 | pnpm **10** workspaces monorepo; one root `pnpm-workspace.yaml` (delete any nested one the plugin scaffolder creates). |
+| T-02 | Node **22 LTS**; ESM only. |
+| T-03 | **Biome** for lint and format (single root config; `.astro` formatting excluded or partial). |
+| T-04 | TypeScript strict, with project references across packages. |
+| T-05 | **Vitest** for core and CLI; `@emdash-cms/plugin-test` for the plugin. |
+| T-06 | Plugin built with `@emdash-cms/plugin-cli` (`emdash-plugin build/validate`). |
+| T-07 | All packages are `"private": true` for now, under the scope `@emdash-schema-kit/*`. |
+| T-08 | Hosting and CI: **GitHub** + GitHub Actions; approvals through GitHub Environments. |
