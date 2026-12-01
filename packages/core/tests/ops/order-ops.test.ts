@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { defineCollection } from "../../src/dsl/define-collection.js";
+import { defineSchema } from "../../src/dsl/define-schema.js";
+import { normalizeSchema } from "../../src/normalize/normalize-schema.js";
+import { orderOps } from "../../src/ops/order-ops.js";
+import type { MigrationOp } from "../../src/ops/types.js";
+import { buildSnapshot } from "../../src/snapshot/build-snapshot.js";
+
+describe("orderOps", () => {
+	it("orders createCollection before createField before deleteField", () => {
+		const collection = buildSnapshot(
+			normalizeSchema(
+				defineSchema({
+					collections: [defineCollection({ slug: "posts", label: "Posts", fields: [] })],
+				}),
+			),
+		).collections[0];
+		if (collection === undefined) {
+			throw new Error("expected collection");
+		}
+
+		const field = {
+			slug: "title",
+			label: "Title",
+			type: "string" as const,
+			required: false,
+			unique: false,
+			searchable: false,
+			indexed: false,
+			translatable: true,
+			sortOrder: 0,
+			defaultValue: null,
+			validation: null,
+			options: null,
+			widget: null,
+		};
+
+		const ops: MigrationOp[] = [
+			{ op: "deleteField", class: "destructive", collectionSlug: "posts", fieldSlug: "old" },
+			{ op: "createField", class: "safe", collectionSlug: "posts", field },
+			{ op: "createCollection", class: "safe", collection },
+		];
+
+		const ordered = orderOps(ops);
+		expect(ordered.map((o) => o.op)).toEqual(["createCollection", "createField", "deleteField"]);
+	});
+});

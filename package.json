@@ -1,0 +1,31 @@
+{
+	"name": "emdash-schema-kit",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@10.15.0",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"lint": "biome check .",
+		"lint:fix": "biome check --write .",
+		"typecheck": "tsc -b",
+		"test": "vitest run && pnpm --filter @emdash-schema-kit/plugin test",
+		"schema-kit": "node scripts/schema-kit.mjs",
+		"openapi:gen": "bash scripts/openapi-gen.sh",
+		"openapi:check": "node scripts/check-openapi-sync.mjs"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.2.4",
+		"openapi-fetch": "0.17.0",
+		"openapi-typescript": "7.13.0",
+		"typescript": "^5.9.2",
+		"vitest": "^4.1.12"
+	},
+	"pnpm": {
+		"onlyBuiltDependencies": [
+			"esbuild",
+			"workerd"
+		]
+	}
+}

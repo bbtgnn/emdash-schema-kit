@@ -1,0 +1,11 @@
+{
+	"extends": "../tsconfig.base.json",
+	"compilerOptions": {
+		"composite": true,
+		"rootDir": ".",
+		"outDir": "../.tsbuild/openapi",
+		"tsBuildInfoFile": "../.tsbuild/openapi.tsbuildinfo",
+		"emitDeclarationOnly": true
+	},
+	"include": ["schema.ts"]
+}

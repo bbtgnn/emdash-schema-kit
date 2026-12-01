@@ -1,0 +1,15 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"composite": true,
+		"module": "Preserve",
+		"moduleResolution": "Bundler",
+		"rootDir": "src",
+		"outDir": "../../.tsbuild/plugin",
+		"tsBuildInfoFile": "../../.tsbuild/plugin.tsbuildinfo",
+		"emitDeclarationOnly": true,
+		"types": []
+	},
+	"include": ["src/**/*.ts"],
+	"exclude": ["dist", "node_modules", "tests"]
+}

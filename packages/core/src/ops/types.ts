@@ -1,0 +1,165 @@
+import type {
+	FieldType,
+	NormalizedBlockType,
+	NormalizedCollection,
+	NormalizedField,
+	NormalizedRelation,
+} from "../dsl/types.js";
+
+export type OpClass = "safe" | "destructive" | "needs-data-migration" | "unsupported";
+
+export type MigrationOp =
+	| { op: "createCollection"; class: OpClass; collection: NormalizedCollection }
+	| { op: "deleteCollection"; class: OpClass; collectionSlug: string }
+	| {
+			op: "updateCollection";
+			class: OpClass;
+			collectionSlug: string;
+			patch: Partial<NormalizedCollection>;
+	  }
+	| {
+			op: "reorderCollections";
+			class: OpClass;
+			order: { slug: string; sortOrder: number | null }[];
+	  }
+	| {
+			op: "createField";
+			class: OpClass;
+			collectionSlug: string;
+			field: NormalizedField;
+			hints?: { optionalDefaultNeedsBackfill?: boolean };
+	  }
+	| { op: "deleteField"; class: OpClass; collectionSlug: string; fieldSlug: string }
+	| {
+			op: "updateField";
+			class: OpClass;
+			collectionSlug: string;
+			fieldSlug: string;
+			patch: Partial<NormalizedField>;
+	  }
+	| {
+			op: "retypeField";
+			class: OpClass;
+			collectionSlug: string;
+			fieldSlug: string;
+			fromType: FieldType;
+			toType: FieldType;
+	  }
+	| {
+			op: "reorderFields";
+			class: OpClass;
+			collectionSlug: string;
+			order: { slug: string; sortOrder: number }[];
+	  }
+	| { op: "createBlockType"; class: OpClass; blockType: NormalizedBlockType }
+	| { op: "deleteBlockType"; class: OpClass; blockTypeSlug: string }
+	| {
+			op: "compatibleUpdateBlockType";
+			class: OpClass;
+			blockTypeSlug: string;
+			patch: Partial<NormalizedBlockType>;
+	  }
+	| { op: "createRelation"; class: OpClass; relation: NormalizedRelation }
+	| { op: "deleteRelation"; class: OpClass; relationSlug: string }
+	| {
+			op: "updateRelation";
+			class: OpClass;
+			relationSlug: string;
+			patch: Partial<NormalizedRelation>;
+	  };
+
+export type ClassifiedOp = MigrationOp;
+
+export type UnsupportedChange = {
+	reason: string;
+	guidance: string;
+	changeSummary: string;
+};
+
+export type RenameCandidate =
+	| {
+			kind: "field";
+			collectionSlug: string;
+			deletedSlug: string;
+			createdSlug: string;
+	  }
+	| {
+			kind: "collection";
+			deletedSlug: string;
+			createdSlug: string;
+	  };
+
+export type RenameHints = {
+	fields?: Record<string, string>;
+	collections?: Record<string, string>;
+};
+
+export type DeferredContractNote = {
+	kind: "field" | "collection";
+	target: { collection?: string; slug: string };
+	message: string;
+};
+
+export type MigrationApproval = {
+	confirmedAt: string;
+	confirmedBy: string;
+	impact: Array<{
+		opIndex: number;
+		op: "deleteField" | "deleteCollection";
+		target: { collection: string; field?: string };
+		maxNonEmptyValues: number;
+	}>;
+};
+
+export type BackfillStep = {
+	id: string;
+	collection: string;
+	/** Simple automated kinds. Complex work uses kind:"custom" + playbook. */
+	kind: "copy" | "set" | "map" | "custom";
+	/** Field ops (data.*). For copy/map. */
+	fromField?: string;
+	toField?: string;
+	/** kind:"set" — constant JSON value written to toField */
+	value?: unknown;
+	/** kind:"map" — named built-in transform */
+	map?: "trim" | "lowercase" | "uppercase" | "string";
+	/** When true, treat write as references:{ [toField]: ... } once per translation group */
+	reference?: boolean;
+	/** kind:"custom" — relative path to a JS/TS module exporting mapEntry (or run) */
+	module?: string;
+	/**
+	 * Optional escape hatch: custom module owns locale/entry enumeration.
+	 * Default false — runner owns enumeration and prefers mapEntry.
+	 */
+	handlesEnumeration?: boolean;
+};
+
+export type DataPrecondition = {
+	id: string;
+	collection: string;
+	/** Assert every entry (all locales) satisfies predicate before needs-data schema ops. */
+	assert: "fieldNonEmpty" | "fieldUnique" | "fieldsEqualAcrossLocales";
+	field: string;
+	/** Optional second field for equality / rename readiness */
+	otherField?: string;
+};
+
+export type MigrationBody = {
+	format: "emdash-schema-kit.migration";
+	formatVersion: 1;
+	id: string;
+	fromSnapshot: string;
+	toSnapshot: string;
+	destructive: boolean;
+	approval?: MigrationApproval;
+	ops: MigrationOp[];
+	deferredContract?: DeferredContractNote[];
+	/** Prerequisite expand migration ids (contract/delete after rename expand). Included in checksum. */
+	expandsFrom?: string[];
+	backfills?: BackfillStep[];
+	dataPreconditions?: DataPrecondition[];
+};
+
+export type MigrationDocument = MigrationBody & {
+	checksum: string;
+};

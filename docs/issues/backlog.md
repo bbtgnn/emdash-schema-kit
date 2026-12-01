@@ -5,8 +5,8 @@ Do not start until M0–M7 are `done`.
 | Priority | Item | Notes |
 |----------|------|-------|
 | 1 | Block version activation + `migrateBlocks` | Breaking block changes need coordinated renderer deploy (D-08) |
-| 2 | Large-site / in-process backfill executor | For sites too large for naive HTTP pagination loops |
-| 3 | Server-side idempotency keys | EmDash feature request; kit adopts when available |
+| 2 | Large-site / in-process backfill executor | **Unblocked by M7** HTTP runner; for sites too large for naive pagination loops |
+| 3 | Server-side idempotency keys | EmDash feature request; kit adopts when available (**unblocked to schedule** after M7) |
 
 ## Deferred (unordered)
 

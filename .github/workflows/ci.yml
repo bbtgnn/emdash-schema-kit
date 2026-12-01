@@ -1,0 +1,184 @@
+# M5 PR / push CI (architecture §8)
+#
+# Jobs map to plan §6 / acceptance §8:
+#   monorepo  — Biome, typecheck, unit tests, plugin validate/build, check --local
+#   emdash-e2e — boot examples/site, OpenAPI sync, CLI e2e, PR-only plan comment
+#
+# Staging in this workflow = ephemeral local site (EMDASH_URL=http://127.0.0.1:4321).
+# No remote staging secrets. Future override (document only until configured):
+#   STAGING_EMDASH_URL / STAGING_EMDASH_TOKEN — when present in GitHub Environment
+#   "staging", plan/deploy jobs may map them over the ephemeral URL/token.
+#
+# CLI invocation: `pnpm schema-kit` → scripts/schema-kit.mjs (Vite SSR runner).
+# The package bin (schema-kit.mjs → strip-types) cannot resolve workspace .ts exports yet.
+#
+# Kit root for check --local / plan: packages/cli/tests/fixtures/ci-kit
+# (committed empty→posts chain). Real consumer roots land later (examples/site).
+
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI_KIT_ROOT: packages/cli/tests/fixtures/ci-kit
+
+jobs:
+  monorepo:
+    name: Lint, typecheck, test, plugin, check --local
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Plugin validate
+        run: pnpm --filter @emdash-schema-kit/plugin validate
+
+      - name: Plugin build
+        run: pnpm --filter @emdash-schema-kit/plugin build
+
+      - name: schema-kit check --local (ci-kit fixture)
+        run: pnpm schema-kit check --local --root "$CI_KIT_ROOT"
+
+      - name: Verification doc present
+        run: test -f docs/m0-api-verification.md
+
+  emdash-e2e:
+    name: EmDash e2e + OpenAPI + plan comment
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # PR comments need write; push-to-main still runs e2e/OpenAPI without commenting.
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # EmDash 1.6.0 OpenAPI requires a session cookie (or Bearer with admin).
+      # Schema-scoped PATs return 403 on /_emdash/api/openapi.json — use the
+      # setup cookie jar for openapi:check; use the PAT for schema smoke / e2e.
+      - name: Boot site + non-interactive setup
+        working-directory: examples/site
+        env:
+          RESET_DB: "1"
+          KEEP_RUNNING: "1"
+          EMDASH_HOST: 127.0.0.1
+          EMDASH_PORT: "4321"
+          EMDASH_COOKIE_JAR: ${{ runner.temp }}/emdash-cookies.txt
+        run: bash scripts/setup-noninteractive.sh
+
+      - name: Create API token + schema smoke
+        working-directory: examples/site
+        env:
+          EMDASH_URL: http://127.0.0.1:4321
+          EMDASH_COOKIE_JAR: ${{ runner.temp }}/emdash-cookies.txt
+          EMDASH_TOKEN_FILE: ${{ runner.temp }}/emdash-token
+        run: bash scripts/create-api-token.sh
+
+      - name: Export EMDASH_URL / EMDASH_TOKEN for later steps
+        env:
+          EMDASH_TOKEN_FILE: ${{ runner.temp }}/emdash-token
+        run: |
+          echo "EMDASH_URL=http://127.0.0.1:4321" >> "$GITHUB_ENV"
+          {
+            echo "EMDASH_TOKEN<<TOKEN_EOF"
+            cat "$EMDASH_TOKEN_FILE"
+            echo "TOKEN_EOF"
+          } >> "$GITHUB_ENV"
+
+      - name: OpenAPI sync check (session cookie)
+        env:
+          EMDASH_URL: http://127.0.0.1:4321
+          EMDASH_COOKIE_JAR: ${{ runner.temp }}/emdash-cookies.txt
+          # Unset token so the checker uses the cookie jar (schema PAT → 403 on OpenAPI).
+          EMDASH_TOKEN: ""
+        run: pnpm openapi:check
+
+      - name: CLI e2e (migrate + check --env)
+        working-directory: packages/cli
+        env:
+          EMDASH_URL: ${{ env.EMDASH_URL }}
+          EMDASH_TOKEN: ${{ env.EMDASH_TOKEN }}
+        run: pnpm exec vitest run tests/e2e
+
+      # plan --env is owned by Implementer A (M5 steps 1–3). Wire assumes it exits 0
+      # after rendering markdown even when drift/pending exist (PR comment must post).
+      - name: schema-kit plan --env staging (ephemeral site)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          EMDASH_URL: ${{ env.EMDASH_URL }}
+          EMDASH_TOKEN: ${{ env.EMDASH_TOKEN }}
+        run: |
+          {
+            echo "### schema-kit plan — staging rehearsal"
+            echo
+            echo "> Rehearsal target: ephemeral local site (no remote staging secrets)."
+            echo
+            if ! pnpm schema-kit plan --env staging --root "$CI_KIT_ROOT"; then
+              echo
+              echo "_\`schema-kit plan\` failed; see the workflow log for details._"
+            fi
+          } > "$RUNNER_TEMP/plan.md"
+
+      - name: Post plan as PR comment
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ -s "$RUNNER_TEMP/plan.md" ]]; then
+            gh pr comment "${{ github.event.pull_request.number }}" --body-file "$RUNNER_TEMP/plan.md"
+          else
+            gh pr comment "${{ github.event.pull_request.number }}" --body "$(cat <<'EOF'
+### schema-kit plan — staging rehearsal
+
+_Plan step did not produce output. Check the workflow log for the \`schema-kit plan --env staging\` step._
+EOF
+)"
+          fi
+
+      - name: Stop site
+        if: always()
+        run: |
+          if [[ -f /tmp/emdash-site-4321.log ]]; then
+            lsof -ti:4321 | xargs -r kill || true
+          fi

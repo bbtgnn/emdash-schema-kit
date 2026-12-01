@@ -1,0 +1,26 @@
+{
+	"$schema": "./node_modules/@emdash-cms/plugin-cli/schemas/emdash-plugin.schema.json",
+
+	"slug": "schema-kit",
+	"publisher": "did:plc:emdashschemakitplaceholder0001",
+
+	"license": "MIT",
+	"author": { "name": "emdash-schema-kit" },
+	"security": { "email": "security@example.com" },
+	"description": "Schema-kit ledger, lease lock, and drift reporting (no schema writes).",
+
+	// Trust contract — schema:read for drift; storage for ledger; KV for lock.
+	// No schema:write (A-03/A-04). Bump package version when this changes.
+	"capabilities": ["schema:read"],
+	"allowedHosts": [],
+	"storage": {
+		"migrations": { "indexes": ["status", "appliedAt", "environment"] },
+		"steps": { "indexes": ["migrationId", "status", "stepIndex"] },
+	},
+
+	"admin": {
+		"widgets": [
+			{ "id": "schema-kit-status", "title": "Schema kit", "size": "half" },
+		],
+	},
+}

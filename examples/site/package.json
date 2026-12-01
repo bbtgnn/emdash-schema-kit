@@ -1,0 +1,33 @@
+{
+  "name": "@emdash-schema-kit/example-site",
+  "version": "0.0.3",
+  "private": true,
+  "type": "module",
+  "emdash": {
+    "label": "Starter",
+    "seed": "seed/seed.json"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "start": "node ./dist/server/entry.mjs",
+    "typecheck": "astro check",
+    "setup": "bash scripts/setup-noninteractive.sh",
+    "create-token": "bash scripts/create-api-token.sh"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.1.5",
+    "@astrojs/react": "^7.0.0",
+    "@emdash-cms/sandbox-workerd": "0.9.8",
+    "@emdash-schema-kit/plugin": "workspace:*",
+    "astro": "^7.3.2",
+    "emdash": "1.6.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "workerd": "^1.20250906.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.10"
+  }
+}

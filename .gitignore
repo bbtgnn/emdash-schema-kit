@@ -1,0 +1,33 @@
+# dependencies
+node_modules/
+
+# builds
+dist/
+.tsbuild/
+*.tsbuildinfo
+
+# env / secrets
+.env
+.env.*
+!.env.example
+.emdash-token
+
+# EmDash site runtime
+data.db
+data.db-*
+uploads/
+.emdash/migrations.json
+.astro/
+
+# tooling
+.DS_Store
+coverage/
+*.log
+.turbo/
+.vite/
+.cache/
+
+# editor
+.idea/
+.vscode/*
+!.vscode/extensions.json

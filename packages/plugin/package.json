@@ -1,0 +1,40 @@
+{
+	"name": "@emdash-schema-kit/plugin",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"main": "dist/index.mjs",
+	"exports": {
+		".": {
+			"import": "./dist/index.mjs",
+			"types": "./dist/index.d.mts"
+		},
+		"./sandbox": "./dist/plugin.mjs"
+	},
+	"files": [
+		"dist",
+		"emdash-plugin.jsonc"
+	],
+	"scripts": {
+		"validate": "emdash-plugin validate",
+		"build": "emdash-plugin build",
+		"dev": "emdash-plugin dev",
+		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"test": "emdash-plugin validate && vitest run",
+		"bundle": "emdash-plugin bundle"
+	},
+	"dependencies": {
+		"zod": "^3.25.76"
+	},
+	"peerDependencies": {
+		"emdash": ">=1.6.0"
+	},
+	"devDependencies": {
+		"@emdash-cms/plugin-cli": "0.13.7",
+		"@emdash-cms/plugin-test": "^0.2.6",
+		"emdash": "1.6.0",
+		"typescript": "^5.9.2",
+		"vite": "^8.0.0",
+		"vitest": "^4.1.12"
+	}
+}

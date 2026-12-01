@@ -1,0 +1,194 @@
+# M6 deploy workflow (architecture §8 / plan §6–7)
+#
+# Triggers: manual workflow_dispatch with environment ∈ { staging, production }.
+# Optional auto-staging on push to main is disabled until a real app deploy exists.
+#
+# Secrets / vars:
+#   EMDASH_URL / EMDASH_TOKEN — target site (Environment secrets for staging|production)
+#   BACKUP_REF — required for destructive migrate (vars.BACKUP_REF or secrets.BACKUP_REF)
+#   STAGING_EMDASH_URL / STAGING_EMDASH_TOKEN — production hard gate (staging ledger)
+#
+# Environments (repo Settings → Environments):
+#   staging / production — secrets for routine migrate; do NOT require reviewers
+#     (auto P-03 path must not wait on humans).
+#   destructive-approval — required reviewers for migrate exit 3 (approval-required).
+#
+# Stubs:
+#   - "Build app" and "Deploy app" are placeholders (echo only).
+#   - --root points at packages/cli/tests/fixtures/ci-kit until a real consumer
+#     schema root exists (examples/site). Production deploys should switch --root
+#     to the site consumer kit path.
+#
+# Fail fast when secrets are empty on dispatch (do not silently soft-skip).
+# Local dry-run without secrets: use the same CLI commands against a booted
+# examples/site (see docs/ci-staging.md).
+
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target GitHub Environment (staging | production)
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+  # push:
+  #   branches: [main]
+  # Disabled until app deploy exists; when enabled, auto-run staging only:
+  #   if: github.event_name != 'push' || inputs.environment == 'staging'
+
+jobs:
+  migrate:
+    name: migrate (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Secrets only — do not put required reviewers on staging/production.
+    environment: ${{ inputs.environment }}
+    outputs:
+      approval_required: ${{ steps.mig.outputs.approval_required }}
+    env:
+      KIT_ROOT: packages/cli/tests/fixtures/ci-kit
+      EMDASH_URL: ${{ secrets.EMDASH_URL }}
+      EMDASH_TOKEN: ${{ secrets.EMDASH_TOKEN }}
+      BACKUP_REF: ${{ vars.BACKUP_REF || secrets.BACKUP_REF }}
+      STAGING_EMDASH_URL: ${{ secrets.STAGING_EMDASH_URL }}
+      STAGING_EMDASH_TOKEN: ${{ secrets.STAGING_EMDASH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Require environment secrets
+        run: |
+          if [[ -z "${EMDASH_URL}" || -z "${EMDASH_TOKEN}" ]]; then
+            echo "::error::Missing EMDASH_URL and/or EMDASH_TOKEN for environment '${{ inputs.environment }}'."
+            echo "Configure them under Settings → Environments → ${{ inputs.environment }} → Environment secrets."
+            echo "Local equivalent: boot examples/site, export EMDASH_URL/EMDASH_TOKEN, then:"
+            echo "  pnpm schema-kit migrate --env ${{ inputs.environment }} --root \$KIT_ROOT"
+            echo "  pnpm schema-kit check --env ${{ inputs.environment }} --root \$KIT_ROOT"
+            exit 1
+          fi
+
+      - name: Build app (placeholder)
+        run: echo "app build placeholder — no consumer build yet"
+
+      - name: schema-kit migrate --env
+        id: mig
+        run: |
+          set +e
+          pnpm schema-kit migrate --env "${{ inputs.environment }}" --root "$KIT_ROOT"
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "approval_required=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$code" -eq 3 ]; then
+            echo "approval_required=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          exit "$code"
+
+  migrate-approved:
+    name: migrate-approved (${{ inputs.environment }})
+    needs: migrate
+    if: needs.migrate.outputs.approval_required == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: destructive-approval
+    env:
+      KIT_ROOT: packages/cli/tests/fixtures/ci-kit
+      EMDASH_URL: ${{ secrets.EMDASH_URL }}
+      EMDASH_TOKEN: ${{ secrets.EMDASH_TOKEN }}
+      BACKUP_REF: ${{ vars.BACKUP_REF || secrets.BACKUP_REF }}
+      STAGING_EMDASH_URL: ${{ secrets.STAGING_EMDASH_URL }}
+      STAGING_EMDASH_TOKEN: ${{ secrets.STAGING_EMDASH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Require environment secrets
+        run: |
+          if [[ -z "${EMDASH_URL}" || -z "${EMDASH_TOKEN}" ]]; then
+            echo "::error::Missing EMDASH_URL and/or EMDASH_TOKEN (needed by migrate-approved)."
+            echo "Copy target-site secrets onto the destructive-approval Environment, or use org/repo secrets."
+            exit 1
+          fi
+          if [[ -z "${BACKUP_REF}" ]]; then
+            echo "::error::Missing BACKUP_REF (vars.BACKUP_REF or secrets.BACKUP_REF) required for destructive migrate."
+            exit 1
+          fi
+
+      - name: schema-kit migrate --approved-by
+        run: >
+          pnpm schema-kit migrate
+          --env "${{ inputs.environment }}"
+          --root "$KIT_ROOT"
+          --approved-by "${{ github.actor }}@${{ github.run_id }}"
+          --backup-ref "$BACKUP_REF"
+
+  deploy-check:
+    name: deploy → check (${{ inputs.environment }})
+    needs: [migrate, migrate-approved]
+    if: |
+      always() &&
+      needs.migrate.result == 'success' &&
+      (needs.migrate.outputs.approval_required != 'true' || needs.migrate-approved.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    env:
+      KIT_ROOT: packages/cli/tests/fixtures/ci-kit
+      EMDASH_URL: ${{ secrets.EMDASH_URL }}
+      EMDASH_TOKEN: ${{ secrets.EMDASH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Require environment secrets
+        run: |
+          if [[ -z "${EMDASH_URL}" || -z "${EMDASH_TOKEN}" ]]; then
+            echo "::error::Missing EMDASH_URL and/or EMDASH_TOKEN for environment '${{ inputs.environment }}'."
+            exit 1
+          fi
+
+      - name: Deploy app (placeholder)
+        run: echo "app deploy placeholder — examples/site is CI-only; no remote publish"
+
+      - name: schema-kit check --env
+        run: pnpm schema-kit check --env "${{ inputs.environment }}" --root "$KIT_ROOT"

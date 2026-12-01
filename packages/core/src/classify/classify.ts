@@ -1,0 +1,305 @@
+import type { DiffChange } from "../diff/types.js";
+import type { FieldType, NormalizedBlockType, NormalizedCollection } from "../dsl/types.js";
+import type { ClassifiedOp, OpClass, UnsupportedChange } from "../ops/types.js";
+import { GUIDANCE } from "./messages.js";
+
+const STRING_FAMILY: FieldType[] = ["string", "text", "slug"];
+
+function isStringFamilyRetype(from: FieldType, to: FieldType): boolean {
+	return STRING_FAMILY.includes(from) && STRING_FAMILY.includes(to) && from !== to;
+}
+
+function referenceTargetChanged(
+	before: Record<string, unknown> | null,
+	after: Record<string, unknown> | null,
+): boolean {
+	const b = before && typeof before.targetCollection === "string" ? before.targetCollection : null;
+	const a = after && typeof after.targetCollection === "string" ? after.targetCollection : null;
+	return b !== a;
+}
+
+function classifyFieldUpdate(change: Extract<DiffChange, { kind: "fieldUpdated" }>): {
+	ops: ClassifiedOp[];
+	unsupported?: UnsupportedChange;
+} {
+	const ops: ClassifiedOp[] = [];
+	const { collectionSlug, fieldSlug, before, after, changedKeys } = change;
+
+	if (
+		before.type === "reference" &&
+		(changedKeys.includes("validation") || changedKeys.includes("type")) &&
+		referenceTargetChanged(before.validation, after.validation)
+	) {
+		return {
+			ops: [],
+			unsupported: {
+				reason: "reference-target-change",
+				guidance: GUIDANCE.unsupportedReferenceTarget,
+				changeSummary: `${collectionSlug}.${fieldSlug} reference target changed`,
+			},
+		};
+	}
+
+	if (changedKeys.includes("type")) {
+		if (isStringFamilyRetype(before.type, after.type)) {
+			ops.push({
+				op: "retypeField",
+				class: "safe",
+				collectionSlug,
+				fieldSlug,
+				fromType: before.type,
+				toType: after.type,
+			});
+		} else {
+			return {
+				ops: [],
+				unsupported: {
+					reason: "unsupported-retype",
+					guidance: GUIDANCE.unsupportedRetype,
+					changeSummary: `${collectionSlug}.${fieldSlug} ${before.type}→${after.type}`,
+				},
+			};
+		}
+	}
+
+	const needsDataKeys: OpClass = "needs-data-migration";
+	const patchKeys = changedKeys.filter((k) => k !== "type");
+	for (const key of patchKeys) {
+		if (key === "required" && before.required !== after.required) {
+			ops.push({
+				op: "updateField",
+				class: needsDataKeys,
+				collectionSlug,
+				fieldSlug,
+				patch: { required: after.required },
+			});
+			continue;
+		}
+		if (key === "unique" && before.unique !== after.unique) {
+			ops.push({
+				op: "updateField",
+				class: needsDataKeys,
+				collectionSlug,
+				fieldSlug,
+				patch: { unique: after.unique },
+			});
+			continue;
+		}
+		if (key === "translatable" && before.translatable !== after.translatable) {
+			if (before.translatable && !after.translatable) {
+				ops.push({
+					op: "updateField",
+					class: needsDataKeys,
+					collectionSlug,
+					fieldSlug,
+					patch: { translatable: after.translatable },
+				});
+			} else {
+				ops.push({
+					op: "updateField",
+					class: "safe",
+					collectionSlug,
+					fieldSlug,
+					patch: { translatable: after.translatable },
+				});
+			}
+			continue;
+		}
+		if (key === "sortOrder") continue;
+		const patch: Partial<typeof after> = { [key]: after[key as keyof typeof after] };
+		ops.push({
+			op: "updateField",
+			class: "safe",
+			collectionSlug,
+			fieldSlug,
+			patch,
+		});
+	}
+
+	return { ops };
+}
+
+function classifyBlockUpdate(change: Extract<DiffChange, { kind: "blockTypeUpdated" }>): {
+	ops: ClassifiedOp[];
+	unsupported?: UnsupportedChange;
+} {
+	const { blockTypeSlug, changedKeys } = change;
+	if (changedKeys.includes("versions")) {
+		return {
+			ops: [],
+			unsupported: {
+				reason: "block-breaking",
+				guidance: GUIDANCE.unsupportedBlockBreaking,
+				changeSummary: `blockType ${blockTypeSlug} version/fields changed`,
+			},
+		};
+	}
+	if (changedKeys.includes("currentVersion")) {
+		return {
+			ops: [],
+			unsupported: {
+				reason: "block-version-activation",
+				guidance: GUIDANCE.unsupportedBlockBreaking,
+				changeSummary: `blockType ${blockTypeSlug} currentVersion activation`,
+			},
+		};
+	}
+	const patch: Partial<NormalizedBlockType> = {};
+	for (const key of changedKeys) {
+		if (key === "versions" || key === "currentVersion") continue;
+		(patch as Record<string, unknown>)[key] = change.after[key as keyof typeof change.after];
+	}
+	if (Object.keys(patch).length === 0) {
+		return { ops: [] };
+	}
+	return {
+		ops: [
+			{
+				op: "compatibleUpdateBlockType",
+				class: "safe",
+				blockTypeSlug,
+				patch,
+			},
+		],
+	};
+}
+
+export type ClassifyResult = {
+	ops: ClassifiedOp[];
+	unsupported?: UnsupportedChange;
+};
+
+export function classifyChange(change: DiffChange): ClassifyResult {
+	switch (change.kind) {
+		case "collectionCreated":
+			return {
+				ops: [{ op: "createCollection", class: "safe", collection: change.collection }],
+			};
+		case "collectionDeleted":
+			return {
+				ops: [
+					{ op: "deleteCollection", class: "destructive", collectionSlug: change.collectionSlug },
+				],
+			};
+		case "collectionUpdated": {
+			const patch: Partial<NormalizedCollection> = {};
+			for (const key of change.changedKeys) {
+				if (key === "sortOrder") continue;
+				(patch as Record<string, unknown>)[key] = change.after[key as keyof NormalizedCollection];
+			}
+			if (Object.keys(patch).length === 0) return { ops: [] };
+			return {
+				ops: [
+					{
+						op: "updateCollection",
+						class: "safe",
+						collectionSlug: change.collectionSlug,
+						patch,
+					},
+				],
+			};
+		}
+		case "collectionsReordered":
+			return {
+				ops: [
+					{
+						op: "reorderCollections",
+						class: "safe",
+						order: change.after.map((c) => ({ slug: c.slug, sortOrder: c.sortOrder })),
+					},
+				],
+			};
+		case "fieldCreated": {
+			const field = change.field;
+			const hints =
+				!field.required && field.defaultValue != null
+					? { optionalDefaultNeedsBackfill: true as const }
+					: undefined;
+			return {
+				ops: [
+					{
+						op: "createField",
+						class: "safe",
+						collectionSlug: change.collectionSlug,
+						field,
+						...(hints ? { hints } : {}),
+					},
+				],
+			};
+		}
+		case "fieldDeleted":
+			return {
+				ops: [
+					{
+						op: "deleteField",
+						class: "destructive",
+						collectionSlug: change.collectionSlug,
+						fieldSlug: change.fieldSlug,
+					},
+				],
+			};
+		case "fieldUpdated":
+			return classifyFieldUpdate(change);
+		case "fieldsReordered":
+			return {
+				ops: [
+					{
+						op: "reorderFields",
+						class: "safe",
+						collectionSlug: change.collectionSlug,
+						order: change.after.map((f) => ({ slug: f.slug, sortOrder: f.sortOrder })),
+					},
+				],
+			};
+		case "blockTypeCreated":
+			return {
+				ops: [{ op: "createBlockType", class: "safe", blockType: change.blockType }],
+			};
+		case "blockTypeDeleted":
+			return {
+				ops: [{ op: "deleteBlockType", class: "unsupported", blockTypeSlug: change.blockTypeSlug }],
+			};
+		case "blockTypeUpdated":
+			return classifyBlockUpdate(change);
+		case "relationCreated":
+			return {
+				ops: [{ op: "createRelation", class: "safe", relation: change.relation }],
+			};
+		case "relationDeleted":
+			return {
+				ops: [],
+				unsupported: {
+					reason: "relation-delete",
+					guidance: GUIDANCE.unsupportedRelationEdit,
+					changeSummary: `relation ${change.relationSlug} deleted`,
+				},
+			};
+		case "relationUpdated":
+			return {
+				ops: [],
+				unsupported: {
+					reason: "relation-edit",
+					guidance: GUIDANCE.unsupportedRelationEdit,
+					changeSummary: `relation ${change.relationSlug} updated`,
+				},
+			};
+		default: {
+			const _exhaustive: never = change;
+			return _exhaustive;
+		}
+	}
+}
+
+export function classifyChanges(changes: DiffChange[]): {
+	ops: ClassifiedOp[];
+	unsupported: UnsupportedChange[];
+} {
+	const ops: ClassifiedOp[] = [];
+	const unsupported: UnsupportedChange[] = [];
+	for (const change of changes) {
+		const result = classifyChange(change);
+		ops.push(...result.ops);
+		if (result.unsupported) unsupported.push(result.unsupported);
+	}
+	return { ops, unsupported };
+}

@@ -4,9 +4,11 @@ Markdown issues under this folder. No GitHub Issues for MVP coordination.
 
 ## States
 
-`open` → `planning` → `implementing` → `done` | `blocked`
+`open` → `planning` → `implementing` → `reviewing` → `fixing` → `done` | `blocked`
 
 Update the issue file’s frontmatter `status` and append a short log line when state changes.
+
+After implementers finish, the tier-2 coordinator **must** spawn a final code reviewer, then a fixer, before marking `done`.
 
 ## File layout
 

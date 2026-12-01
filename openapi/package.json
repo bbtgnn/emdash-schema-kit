@@ -1,0 +1,16 @@
+{
+	"name": "@emdash-schema-kit/openapi",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./schema.ts",
+			"import": "./schema.ts"
+		}
+	},
+	"files": [
+		"schema.ts",
+		"openapi.json"
+	]
+}

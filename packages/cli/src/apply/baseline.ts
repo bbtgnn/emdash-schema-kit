@@ -1,0 +1,43 @@
+import {
+	type NormalizedSchema,
+	type SnapshotDocument,
+	schemasEqual,
+} from "@emdash-schema-kit/core";
+import type { MigrationRecord } from "../plugin/plugin-client.js";
+
+function snapshotBodyWithoutRelations(snapshot: SnapshotDocument): NormalizedSchema {
+	return {
+		collections: snapshot.collections,
+		blockTypes: snapshot.blockTypes,
+		relations: [],
+	};
+}
+
+/**
+ * A-08: empty ledger + live schema ≡ committed snapshot → baseline all local migrations.
+ * Live compare ignores relations (D-04).
+ */
+export function shouldBaseline(
+	ledgerMigrations: MigrationRecord[],
+	live: NormalizedSchema,
+	snapshot: SnapshotDocument,
+): boolean {
+	if (ledgerMigrations.length > 0) return false;
+	const expected = snapshotBodyWithoutRelations(snapshot);
+	const liveComparable: NormalizedSchema = {
+		collections: live.collections,
+		blockTypes: live.blockTypes,
+		relations: [],
+	};
+	return schemasEqual(liveComparable, expected);
+}
+
+export function schemasEqualIgnoringRelations(
+	live: NormalizedSchema,
+	snapshot: SnapshotDocument,
+): boolean {
+	return schemasEqual(
+		{ collections: live.collections, blockTypes: live.blockTypes, relations: [] },
+		snapshotBodyWithoutRelations(snapshot),
+	);
+}

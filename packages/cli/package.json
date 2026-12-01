@@ -1,0 +1,31 @@
+{
+	"name": "@emdash-schema-kit/cli",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"bin": {
+		"schema-kit": "./bin/schema-kit.mjs"
+	},
+	"exports": {
+		".": {
+			"types": "./src/client.ts",
+			"import": "./src/client.ts"
+		}
+	},
+	"files": [
+		"src"
+	],
+	"scripts": {
+		"typecheck": "tsc -b",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@emdash-schema-kit/core": "workspace:*",
+		"@emdash-schema-kit/openapi": "workspace:*",
+		"openapi-fetch": "0.17.0"
+	},
+	"devDependencies": {
+		"typescript": "^5.9.2",
+		"vitest": "^4.1.12"
+	}
+}

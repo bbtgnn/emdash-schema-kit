@@ -1,0 +1,9 @@
+packages:
+  - "packages/*"
+  - "examples/*"
+  - "openapi"
+
+# pnpm 10.15: use onlyBuiltDependencies (allowBuilds requires >=10.26)
+onlyBuiltDependencies:
+  - esbuild
+  - workerd

@@ -1,0 +1,44 @@
+{
+	"format": "emdash-schema-kit.snapshot",
+	"formatVersion": 1,
+	"collections": [
+		{
+			"slug": "posts",
+			"label": "Posts",
+			"labelSingular": null,
+			"description": null,
+			"icon": null,
+			"supports": [],
+			"routable": true,
+			"urlPattern": null,
+			"hidden": false,
+			"group": null,
+			"sortOrder": null,
+			"titleField": null,
+			"dateField": null,
+			"commentsEnabled": null,
+			"editLocking": true,
+			"admin": null,
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": false,
+					"unique": false,
+					"searchable": false,
+					"indexed": false,
+					"translatable": true,
+					"sortOrder": 0,
+					"defaultValue": null,
+					"validation": null,
+					"options": null,
+					"widget": null
+				}
+			]
+		}
+	],
+	"blockTypes": [],
+	"relations": [],
+	"checksum": "sha256:443fd360a11f5615fbd851e16f257a52aeb9e7dc2b6c530ceaeb801aeeb864be"
+}

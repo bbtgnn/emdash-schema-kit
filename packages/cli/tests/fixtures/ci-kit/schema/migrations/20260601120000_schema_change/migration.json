@@ -1,0 +1,50 @@
+{
+	"format": "emdash-schema-kit.migration",
+	"formatVersion": 1,
+	"id": "20260601120000_schema_change",
+	"fromSnapshot": "sha256:e23c8b743ce4f53101d6ee6f6bb487376a04e01c8affa95bb9457c1dd79cf8cd",
+	"toSnapshot": "sha256:443fd360a11f5615fbd851e16f257a52aeb9e7dc2b6c530ceaeb801aeeb864be",
+	"destructive": false,
+	"ops": [
+		{
+			"op": "createCollection",
+			"class": "safe",
+			"collection": {
+				"slug": "posts",
+				"label": "Posts",
+				"labelSingular": null,
+				"description": null,
+				"icon": null,
+				"supports": [],
+				"routable": true,
+				"urlPattern": null,
+				"hidden": false,
+				"group": null,
+				"sortOrder": null,
+				"titleField": null,
+				"dateField": null,
+				"commentsEnabled": null,
+				"editLocking": true,
+				"admin": null,
+				"fields": [
+					{
+						"slug": "title",
+						"label": "Title",
+						"type": "string",
+						"required": false,
+						"unique": false,
+						"searchable": false,
+						"indexed": false,
+						"translatable": true,
+						"sortOrder": 0,
+						"defaultValue": null,
+						"validation": null,
+						"options": null,
+						"widget": null
+					}
+				]
+			}
+		}
+	],
+	"checksum": "sha256:d673cd23cdb186596af584c44d3f57b449181a932d1a5a3a5b8b4d61338e2da2"
+}
