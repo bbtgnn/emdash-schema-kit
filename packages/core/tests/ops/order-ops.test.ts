@@ -44,4 +44,49 @@ describe("orderOps", () => {
 		const ordered = orderOps(ops);
 		expect(ordered.map((o) => o.op)).toEqual(["createCollection", "createField", "deleteField"]);
 	});
+
+	it("orders createBlockTypeVersion before activateBlockTypeVersion", () => {
+		const field = {
+			slug: "heading",
+			label: "Heading",
+			type: "string" as const,
+			required: false,
+			unique: false,
+			searchable: false,
+			indexed: false,
+			translatable: false,
+			sortOrder: 0,
+			defaultValue: null,
+			validation: null,
+			options: null,
+			widget: null,
+		};
+		const ops: MigrationOp[] = [
+			{
+				op: "activateBlockTypeVersion",
+				class: "safe",
+				blockTypeSlug: "hero",
+				version: 2,
+			},
+			{
+				op: "createBlockTypeVersion",
+				class: "safe",
+				blockTypeSlug: "hero",
+				version: 2,
+				fields: [field],
+			},
+			{
+				op: "compatibleUpdateBlockType",
+				class: "safe",
+				blockTypeSlug: "hero",
+				patch: { label: "Hero" },
+			},
+		];
+		const ordered = orderOps(ops);
+		expect(ordered.map((o) => o.op)).toEqual([
+			"createBlockTypeVersion",
+			"activateBlockTypeVersion",
+			"compatibleUpdateBlockType",
+		]);
+	});
 });

@@ -3,9 +3,12 @@ import { resolve as resolvePath } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { MigrationDocument, MigrationOp } from "@emdash-schema-kit/core";
 import { createBackfillContentClient as defaultCreateBackfillContentClient } from "../backfill/content-client.js";
+import { createBackfillExecutor } from "../backfill/executors/create.js";
+import { createPluginBackfillCheckpointStore } from "../backfill/plugin-checkpoint-store.js";
 import { assertDataPrecondition as defaultAssertDataPrecondition } from "../backfill/precondition.js";
 import { runBackfillStep as defaultRunBackfillStep } from "../backfill/runner.js";
 import type { BackfillCtx } from "../backfill/types.js";
+import { resolveIdempotencyEnabled } from "../idempotency/resolve.js";
 import type { MigrationRecord, PluginClient, StepRecord } from "../plugin/plugin-client.js";
 import { schemasEqualIgnoringRelations, shouldBaseline } from "./baseline.js";
 import { checksumGate } from "./checksum-gate.js";
@@ -55,7 +58,17 @@ function migrationHasNeedsData(migration: MigrationDocument): boolean {
 
 /** Expand-phase ops must run before backfills (create-time constraints + copy into new slug). */
 function isExpandSchemaOp(op: MigrationOp): boolean {
-	return op.op === "createField" || op.op === "createCollection" || op.op === "createBlockType";
+	return (
+		op.op === "createField" ||
+		op.op === "createCollection" ||
+		op.op === "createBlockType" ||
+		op.op === "createBlockTypeVersion"
+	);
+}
+
+/** Activate before content migrateBlocks backfills (B1 / EmDash playbook). */
+function isPreBackfillSchemaOp(op: MigrationOp): boolean {
+	return op.op === "activateBlockTypeVersion";
 }
 
 function migrationIsDestructive(migration: MigrationDocument): boolean {
@@ -232,6 +245,11 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 	const locales = options.locales;
 	const isProduction = isProductionEnvironment(options.environment);
 	const loadCustomModule = deps.loadCustomModule ?? defaultLoadCustomModule(options.kitRoot);
+	const idempotencyEnabled = resolveIdempotencyEnabled(
+		options.idempotencyKeys !== undefined
+			? { idempotencyKeys: options.idempotencyKeys }
+			: undefined,
+	);
 
 	const lock = await acquireWithOptionalWait(deps.plugin, holderId, ttlMs, options, deps);
 	if (!lock.ok) return lock.result;
@@ -344,11 +362,44 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 			}
 
 			const contentClient = createContent(deps.client);
-			const backfillCtx: BackfillCtx = {
+			const backfillMode = options.backfillMode ?? "http";
+			const backfillExecutor = createBackfillExecutor({
+				mode: backfillMode,
+				...(options.backfillPageSize !== undefined ? { pageSize: options.backfillPageSize } : {}),
+				...(options.backfillConcurrency !== undefined
+					? { concurrency: options.backfillConcurrency }
+					: {}),
+			});
+			const checkpointStore =
+				backfillMode === "batched"
+					? createPluginBackfillCheckpointStore(deps.plugin, fenceToken)
+					: undefined;
+			const backfillCtxBase: BackfillCtx = {
 				locales,
 				content: contentClient,
+				executor: backfillExecutor,
+				idempotencyEnabled,
 				...(loadCustomModule !== undefined ? { loadCustomModule } : {}),
 				...(deps.sleep !== undefined ? { sleep: deps.sleep } : {}),
+				...(options.backfillPageSize !== undefined ? { pageSize: options.backfillPageSize } : {}),
+				...(options.backfillConcurrency !== undefined
+					? { concurrency: options.backfillConcurrency }
+					: {}),
+				...(checkpointStore !== undefined ? { checkpointStore } : {}),
+				resolveBlockTypeCurrentVersion: async (slug) => {
+					const get = await deps.client.GET("/_emdash/api/schema/block-types/{slug}", {
+						params: { path: { slug } },
+					});
+					if (get.error || !get.data) return null;
+					const data = get.data as unknown as {
+						data?: { item?: { currentVersion?: number }; currentVersion?: number };
+						item?: { currentVersion?: number };
+						currentVersion?: number;
+					};
+					const payload = data.data ?? data;
+					const item = payload.item ?? payload;
+					return typeof item.currentVersion === "number" ? item.currentVersion : null;
+				},
 			};
 
 			const applySchemaOpAt = async (i: number): Promise<ApplyResult | null> => {
@@ -384,7 +435,11 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 						return null;
 					}
 
-					await deps.applyOp(op, deps.client);
+					await deps.applyOp(op, deps.client, {
+						migrationId: migration.id,
+						stepIndex: i,
+						idempotencyEnabled,
+					});
 					const recorded = await deps.plugin.ledgerRecordStep({
 						fenceToken,
 						migrationId: migration.id,
@@ -417,12 +472,20 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 				}
 			};
 
-			// Expand creates before backfills so replacement fields exist for copy/set.
+			// Expand creates before backfills so replacement fields / inactive versions exist.
 			for (let i = 0; i < migration.ops.length; i++) {
 				const op = migration.ops[i];
 				if (!op || !isExpandSchemaOp(op)) continue;
 				const expandFail = await applySchemaOpAt(i);
 				if (expandFail) return expandFail;
+			}
+
+			// Activate before migrateBlocks backfills (renderer deploy is a separate human step).
+			for (let i = 0; i < migration.ops.length; i++) {
+				const op = migration.ops[i];
+				if (!op || !isPreBackfillSchemaOp(op)) continue;
+				const activateFail = await applySchemaOpAt(i);
+				if (activateFail) return activateFail;
 			}
 
 			const backfills = migration.backfills ?? [];
@@ -445,6 +508,13 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 				);
 
 				try {
+					const backfillCtx: BackfillCtx = {
+						...backfillCtxBase,
+						checkpointKey: {
+							migrationId: migration.id,
+							stepIndex: backfillStepIndex,
+						},
+					};
 					const report = await runBackfill(step, backfillCtx);
 					for (const draft of report.preservedDrafts) {
 						messages.push(formatDraftPreservedLine(draft));
@@ -546,7 +616,7 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 
 			for (let i = 0; i < migration.ops.length; i++) {
 				const op = migration.ops[i];
-				if (!op || isExpandSchemaOp(op)) continue;
+				if (!op || isExpandSchemaOp(op) || isPreBackfillSchemaOp(op)) continue;
 				const restFail = await applySchemaOpAt(i);
 				if (restFail) return restFail;
 			}

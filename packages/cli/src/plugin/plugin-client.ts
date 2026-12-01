@@ -40,6 +40,25 @@ export type StepRecord = {
 	updatedAt: string;
 };
 
+export type BackfillCheckpointRecord = {
+	migrationId: string;
+	stepIndex: number;
+	stepId: string;
+	locale: string;
+	cursor?: string;
+	completedLocales: string[];
+	writtenGroups: string[];
+	counters: {
+		visited: number;
+		updated: number;
+		published: number;
+		skippedNoop: number;
+		conflictsRetried: number;
+	};
+	preservedDrafts: { collection: string; id: string; locale?: string }[];
+	updatedAt: string;
+};
+
 export type CreatePluginClientOptions = {
 	baseUrl: string;
 	token: string;
@@ -85,6 +104,19 @@ export type PluginClient = {
 		status: "applied" | "failed" | "skipped";
 		lastError?: string | null;
 	}): Promise<PluginResult<{ step: StepRecord }>>;
+	ledgerGetBackfillCheckpoint(input: {
+		migrationId: string;
+		stepIndex: number;
+	}): Promise<PluginResult<{ checkpoint: BackfillCheckpointRecord | null }>>;
+	ledgerPutBackfillCheckpoint(input: {
+		fenceToken: number;
+		checkpoint: BackfillCheckpointRecord;
+	}): Promise<PluginResult<{ checkpoint: BackfillCheckpointRecord }>>;
+	ledgerClearBackfillCheckpoint(input: {
+		fenceToken: number;
+		migrationId: string;
+		stepIndex: number;
+	}): Promise<PluginResult<{ cleared: boolean }>>;
 	drift(input: { snapshot?: unknown; checksum?: string }): Promise<
 		PluginResult<{
 			equal: boolean;
@@ -226,6 +258,9 @@ export function createPluginClient(options: CreatePluginClientOptions): PluginCl
 		ledgerGet: (input) => post("ledger/get", input ?? {}),
 		ledgerRecordMigration: (input) => post("ledger/record-migration", input),
 		ledgerRecordStep: (input) => post("ledger/record-step", input),
+		ledgerGetBackfillCheckpoint: (input) => post("ledger/get-backfill-checkpoint", input),
+		ledgerPutBackfillCheckpoint: (input) => post("ledger/put-backfill-checkpoint", input),
+		ledgerClearBackfillCheckpoint: (input) => post("ledger/clear-backfill-checkpoint", input),
 		drift: (input) => post("drift", input),
 	};
 }

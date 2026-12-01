@@ -59,6 +59,20 @@ export type MigrationOp =
 			blockTypeSlug: string;
 			patch: Partial<NormalizedBlockType>;
 	  }
+	| {
+			op: "createBlockTypeVersion";
+			class: OpClass;
+			blockTypeSlug: string;
+			/** Contiguous next version (must equal max(existing)+1). */
+			version: number;
+			fields: NormalizedField[];
+	  }
+	| {
+			op: "activateBlockTypeVersion";
+			class: OpClass;
+			blockTypeSlug: string;
+			version: number;
+	  }
 	| { op: "createRelation"; class: OpClass; relation: NormalizedRelation }
 	| { op: "deleteRelation"; class: OpClass; relationSlug: string }
 	| {
@@ -100,6 +114,12 @@ export type DeferredContractNote = {
 	message: string;
 };
 
+/** Soft note when activate runs; content migrateBlocks is not auto-emitted (B1). */
+export type DeferredMigrateBlocksNote = {
+	blockTypeSlug: string;
+	message: string;
+};
+
 export type MigrationApproval = {
 	confirmedAt: string;
 	confirmedBy: string;
@@ -115,7 +135,7 @@ export type BackfillStep = {
 	id: string;
 	collection: string;
 	/** Simple automated kinds. Complex work uses kind:"custom" + playbook. */
-	kind: "copy" | "set" | "map" | "custom";
+	kind: "copy" | "set" | "map" | "custom" | "migrateBlocks";
 	/** Field ops (data.*). For copy/map. */
 	fromField?: string;
 	toField?: string;
@@ -125,6 +145,11 @@ export type BackfillStep = {
 	map?: "trim" | "lowercase" | "uppercase" | "string";
 	/** When true, treat write as references:{ [toField]: ... } once per translation group */
 	reference?: boolean;
+	/**
+	 * kind:"migrateBlocks" — optional filter: entries that reference this block type
+	 * in a blocks field. Runner still owns locales / _rev / P-04 / conflict retry.
+	 */
+	blockTypeSlug?: string;
 	/** kind:"custom" — relative path to a JS/TS module exporting mapEntry (or run) */
 	module?: string;
 	/**
@@ -154,6 +179,11 @@ export type MigrationBody = {
 	approval?: MigrationApproval;
 	ops: MigrationOp[];
 	deferredContract?: DeferredContractNote[];
+	/**
+	 * Soft notes for activateBlockTypeVersion plans — content migrateBlocks is operator-opt-in.
+	 * Included in checksum when present (same pattern as deferredContract).
+	 */
+	deferredMigrateBlocks?: DeferredMigrateBlocksNote[];
 	/** Prerequisite expand migration ids (contract/delete after rename expand). Included in checksum. */
 	expandsFrom?: string[];
 	backfills?: BackfillStep[];

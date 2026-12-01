@@ -1,7 +1,14 @@
 import type { DiffChange } from "../diff/types.js";
 import type { FieldType, NormalizedBlockType, NormalizedCollection } from "../dsl/types.js";
 import type { ClassifiedOp, OpClass, UnsupportedChange } from "../ops/types.js";
+import {
+	diffBlockVersions,
+	isCompatibleBlockFields,
+	maxVersionNumber,
+} from "./block-version-delta.js";
 import { GUIDANCE } from "./messages.js";
+
+const BLOCK_META_KEYS = ["label", "description", "icon", "category"] as const;
 
 const STRING_FAMILY: FieldType[] = ["string", "text", "slug"];
 
@@ -123,45 +130,187 @@ function classifyBlockUpdate(change: Extract<DiffChange, { kind: "blockTypeUpdat
 	ops: ClassifiedOp[];
 	unsupported?: UnsupportedChange;
 } {
-	const { blockTypeSlug, changedKeys } = change;
-	if (changedKeys.includes("versions")) {
-		return {
-			ops: [],
-			unsupported: {
-				reason: "block-breaking",
-				guidance: GUIDANCE.unsupportedBlockBreaking,
-				changeSummary: `blockType ${blockTypeSlug} version/fields changed`,
-			},
-		};
+	const { blockTypeSlug, before, after } = change;
+	const versionDiff = diffBlockVersions(before, after);
+	const ops: ClassifiedOp[] = [];
+
+	const metaPatch: Partial<NormalizedBlockType> = {};
+	for (const key of BLOCK_META_KEYS) {
+		if (before[key] !== after[key]) {
+			(metaPatch as Record<string, unknown>)[key] = after[key];
+		}
 	}
-	if (changedKeys.includes("currentVersion")) {
-		return {
-			ops: [],
-			unsupported: {
-				reason: "block-version-activation",
-				guidance: GUIDANCE.unsupportedBlockBreaking,
-				changeSummary: `blockType ${blockTypeSlug} currentVersion activation`,
-			},
-		};
+
+	const unsupported = (
+		reason: string,
+		summary: string,
+	): {
+		ops: ClassifiedOp[];
+		unsupported: UnsupportedChange;
+	} => ({
+		ops: [],
+		unsupported: {
+			reason,
+			guidance: GUIDANCE.unsupportedBlockBreaking,
+			changeSummary: summary,
+		},
+	});
+
+	if (versionDiff.removed.length > 0) {
+		return unsupported(
+			"block-version-shape",
+			`blockType ${blockTypeSlug} version removed or renumbered`,
+		);
 	}
-	const patch: Partial<NormalizedBlockType> = {};
-	for (const key of changedKeys) {
-		if (key === "versions" || key === "currentVersion") continue;
-		(patch as Record<string, unknown>)[key] = change.after[key as keyof typeof change.after];
+
+	if (versionDiff.amendedInactive.length > 0) {
+		return unsupported(
+			"block-retained-amend",
+			`blockType ${blockTypeSlug} retained (non-active) version fields amended`,
+		);
 	}
-	if (Object.keys(patch).length === 0) {
-		return { ops: [] };
+
+	if (versionDiff.added.length > 1) {
+		return unsupported(
+			"block-version-shape",
+			`blockType ${blockTypeSlug} adds multiple versions in one diff`,
+		);
 	}
-	return {
-		ops: [
-			{
+
+	if (versionDiff.added.length === 1) {
+		if (versionDiff.amendedActive) {
+			return unsupported(
+				"block-version-shape",
+				`blockType ${blockTypeSlug} amends active version while adding a new version`,
+			);
+		}
+		const newVersion = versionDiff.added[0];
+		if (newVersion === undefined) {
+			return unsupported("block-version-shape", `blockType ${blockTypeSlug} missing new version`);
+		}
+		const expected = maxVersionNumber(before.versions) + 1;
+		if (newVersion.version !== expected) {
+			return unsupported(
+				"block-version-shape",
+				`blockType ${blockTypeSlug} new version ${newVersion.version} is not contiguous (expected ${expected})`,
+			);
+		}
+		if (!after.versions.some((v) => v.version === after.currentVersion)) {
+			return unsupported(
+				"block-version-shape",
+				`blockType ${blockTypeSlug} currentVersion ${after.currentVersion} missing from versions`,
+			);
+		}
+
+		ops.push({
+			op: "createBlockTypeVersion",
+			class: "safe",
+			blockTypeSlug,
+			version: newVersion.version,
+			fields: newVersion.fields,
+		});
+
+		if (versionDiff.currentChanged) {
+			if (after.currentVersion !== newVersion.version) {
+				const fromHad = before.versions.some((v) => v.version === after.currentVersion);
+				if (!fromHad) {
+					return unsupported(
+						"block-version-shape",
+						`blockType ${blockTypeSlug} currentVersion ${after.currentVersion} is not an existing or newly added version`,
+					);
+				}
+				ops.push({
+					op: "activateBlockTypeVersion",
+					class: "safe",
+					blockTypeSlug,
+					version: after.currentVersion,
+				});
+			} else {
+				ops.push({
+					op: "activateBlockTypeVersion",
+					class: "safe",
+					blockTypeSlug,
+					version: newVersion.version,
+				});
+			}
+		}
+
+		if (Object.keys(metaPatch).length > 0) {
+			ops.push({
 				op: "compatibleUpdateBlockType",
 				class: "safe",
 				blockTypeSlug,
-				patch,
-			},
-		],
-	};
+				patch: metaPatch,
+			});
+		}
+		return { ops };
+	}
+
+	// No new versions
+	// Decision table §3: compatible active-field amend and currentVersion flip are
+	// separate rows — never emit both. Apply activates before remaining ops, so a
+	// combined plan would silently amend the *new* active version instead of the old.
+	if (versionDiff.amendedActive && versionDiff.currentChanged) {
+		return unsupported(
+			"block-amend-and-activate",
+			`blockType ${blockTypeSlug} amends active version fields and flips currentVersion in one diff; split into separate migrations`,
+		);
+	}
+
+	if (versionDiff.amendedActive) {
+		const compatible = isCompatibleBlockFields(
+			versionDiff.amendedActive.before.fields,
+			versionDiff.amendedActive.after.fields,
+		);
+		if (!compatible) {
+			return unsupported(
+				"block-breaking-inplace",
+				`blockType ${blockTypeSlug} active version fields changed incompatibly without a new version`,
+			);
+		}
+		const patch: Partial<NormalizedBlockType> = {
+			...metaPatch,
+			versions: after.versions,
+		};
+		ops.push({
+			op: "compatibleUpdateBlockType",
+			class: "safe",
+			blockTypeSlug,
+			patch,
+		});
+	} else if (Object.keys(metaPatch).length > 0) {
+		ops.push({
+			op: "compatibleUpdateBlockType",
+			class: "safe",
+			blockTypeSlug,
+			patch: metaPatch,
+		});
+	}
+
+	if (versionDiff.currentChanged) {
+		const targetExistsInFrom = before.versions.some((v) => v.version === after.currentVersion);
+		const targetExistsInAfter = after.versions.some((v) => v.version === after.currentVersion);
+		if (!targetExistsInAfter) {
+			return unsupported(
+				"block-version-shape",
+				`blockType ${blockTypeSlug} currentVersion ${after.currentVersion} missing from versions`,
+			);
+		}
+		if (!targetExistsInFrom) {
+			return unsupported(
+				"block-version-shape",
+				`blockType ${blockTypeSlug} currentVersion ${after.currentVersion} is not an existing version`,
+			);
+		}
+		ops.push({
+			op: "activateBlockTypeVersion",
+			class: "safe",
+			blockTypeSlug,
+			version: after.currentVersion,
+		});
+	}
+
+	return { ops };
 }
 
 export type ClassifyResult = {

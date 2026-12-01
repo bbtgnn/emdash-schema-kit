@@ -4,7 +4,9 @@ const OP_ORDER: Record<MigrationOp["op"], number> = {
 	createCollection: 10,
 	createRelation: 20,
 	createBlockType: 30,
+	createBlockTypeVersion: 35,
 	createField: 40,
+	activateBlockTypeVersion: 45,
 	compatibleUpdateBlockType: 50,
 	updateCollection: 50,
 	updateField: 50,
@@ -26,8 +28,12 @@ function opSortKey(op: MigrationOp): string {
 			return `20:${op.relation.slug}`;
 		case "createBlockType":
 			return `30:${op.blockType.slug}`;
+		case "createBlockTypeVersion":
+			return `35:bt:${op.blockTypeSlug}:${op.version}`;
 		case "createField":
 			return `40:${op.collectionSlug}:${String(op.field.sortOrder).padStart(6, "0")}:${op.field.slug}`;
+		case "activateBlockTypeVersion":
+			return `45:bt:${op.blockTypeSlug}:${op.version}`;
 		case "compatibleUpdateBlockType":
 			return `50:bt:${op.blockTypeSlug}`;
 		case "updateCollection":

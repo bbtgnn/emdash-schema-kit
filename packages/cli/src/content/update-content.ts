@@ -10,6 +10,13 @@ export type UpdateContentParams = {
 	references?: Record<string, string[]>;
 	locale?: string;
 	overrideLock?: boolean;
+	/** OpenAPI ContentUpdateBody — remaps stored blocks to the active schema version. */
+	migrateBlocks?: boolean;
+	/**
+	 * When set, attach `Idempotency-Key` on the PUT (call sites gate via resolveIdempotencyEnabled).
+	 * Unsupported on content routes in EmDash 1.6.0 — flag-gated stub only (B3).
+	 */
+	idempotencyKey?: string;
 };
 
 /**
@@ -36,7 +43,11 @@ export async function updateContent(
 			...(params.data !== undefined ? { data: params.data } : {}),
 			...(params.references !== undefined ? { references: params.references } : {}),
 			...(params.overrideLock !== undefined ? { overrideLock: params.overrideLock } : {}),
+			...(params.migrateBlocks !== undefined ? { migrateBlocks: params.migrateBlocks } : {}),
 		},
+		...(params.idempotencyKey !== undefined
+			? { headers: { "Idempotency-Key": params.idempotencyKey } }
+			: {}),
 	});
 
 	const status = result.response?.status ?? 0;

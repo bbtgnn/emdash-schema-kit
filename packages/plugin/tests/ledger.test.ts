@@ -120,4 +120,140 @@ describe("ledger routes", () => {
 			error: { code: "STALE_FENCE" },
 		});
 	});
+
+	it("persists, reads, and clears backfill checkpoints behind a live fence", async () => {
+		host = await createPluginTestHost();
+		const fenceToken = await acquireFence(host);
+
+		const checkpoint = {
+			migrationId: "20260101_0001",
+			stepIndex: 1_000_000,
+			stepId: "bf-copy-title",
+			locale: "en",
+			cursor: "page-2",
+			completedLocales: ["de"],
+			writtenGroups: ["tg-1"],
+			counters: {
+				visited: 10,
+				updated: 4,
+				published: 3,
+				skippedNoop: 2,
+				conflictsRetried: 1,
+			},
+			preservedDrafts: [{ collection: "posts", id: "drafty", locale: "en" }],
+			updatedAt: "2026-06-01T12:00:00.000Z",
+		};
+
+		const put = await host.invokeRoute("ledger/put-backfill-checkpoint", {
+			fenceToken,
+			checkpoint,
+		});
+		expect(put).toMatchObject({
+			ok: true,
+			checkpoint,
+		});
+
+		const got = await host.invokeRoute("ledger/get-backfill-checkpoint", {
+			migrationId: "20260101_0001",
+			stepIndex: 1_000_000,
+		});
+		expect(got).toMatchObject({
+			ok: true,
+			checkpoint,
+		});
+
+		const missing = await host.invokeRoute("ledger/get-backfill-checkpoint", {
+			migrationId: "20260101_0001",
+			stepIndex: 1_000_001,
+		});
+		expect(missing).toMatchObject({
+			ok: true,
+			checkpoint: null,
+		});
+
+		const cleared = await host.invokeRoute("ledger/clear-backfill-checkpoint", {
+			fenceToken,
+			migrationId: "20260101_0001",
+			stepIndex: 1_000_000,
+		});
+		expect(cleared).toMatchObject({
+			ok: true,
+			cleared: true,
+		});
+
+		const afterClear = await host.invokeRoute("ledger/get-backfill-checkpoint", {
+			migrationId: "20260101_0001",
+			stepIndex: 1_000_000,
+		});
+		expect(afterClear).toMatchObject({
+			ok: true,
+			checkpoint: null,
+		});
+
+		const clearedAgain = await host.invokeRoute("ledger/clear-backfill-checkpoint", {
+			fenceToken,
+			migrationId: "20260101_0001",
+			stepIndex: 1_000_000,
+		});
+		expect(clearedAgain).toMatchObject({
+			ok: true,
+			cleared: false,
+		});
+	});
+
+	it("rejects backfill checkpoint put/clear with a stale fence", async () => {
+		host = await createPluginTestHost();
+		const fenceToken = await acquireFence(host, "writer");
+		await host.invokeRoute("lock/release", {
+			holderId: "writer",
+			fenceToken,
+		});
+
+		const checkpoint = {
+			migrationId: "m1",
+			stepIndex: 0,
+			stepId: "bf-1",
+			locale: "en",
+			completedLocales: [],
+			writtenGroups: [],
+			counters: {
+				visited: 0,
+				updated: 0,
+				published: 0,
+				skippedNoop: 0,
+				conflictsRetried: 0,
+			},
+			preservedDrafts: [],
+			updatedAt: "2026-06-01T12:00:00.000Z",
+		};
+
+		const putAfterRelease = await host.invokeRoute("ledger/put-backfill-checkpoint", {
+			fenceToken,
+			checkpoint,
+		});
+		expect(putAfterRelease).toMatchObject({
+			ok: false,
+			error: { code: "LOCK_REQUIRED" },
+		});
+
+		const next = await acquireFence(host, "other");
+		const stalePut = await host.invokeRoute("ledger/put-backfill-checkpoint", {
+			fenceToken: next + 100,
+			checkpoint,
+		});
+		expect(stalePut).toMatchObject({
+			ok: false,
+			error: { code: "STALE_FENCE" },
+		});
+
+		const staleClear = await host.invokeRoute("ledger/clear-backfill-checkpoint", {
+			fenceToken: next + 100,
+			migrationId: "m1",
+			stepIndex: 0,
+		});
+		expect(staleClear).toMatchObject({
+			ok: false,
+			error: { code: "STALE_FENCE" },
+		});
+	});
 });

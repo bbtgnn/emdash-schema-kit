@@ -43,6 +43,9 @@ export function applyTransform(step: BackfillStep, entry: ContentEntry): Content
 	if (step.kind === "custom") {
 		throw new Error('applyTransform does not handle kind:"custom"; use mapEntry module');
 	}
+	if (step.kind === "migrateBlocks") {
+		throw new Error('applyTransform does not handle kind:"migrateBlocks"; use runner branch');
+	}
 
 	const toField = step.toField;
 	if (!toField) {

@@ -28,6 +28,38 @@ export type StepRecord = {
 	updatedAt: string;
 };
 
+/** Mid-step backfill progress (B2); aligns with CLI BackfillCheckpoint. */
+export type BackfillCheckpointCounters = {
+	visited: number;
+	updated: number;
+	published: number;
+	skippedNoop: number;
+	conflictsRetried: number;
+};
+
+export type BackfillCheckpointPreservedDraft = {
+	collection: string;
+	id: string;
+	locale?: string;
+};
+
+export type BackfillCheckpointRecord = {
+	migrationId: string;
+	stepIndex: number;
+	stepId: string;
+	/** Locale currently in progress (or next to start). */
+	locale: string;
+	/** Cursor for the next listContent page; omit/undefined = start of locale. */
+	cursor?: string;
+	/** Locales fully completed (in resolveLocales order). */
+	completedLocales: string[];
+	/** Translation groups already written for reference steps. */
+	writtenGroups: string[];
+	counters: BackfillCheckpointCounters;
+	preservedDrafts: BackfillCheckpointPreservedDraft[];
+	updatedAt: string;
+};
+
 export type ErrorCode =
 	| "VALIDATION_ERROR"
 	| "LOCK_HELD"

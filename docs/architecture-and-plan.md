@@ -92,7 +92,7 @@ A deterministic, normalized JSON of the desired state (sorted keys, explicit def
 | **safe** | createCollection, createField, createBlockType, compatible updateBlockType, updateCollection (non-identity props), updateField (label, description, validation, options, widget, searchable, indexed, defaultValue), string↔text↔slug type change, reorderCollections, reorderFields | Auto-applied |
 | **destructive** | deleteField, deleteCollection | Gated (P-02/P-03, §7) |
 | **needs-data-migration** | required/unique flips, translatable flips | **Blocked in MVP** unless M2 verification shows the API accepts them once data is clean; then allowed behind a read-only data precondition check |
-| **unsupported** | rename, retype outside string/text/slug, changing a reference's target, relation edits/deletes, block version activation | `generate` fails with guidance (expand/contract playbook) |
+| **unsupported** | rename, retype outside string/text/slug, changing a reference's target, relation edits/deletes, inplace/retained block version amends | `generate` fails with guidance (expand/contract / block-versions playbook) |
 
 Rename detection: when one field is deleted and another added in the same diff, `generate` asks (interactively or via `--hints`) and turns it into an expand migration now plus a contract migration later, never a single rename.
 
@@ -197,7 +197,7 @@ Monorepo, tooling, a pinned EmDash test site, and an OpenAPI client.
 - needs-data-migration ops (required/unique/translatable) are enabled when backed by a backfill and a data precondition.
 
 ### Later (not scheduled)
-Taxonomies in DSL and migrations · block version activation + `migrateBlocks` · relation edits once EmDash exposes them publicly · bylines/menus/redirects · npm publishing + Changesets · in-process backfill executor for large sites · server-side idempotency keys (EmDash feature request).
+Taxonomies in DSL and migrations · ~~block version activation + `migrateBlocks`~~ (B1) · relation edits once EmDash exposes them publicly · bylines/menus/redirects · npm publishing + Changesets · in-process backfill executor for large sites · server-side idempotency keys (EmDash feature request).
 
 ## 10. Key risks (owners: implementation planner)
 

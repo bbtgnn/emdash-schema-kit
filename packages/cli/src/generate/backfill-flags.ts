@@ -21,6 +21,28 @@ export function parseBackfillCopyFlag(raw: string): BackfillStep {
 }
 
 /**
+ * Parse `--backfill-migrate-blocks <coll>[:blockTypeSlug]` (repeatable).
+ */
+export function parseBackfillMigrateBlocksFlag(raw: string): BackfillStep {
+	const parts = raw.split(":");
+	if (parts.length < 1 || parts.length > 2 || !parts[0]) {
+		throw new Error(
+			`Invalid --backfill-migrate-blocks "${raw}": expected <collection>[:blockTypeSlug]`,
+		);
+	}
+	const collection = parts[0];
+	const blockTypeSlug = parts[1];
+	return {
+		id: blockTypeSlug
+			? `migrate_blocks_${collection}_${blockTypeSlug}`
+			: `migrate_blocks_${collection}`,
+		collection,
+		kind: "migrateBlocks",
+		...(blockTypeSlug ? { blockTypeSlug } : {}),
+	};
+}
+
+/**
  * Parse `--backfill-set <coll>:<field>=<json>` (repeatable).
  */
 export function parseBackfillSetFlag(raw: string): BackfillStep {

@@ -162,4 +162,34 @@ describe("buildMigration checksum", () => {
 		expect(withPre.dataPreconditions).toHaveLength(1);
 		expect(withPre.checksum).not.toBe(without.checksum);
 	});
+
+	it("includes deferredMigrateBlocks in checksum and omits empty arrays", () => {
+		const from = emptySnapshot();
+		const to = from;
+		const without = buildMigration({ id: "id", from, to, ops: [] });
+		const emptyNotes = buildMigration({
+			id: "id",
+			from,
+			to,
+			ops: [],
+			deferredMigrateBlocks: [],
+		});
+		expect(emptyNotes.deferredMigrateBlocks).toBeUndefined();
+		expect(emptyNotes.checksum).toBe(without.checksum);
+
+		const withNotes = buildMigration({
+			id: "id",
+			from,
+			to,
+			ops: [],
+			deferredMigrateBlocks: [
+				{
+					blockTypeSlug: "hero",
+					message: "Run migrateBlocks after activate",
+				},
+			],
+		});
+		expect(withNotes.deferredMigrateBlocks).toHaveLength(1);
+		expect(withNotes.checksum).not.toBe(without.checksum);
+	});
 });

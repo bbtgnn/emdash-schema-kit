@@ -119,6 +119,27 @@ function applyOp(body: NormalizedSchema, op: MigrationOp): NormalizedSchema {
 					b.slug === op.blockTypeSlug ? { ...b, ...op.patch } : b,
 				),
 			};
+		case "createBlockTypeVersion":
+			return {
+				...body,
+				blockTypes: body.blockTypes.map((b) =>
+					b.slug === op.blockTypeSlug
+						? {
+								...b,
+								versions: [...b.versions, { version: op.version, fields: op.fields }].sort(
+									(a, c) => a.version - c.version,
+								),
+							}
+						: b,
+				),
+			};
+		case "activateBlockTypeVersion":
+			return {
+				...body,
+				blockTypes: body.blockTypes.map((b) =>
+					b.slug === op.blockTypeSlug ? { ...b, currentVersion: op.version } : b,
+				),
+			};
 		case "createRelation":
 			return {
 				...body,

@@ -1,12 +1,12 @@
 # Post-MVP backlog (nice-to-have order)
 
-Do not start until M0–M7 are `done`.
+MVP M0–M7 is `done`. Tracked as local issues:
 
-| Priority | Item | Notes |
-|----------|------|-------|
-| 1 | Block version activation + `migrateBlocks` | Breaking block changes need coordinated renderer deploy (D-08) |
-| 2 | Large-site / in-process backfill executor | **Unblocked by M7** HTTP runner; for sites too large for naive pagination loops |
-| 3 | Server-side idempotency keys | EmDash feature request; kit adopts when available (**unblocked to schedule** after M7) |
+| Priority | Issue | Notes |
+|----------|-------|-------|
+| 1 | [B1-block-versions.md](./B1-block-versions.md) | **done** — Breaking block changes need coordinated renderer deploy (D-08) |
+| 2 | [B2-large-site-backfill.md](./B2-large-site-backfill.md) | **done** — batched HTTP executor + plugin checkpoints |
+| 3 | [B3-idempotency-keys.md](./B3-idempotency-keys.md) | **done** — feature-request + flag-gated seam (OpenAPI transfer-only today) |
 
 ## Deferred (unordered)
 

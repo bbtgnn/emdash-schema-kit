@@ -104,6 +104,18 @@ function summarizeOp(op: MigrationOp): PlanOpSummary {
 				classification,
 				summary: `update block type \`${op.blockTypeSlug}\``,
 			};
+		case "createBlockTypeVersion":
+			return {
+				kind: op.op,
+				classification,
+				summary: `create block type version \`${op.blockTypeSlug}@${op.version}\``,
+			};
+		case "activateBlockTypeVersion":
+			return {
+				kind: op.op,
+				classification,
+				summary: `activate block type version \`${op.blockTypeSlug}@${op.version}\``,
+			};
 		case "createRelation":
 			return {
 				kind: op.op,

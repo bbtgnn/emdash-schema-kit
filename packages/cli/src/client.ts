@@ -6,6 +6,11 @@ export type SchemaKitClient = ReturnType<typeof createClient<paths>>;
 export interface CreateSchemaKitClientOptions {
 	baseUrl: string;
 	token: string;
+	/**
+	 * Reserved: prefer resolveIdempotencyEnabled at apply/backfill call sites.
+	 * Default false. Factory does not auto-attach keys (needs migration/step/entry context).
+	 */
+	idempotencyKeys?: boolean;
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { PluginContext } from "emdash/plugin";
 import { assertActiveFence } from "./lock.js";
 import type {
+	BackfillCheckpointRecord,
 	MigrationRecord,
 	MigrationStatus,
 	RouteResult,
@@ -11,6 +12,7 @@ import type {
 type StorageBag = {
 	get: (id: string) => Promise<unknown>;
 	put: (id: string, data: unknown) => Promise<void>;
+	delete: (id: string) => Promise<boolean>;
 	query: (options?: {
 		limit?: number;
 		cursor?: string;
@@ -25,8 +27,13 @@ type StorageCtx = PluginContext & {
 	storage: {
 		migrations: StorageBag;
 		steps: StorageBag;
+		backfill_checkpoints: StorageBag;
 	};
 };
+
+function checkpointId(migrationId: string, stepIndex: number): string {
+	return `${migrationId}:${stepIndex}`;
+}
 
 function asStorage(ctx: PluginContext): StorageCtx {
 	return ctx as StorageCtx;
@@ -130,4 +137,60 @@ export async function recordStep(
 	};
 	await storage.storage.steps.put(id, step);
 	return { ok: true, step };
+}
+
+export async function getBackfillCheckpoint(
+	ctx: PluginContext,
+	migrationId: string,
+	stepIndex: number,
+): Promise<RouteResult<{ checkpoint: BackfillCheckpointRecord | null }>> {
+	const storage = asStorage(ctx);
+	const existing = await storage.storage.backfill_checkpoints.get(
+		checkpointId(migrationId, stepIndex),
+	);
+	return {
+		ok: true,
+		checkpoint: (existing as BackfillCheckpointRecord | null) ?? null,
+	};
+}
+
+export type PutBackfillCheckpointInput = {
+	fenceToken: number;
+	checkpoint: BackfillCheckpointRecord;
+};
+
+export async function putBackfillCheckpoint(
+	ctx: PluginContext,
+	input: PutBackfillCheckpointInput,
+): Promise<RouteResult<{ checkpoint: BackfillCheckpointRecord }>> {
+	const fence = await assertActiveFence(ctx, input.fenceToken);
+	if (!fence.ok) return fence;
+
+	const storage = asStorage(ctx);
+	const checkpoint = input.checkpoint;
+	await storage.storage.backfill_checkpoints.put(
+		checkpointId(checkpoint.migrationId, checkpoint.stepIndex),
+		checkpoint,
+	);
+	return { ok: true, checkpoint };
+}
+
+export type ClearBackfillCheckpointInput = {
+	fenceToken: number;
+	migrationId: string;
+	stepIndex: number;
+};
+
+export async function clearBackfillCheckpoint(
+	ctx: PluginContext,
+	input: ClearBackfillCheckpointInput,
+): Promise<RouteResult<{ cleared: boolean }>> {
+	const fence = await assertActiveFence(ctx, input.fenceToken);
+	if (!fence.ok) return fence;
+
+	const storage = asStorage(ctx);
+	const cleared = await storage.storage.backfill_checkpoints.delete(
+		checkpointId(input.migrationId, input.stepIndex),
+	);
+	return { ok: true, cleared };
 }

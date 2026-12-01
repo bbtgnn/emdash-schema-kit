@@ -39,8 +39,12 @@
 
 ## Post-MVP backlog (priority)
 
-1. Block version activation + `migrateBlocks`
-2. In-process / large-site backfill executor
-3. Server-side idempotency keys (EmDash feature request)
+Same pipeline as MVP: planner → implementers → reviewer → fixer; sequential.
+
+| ID | Issue | Depends on |
+|----|-------|------------|
+| B1 | [Block version activation + migrateBlocks](./issues/B1-block-versions.md) | M0–M7 |
+| B2 | [Large-site / in-process backfill executor](./issues/B2-large-site-backfill.md) | M7, B1 optional |
+| B3 | [Server-side idempotency keys](./issues/B3-idempotency-keys.md) | M4+; EmDash API availability |
 
 Deferred further: taxonomies in DSL, relation edits (when public API exists), bylines/menus/redirects migrations, npm publish + Changesets. Details in [`issues/backlog.md`](./issues/backlog.md).

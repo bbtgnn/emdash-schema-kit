@@ -3,7 +3,14 @@ import { z } from "zod";
 import { isStatusWidgetLoad, renderStatusWidget } from "./admin-widget.js";
 import { reportDrift } from "./drift.js";
 import { fail } from "./errors.js";
-import { getLedger, recordMigration, recordStep } from "./ledger.js";
+import {
+	clearBackfillCheckpoint,
+	getBackfillCheckpoint,
+	getLedger,
+	putBackfillCheckpoint,
+	recordMigration,
+	recordStep,
+} from "./ledger.js";
 import { acquireLock, lockStatus, releaseLock, renewLock } from "./lock.js";
 
 const holderIdSchema = z.string().min(1).max(256);
@@ -52,6 +59,49 @@ const recordStepInput = z.object({
 	stepIndex: z.number().int().nonnegative(),
 	status: z.enum(["applied", "failed", "skipped"]),
 	lastError: z.string().nullable().optional(),
+});
+
+const backfillCheckpointCountersSchema = z.object({
+	visited: z.number().int().nonnegative(),
+	updated: z.number().int().nonnegative(),
+	published: z.number().int().nonnegative(),
+	skippedNoop: z.number().int().nonnegative(),
+	conflictsRetried: z.number().int().nonnegative(),
+});
+
+const backfillCheckpointSchema = z.object({
+	migrationId: z.string().min(1).max(256),
+	stepIndex: z.number().int().nonnegative(),
+	stepId: z.string().min(1).max(256),
+	locale: z.string().min(1).max(64),
+	cursor: z.string().min(1).max(1024).optional(),
+	completedLocales: z.array(z.string().min(1).max(64)),
+	writtenGroups: z.array(z.string().min(1).max(256)),
+	counters: backfillCheckpointCountersSchema,
+	preservedDrafts: z.array(
+		z.object({
+			collection: z.string().min(1).max(256),
+			id: z.string().min(1).max(256),
+			locale: z.string().min(1).max(64).optional(),
+		}),
+	),
+	updatedAt: z.string().datetime(),
+});
+
+const putBackfillCheckpointInput = z.object({
+	fenceToken: fenceTokenSchema,
+	checkpoint: backfillCheckpointSchema,
+});
+
+const getBackfillCheckpointInput = z.object({
+	migrationId: z.string().min(1).max(256),
+	stepIndex: z.number().int().nonnegative(),
+});
+
+const clearBackfillCheckpointInput = z.object({
+	fenceToken: fenceTokenSchema,
+	migrationId: z.string().min(1).max(256),
+	stepIndex: z.number().int().nonnegative(),
 });
 
 const driftInput = z
@@ -161,6 +211,60 @@ const plugin: SandboxedPlugin = {
 					stepIndex: data.stepIndex,
 					status: data.status,
 					...(data.lastError !== undefined ? { lastError: data.lastError } : {}),
+				});
+			},
+		},
+
+		"ledger/put-backfill-checkpoint": {
+			handler: async (routeCtx, ctx) => {
+				const parsed = putBackfillCheckpointInput.safeParse(routeCtx.input);
+				if (!parsed.success) {
+					return fail("VALIDATION_ERROR", "Invalid put-backfill-checkpoint input");
+				}
+				const data = parsed.data;
+				const cp = data.checkpoint;
+				return putBackfillCheckpoint(ctx, {
+					fenceToken: data.fenceToken,
+					checkpoint: {
+						migrationId: cp.migrationId,
+						stepIndex: cp.stepIndex,
+						stepId: cp.stepId,
+						locale: cp.locale,
+						completedLocales: cp.completedLocales,
+						writtenGroups: cp.writtenGroups,
+						counters: cp.counters,
+						preservedDrafts: cp.preservedDrafts.map((draft) => ({
+							collection: draft.collection,
+							id: draft.id,
+							...(draft.locale !== undefined ? { locale: draft.locale } : {}),
+						})),
+						updatedAt: cp.updatedAt,
+						...(cp.cursor !== undefined ? { cursor: cp.cursor } : {}),
+					},
+				});
+			},
+		},
+
+		"ledger/get-backfill-checkpoint": {
+			handler: async (routeCtx, ctx) => {
+				const parsed = getBackfillCheckpointInput.safeParse(routeCtx.input);
+				if (!parsed.success) {
+					return fail("VALIDATION_ERROR", "Invalid get-backfill-checkpoint input");
+				}
+				return getBackfillCheckpoint(ctx, parsed.data.migrationId, parsed.data.stepIndex);
+			},
+		},
+
+		"ledger/clear-backfill-checkpoint": {
+			handler: async (routeCtx, ctx) => {
+				const parsed = clearBackfillCheckpointInput.safeParse(routeCtx.input);
+				if (!parsed.success) {
+					return fail("VALIDATION_ERROR", "Invalid clear-backfill-checkpoint input");
+				}
+				return clearBackfillCheckpoint(ctx, {
+					fenceToken: parsed.data.fenceToken,
+					migrationId: parsed.data.migrationId,
+					stepIndex: parsed.data.stepIndex,
 				});
 			},
 		},

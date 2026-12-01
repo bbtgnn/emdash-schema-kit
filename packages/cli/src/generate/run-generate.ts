@@ -4,6 +4,7 @@ import {
 	buildMigration,
 	type DataPrecondition,
 	type DeferredContractNote,
+	type DeferredMigrateBlocksNote,
 	emitSeed,
 	emptySnapshot,
 	GUIDANCE,
@@ -32,6 +33,7 @@ import {
 	derivePreconditionsForNeedsData,
 	mergeBackfillSteps,
 	parseBackfillCopyFlag,
+	parseBackfillMigrateBlocksFlag,
 	parseBackfillSetFlag,
 } from "./backfill-flags.js";
 import {
@@ -42,7 +44,13 @@ import { type GenerateHints, parseHints } from "./hints.js";
 import { rewriteNeedsDataFlips } from "./rewrite-needs-data.js";
 
 export type GenerateResult =
-	| { ok: true; status: "noop" | "written"; migrationId?: string; message?: string }
+	| {
+			ok: true;
+			status: "noop" | "written";
+			migrationId?: string;
+			message?: string;
+			deferredMigrateBlocks?: DeferredMigrateBlocksNote[];
+	  }
 	| { ok: false; status: "blocked"; messages: string[] };
 
 export type RunGenerateOptions = {
@@ -57,6 +65,8 @@ export type RunGenerateOptions = {
 	backfillCopy?: string[];
 	/** Repeatable `--backfill-set <coll>:<field>=<json>` values. */
 	backfillSet?: string[];
+	/** Repeatable `--backfill-migrate-blocks <coll>[:blockTypeSlug]` values. */
+	backfillMigrateBlocks?: string[];
 	/** Repeatable `--replace-field <coll>:<old>:<new>` for needs-data expand rewrite. */
 	replaceField?: string[];
 	/** Test / fixture hook: skip definitions import */
@@ -170,6 +180,13 @@ function resolveDeclaredBackfills(
 			parseErrors.push(err instanceof Error ? err.message : String(err));
 		}
 	}
+	for (const raw of options.backfillMigrateBlocks ?? []) {
+		try {
+			fromFlags.push(parseBackfillMigrateBlocksFlag(raw));
+		} catch (err) {
+			parseErrors.push(err instanceof Error ? err.message : String(err));
+		}
+	}
 	return {
 		backfills: mergeBackfillSteps(fromFlags, hints?.backfills),
 		dataPreconditions: hints?.dataPreconditions ?? [],
@@ -272,6 +289,7 @@ export async function runGenerate(options: RunGenerateOptions = {}): Promise<Gen
 			? derivePreconditionsForNeedsData(plan.ops, declared.dataPreconditions)
 			: declared.dataPreconditions;
 	let deferredContract: DeferredContractNote[] = [...plan.deferredContract];
+	const deferredMigrateBlocks: DeferredMigrateBlocksNote[] = [...plan.deferredMigrateBlocks];
 	let tipSnapshot = to;
 
 	if (needsDataRewritable) {
@@ -339,6 +357,7 @@ export async function runGenerate(options: RunGenerateOptions = {}): Promise<Gen
 		ops,
 		...(destructiveConfirm.approval !== undefined ? { approval: destructiveConfirm.approval } : {}),
 		...(deferredContract.length ? { deferredContract } : {}),
+		...(deferredMigrateBlocks.length ? { deferredMigrateBlocks } : {}),
 		...(expandsFrom.length > 0 ? { expandsFrom } : {}),
 		...(backfills.length > 0 ? { backfills } : {}),
 		...(dataPreconditions.length > 0 ? { dataPreconditions } : {}),
@@ -351,5 +370,10 @@ export async function runGenerate(options: RunGenerateOptions = {}): Promise<Gen
 	const extras = options.seedExtras ?? (await readSeedExtras(paths));
 	await writeSeed(paths, emitSeed(tipSnapshot, extras));
 
-	return { ok: true, status: "written", migrationId: id };
+	return {
+		ok: true,
+		status: "written",
+		migrationId: id,
+		...(deferredMigrateBlocks.length ? { deferredMigrateBlocks } : {}),
+	};
 }

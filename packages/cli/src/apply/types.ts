@@ -6,11 +6,16 @@ import type {
 	SnapshotDocument,
 } from "@emdash-schema-kit/core";
 import type { PreconditionCtx, PreconditionResult } from "../backfill/precondition.js";
-import type { BackfillContentClient, BackfillCtx, BackfillReport } from "../backfill/types.js";
+import type {
+	BackfillContentClient,
+	BackfillCtx,
+	BackfillExecutorMode,
+	BackfillReport,
+} from "../backfill/types.js";
 import type { SchemaKitClient } from "../client.js";
 import type { MigrationRecord, PluginClient } from "../plugin/plugin-client.js";
 import type { EvaluateP03Context, EvaluateP03Result, P03CheckFailure } from "./destructive-gate.js";
-import type { ApplyOpResult } from "./op-apply.js";
+import type { ApplyOpIdempotencyContext, ApplyOpResult } from "./op-apply.js";
 
 export type ApplyExitCode = 0 | 1 | 2 | 3;
 
@@ -62,12 +67,28 @@ export type ApplyEngineOptions = {
 	locales?: string[];
 	/** Kit root for resolving custom backfill modules. */
 	kitRoot?: string;
+	/** Backfill executor mode (default http). */
+	backfillMode?: BackfillExecutorMode;
+	/** Batched worker pool size. */
+	backfillConcurrency?: number;
+	/** listContent page size for backfills. */
+	backfillPageSize?: number;
+	/**
+	 * Experimental: attach Idempotency-Key on content/schema mutates (B3 stub).
+	 * Default false — unsupported on EmDash 1.6.0 content/schema routes until OpenAPI documents it.
+	 * Also enabled via env EMDASH_SCHEMA_KIT_IDEMPOTENCY=1|true.
+	 */
+	idempotencyKeys?: boolean;
 };
 
 export type ApplyDeps = {
 	plugin: PluginClient;
 	client: SchemaKitClient;
-	applyOp: (op: MigrationOp, client: SchemaKitClient) => Promise<ApplyOpResult>;
+	applyOp: (
+		op: MigrationOp,
+		client: SchemaKitClient,
+		idempotency?: ApplyOpIdempotencyContext,
+	) => Promise<ApplyOpResult>;
 	fetchLiveNormalized: () => Promise<import("@emdash-schema-kit/core").NormalizedSchema>;
 	/** Staging ledger rows for production rehearsal; null = unavailable. */
 	stagingLedger?: MigrationRecord[] | null;

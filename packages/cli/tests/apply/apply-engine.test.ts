@@ -855,6 +855,118 @@ describe("runApply", () => {
 		expect(runBackfillStep).not.toHaveBeenCalled();
 	});
 
+	it("runs createBlockTypeVersion → activate → backfill before remaining ops", async () => {
+		const snapshot = postsSnapshot();
+		const body = {
+			format: "emdash-schema-kit.migration" as const,
+			formatVersion: 1 as const,
+			id: "20260101120000_block_versions_order",
+			fromSnapshot: "sha256:empty",
+			toSnapshot: snapshot.checksum,
+			destructive: false,
+			ops: [
+				{
+					op: "compatibleUpdateBlockType" as const,
+					class: "safe" as const,
+					blockTypeSlug: "hero",
+					patch: { label: "Hero 2" },
+				},
+				{
+					op: "activateBlockTypeVersion" as const,
+					class: "safe" as const,
+					blockTypeSlug: "hero",
+					version: 2,
+				},
+				{
+					op: "createBlockTypeVersion" as const,
+					class: "safe" as const,
+					blockTypeSlug: "hero",
+					version: 2,
+					fields: [],
+				},
+			],
+			backfills: [
+				{
+					id: "migrate_blocks_pages_hero",
+					collection: "pages",
+					kind: "migrateBlocks" as const,
+					blockTypeSlug: "hero",
+				},
+			],
+		};
+		const mig: MigrationDocument = { ...body, checksum: checksumMigrationBody(body) };
+		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const order: string[] = [];
+		const applyOp = vi.fn(async (op: MigrationOp) => {
+			order.push(op.op);
+			return { alreadyHeld: false as const, wrote: true as const };
+		});
+		const runBackfillStep = vi.fn(async () => {
+			order.push("backfill");
+			return {
+				stepId: "migrate_blocks_pages_hero",
+				visited: 0,
+				updated: 0,
+				published: 0,
+				skippedNoop: 0,
+				preservedDrafts: [],
+				conflictsRetried: 0,
+				errors: [],
+			};
+		});
+		const deps: ApplyDeps = {
+			plugin: createMockPlugin(state),
+			client: {
+				GET: vi.fn(async () => ({
+					data: { data: { item: { currentVersion: 2 } } },
+					response: new Response(null, { status: 200 }),
+				})),
+			} as never,
+			applyOp,
+			runBackfillStep,
+			createBackfillContentClient: () =>
+				({
+					listContent: async () => ({ items: [] }),
+					getContent: async () => {
+						throw new Error("unused");
+					},
+					updateContent: async () => {
+						throw new Error("unused");
+					},
+					publishContent: async () => {
+						throw new Error("unused");
+					},
+					compareContent: async () => ({
+						hasChanges: false,
+						live: null,
+						draft: null,
+						draftPending: false,
+					}),
+					listTranslations: async () => ({ translationGroup: "", translations: [] }),
+				}) as never,
+			fetchLiveNormalized: vi
+				.fn()
+				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
+				.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)),
+			randomUUID: () => "holder-b1-order",
+		};
+
+		const result = await runApply({
+			migrations: [mig],
+			snapshot,
+			options: { environment: "local", locales: ["en"] },
+			deps,
+		});
+
+		expect(result.ok).toBe(true);
+		expect(order).toEqual([
+			"createBlockTypeVersion",
+			"activateBlockTypeVersion",
+			"backfill",
+			"compatibleUpdateBlockType",
+		]);
+	});
+
 	it("runs expand createField before backfills (ledger order)", async () => {
 		const snapshot = postsSnapshot();
 		const body = {

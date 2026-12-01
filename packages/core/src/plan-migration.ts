@@ -11,10 +11,14 @@ import { orderOps } from "./ops/order-ops.js";
 import type {
 	ClassifiedOp,
 	DeferredContractNote,
+	DeferredMigrateBlocksNote,
 	RenameCandidate,
 	RenameHints,
 	UnsupportedChange,
 } from "./ops/types.js";
+
+const DEFERRED_MIGRATE_BLOCKS_MESSAGE =
+	"Schema activate does not migrate stored blocks. After deploying a dual renderer, run a migrateBlocks backfill (--backfill-migrate-blocks / hints) per collection. See docs/backfills-playbook.md (block versions).";
 
 function unsupportedOpGuidance(op: ClassifiedOp): string {
 	switch (op.op) {
@@ -39,6 +43,8 @@ export type PlanMigrationResult = {
 	needsDataMigration: ClassifiedOp[];
 	destructive: ClassifiedOp[];
 	deferredContract: DeferredContractNote[];
+	/** Soft notes when activateBlockTypeVersion is present; not auto-emitted as backfills. */
+	deferredMigrateBlocks: DeferredMigrateBlocksNote[];
 	unresolvedRenames: RenameCandidate[];
 };
 
@@ -89,6 +95,18 @@ export function planMigration(
 
 	const ordered = orderOps(ops);
 
+	const deferredMigrateBlocks: DeferredMigrateBlocksNote[] = [];
+	const seenActivate = new Set<string>();
+	for (const op of ordered) {
+		if (op.op !== "activateBlockTypeVersion") continue;
+		if (seenActivate.has(op.blockTypeSlug)) continue;
+		seenActivate.add(op.blockTypeSlug);
+		deferredMigrateBlocks.push({
+			blockTypeSlug: op.blockTypeSlug,
+			message: DEFERRED_MIGRATE_BLOCKS_MESSAGE,
+		});
+	}
+
 	return {
 		ops: ordered,
 		unsupported,
@@ -96,6 +114,7 @@ export function planMigration(
 		needsDataMigration,
 		destructive,
 		deferredContract: resolved.deferredContract,
+		deferredMigrateBlocks,
 		unresolvedRenames: resolved.unresolved,
 	};
 }

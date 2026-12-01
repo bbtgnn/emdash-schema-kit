@@ -15,7 +15,7 @@
 | D-05 | **Taxonomies are out of v1** DSL and migrations. Hand-maintained seed fragments may still carry them. | Scope control; taxonomies have their own per-locale lifecycle. |
 | D-06 | Menus, redirects, widget areas, sections and bylines are out of v1 migrations (seed passthrough only). | They're site data, not content-model schema. |
 | D-07 | **MVP = M0–M7** (schema pipeline + content backfills). Simple backfills are automated; complex ones may be human/agent-authored under kit guidance. | Schema-only first was provisional; backfills are required for expand→contract renames and needs-data-migration ops. |
-| D-08 | Block types: create plus compatible update in v1. Version activation and `migrateBlocks` come later. | Breaking block changes need a coordinated renderer deploy. |
+| D-08 | Block types: create plus compatible update in MVP; **B1 delivered** version activation (`activateBlockTypeVersion`) and content `migrateBlocks` backfills (renderer → activate → migrate). Do not reopen broader MVP wording beyond this extension. | Breaking block changes need a coordinated renderer deploy. |
 
 ## Architecture
 

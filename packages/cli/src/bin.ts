@@ -20,24 +20,29 @@ Usage:
                  [--approved-impact <json|path>] [--root <path>]
                  [--backfill-copy <coll>:<from>:<to>]…
                  [--backfill-set <coll>:<field>=<json>]…
+                 [--backfill-migrate-blocks <coll>[:blockTypeSlug]]…
                  [--replace-field <coll>:<old>:<new>]…
   schema-kit check --local [--root <path>]
   schema-kit check --env <label> [--root <path>]
   schema-kit migrate --env <label> [--root <path>] [--wait] [--holder-id <id>]
                  [--approved-by <who>] [--backup-ref <ref>] [--staging-env <label>]
+                 [--backfill-mode http|batched] [--backfill-concurrency <n>]
+                 [--backfill-page-size <n>]
   schema-kit plan --env <label> [--root <path>] [--format markdown|json]
 
 Auth for migrate / check --env / plan --env: EMDASH_URL + EMDASH_TOKEN.
 --env is the ledger environment label (e.g. local, staging, production), not the URL.
 plan is read-only and exits 0 when a report is rendered (even with drift).
 
-Generate backfills (M7):
+Generate backfills (M7 / B1):
   --backfill-copy / --backfill-set   Attach/emit backfill steps (repeatable).
+  --backfill-migrate-blocks         Content migrateBlocks step (not auto-emitted).
   --replace-field                   Replacement slug for needs-data expand rewrite.
   Hints JSON may include backfills[] / dataPreconditions[] / replacements{}.
   Same-snapshot + backfill flags emits a backfill-only migration (rename recipe).
   needs-data flips rewrite to expand→backfill→contract when backfills cover them
   (EmDash never unlocks in-place required/unique/translatable→false via PUT).
+  Block activate plans record deferredMigrateBlocks notes; migrate is opt-in.
 
 Destructive migrate:
   --backup-ref / BACKUP_REF   Required for any destructive apply (auto or human).
@@ -46,6 +51,11 @@ Destructive migrate:
                               Does NOT bypass production staging rehearsal.
   --staging-env <label>       Staging ledger label (default: staging).
   STAGING_EMDASH_URL/TOKEN    Staging plugin auth for production rehearsal.
+
+Large-site backfills (B2; default remains HTTP sequential):
+  --backfill-mode http|batched   Or SCHEMA_KIT_BACKFILL_MODE (default http).
+  --backfill-concurrency <n>     Or SCHEMA_KIT_BACKFILL_CONCURRENCY (batched; default 8).
+  --backfill-page-size <n>       Or SCHEMA_KIT_BACKFILL_PAGE_SIZE (default 100).
 
 Exit codes: 0 ok, 1 failure, 2 lock held, 3 approval-required (destructive gate).
 
@@ -96,6 +106,7 @@ async function main() {
 		const approvedImpactRaw = readFlag(args, "--approved-impact");
 		const backfillCopy = readRepeatableFlag(args, "--backfill-copy");
 		const backfillSet = readRepeatableFlag(args, "--backfill-set");
+		const backfillMigrateBlocks = readRepeatableFlag(args, "--backfill-migrate-blocks");
 		const replaceField = readRepeatableFlag(args, "--replace-field");
 
 		let targetSnapshot: SnapshotDocument;
@@ -119,6 +130,7 @@ async function main() {
 			...(approvedImpact !== undefined ? { approvedImpact } : {}),
 			...(backfillCopy.length > 0 ? { backfillCopy } : {}),
 			...(backfillSet.length > 0 ? { backfillSet } : {}),
+			...(backfillMigrateBlocks.length > 0 ? { backfillMigrateBlocks } : {}),
 			...(replaceField.length > 0 ? { replaceField } : {}),
 			targetSnapshot,
 		});
@@ -133,6 +145,11 @@ async function main() {
 			console.log(result.message);
 		} else if (result.status === "written" && result.migrationId) {
 			console.log(`Wrote migration ${result.migrationId}`);
+		}
+		if (result.ok && result.deferredMigrateBlocks?.length) {
+			for (const note of result.deferredMigrateBlocks) {
+				console.log(`deferred-migrate-blocks ${note.blockTypeSlug}: ${note.message}`);
+			}
 		}
 		process.exit(0);
 	}
@@ -179,6 +196,9 @@ async function main() {
 		const approvedBy = readFlag(args, "--approved-by");
 		const backupRef = readFlag(args, "--backup-ref");
 		const stagingEnv = readFlag(args, "--staging-env");
+		const backfillMode = readFlag(args, "--backfill-mode");
+		const backfillConcurrency = readFlag(args, "--backfill-concurrency");
+		const backfillPageSize = readFlag(args, "--backfill-page-size");
 		const wait = hasFlag(args, "--wait");
 		const result = await runMigrate({
 			environment,
@@ -187,6 +207,9 @@ async function main() {
 			...(approvedBy !== undefined ? { approvedBy } : {}),
 			...(backupRef !== undefined ? { backupRef } : {}),
 			...(stagingEnv !== undefined ? { stagingEnv } : {}),
+			...(backfillMode !== undefined ? { backfillMode } : {}),
+			...(backfillConcurrency !== undefined ? { backfillConcurrency } : {}),
+			...(backfillPageSize !== undefined ? { backfillPageSize } : {}),
 			wait,
 		});
 		if (!result.ok) {

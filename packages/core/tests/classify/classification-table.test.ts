@@ -415,8 +415,8 @@ describe("classification §5.4 + M0", () => {
 
 	it.each([
 		["safe block label", "label", "safe", "compatibleUpdateBlockType"],
-		["unsupported currentVersion activation", "currentVersion", "unsupported", null],
-		["unsupported versions breaking", "versions", "unsupported", null],
+		["safe currentVersion activation", "currentVersion", "safe", "activateBlockTypeVersion"],
+		["safe active optional field amend", "versions", "safe", "compatibleUpdateBlockType"],
 	] as const)("%s", (_name, mode, expectedClass, expectedOp) => {
 		const baseBlock = defineBlockType({
 			slug: "hero",
@@ -460,11 +460,285 @@ describe("classification §5.4 + M0", () => {
 			}),
 		);
 		const plan = planMigration(from, to);
-		if (expectedOp) {
-			expect(plan.ops).toEqual([expect.objectContaining({ op: expectedOp, class: expectedClass })]);
-			return;
+		expect(plan.ops).toEqual([expect.objectContaining({ op: expectedOp, class: expectedClass })]);
+		if (expectedOp === "activateBlockTypeVersion") {
+			expect(plan.deferredMigrateBlocks).toEqual([
+				expect.objectContaining({ blockTypeSlug: "hero" }),
+			]);
 		}
+	});
+
+	it("createBlockTypeVersion for new inactive version", () => {
+		const fromBlock = defineBlockType({
+			slug: "hero",
+			label: "Hero",
+			currentVersion: 1,
+			versions: [{ version: 1, fields: heroBlockFields }],
+		});
+		const from = snap(
+			defineSchema({
+				blockTypes: [fromBlock],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const to = snap(
+			defineSchema({
+				blockTypes: [
+					defineBlockType({
+						...fromBlock,
+						versions: [
+							{ version: 1, fields: heroBlockFields },
+							{ version: 2, fields: heroV2Fields },
+						],
+					}),
+				],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const plan = planMigration(from, to);
+		expect(plan.ops).toEqual([
+			expect.objectContaining({
+				op: "createBlockTypeVersion",
+				class: "safe",
+				blockTypeSlug: "hero",
+				version: 2,
+			}),
+		]);
+		expect(plan.deferredMigrateBlocks).toEqual([]);
+	});
+
+	it("create + activate when currentVersion bumps to new version", () => {
+		const fromBlock = defineBlockType({
+			slug: "hero",
+			label: "Hero",
+			currentVersion: 1,
+			versions: [{ version: 1, fields: heroBlockFields }],
+		});
+		const from = snap(
+			defineSchema({
+				blockTypes: [fromBlock],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const to = snap(
+			defineSchema({
+				blockTypes: [
+					defineBlockType({
+						...fromBlock,
+						currentVersion: 2,
+						versions: [
+							{ version: 1, fields: heroBlockFields },
+							{ version: 2, fields: heroV2Fields },
+						],
+					}),
+				],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const plan = planMigration(from, to);
+		expect(plan.ops.map((o) => o.op)).toEqual([
+			"createBlockTypeVersion",
+			"activateBlockTypeVersion",
+		]);
+		expect(plan.deferredMigrateBlocks).toEqual([
+			expect.objectContaining({ blockTypeSlug: "hero" }),
+		]);
+	});
+
+	it("unsupported inplace breaking active amend", () => {
+		const fromBlock = defineBlockType({
+			slug: "hero",
+			label: "Hero",
+			currentVersion: 1,
+			versions: [{ version: 1, fields: heroBlockFields }],
+		});
+		const from = snap(
+			defineSchema({
+				blockTypes: [fromBlock],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const to = snap(
+			defineSchema({
+				blockTypes: [
+					defineBlockType({
+						...fromBlock,
+						versions: [
+							{
+								version: 1,
+								fields: [defineField({ slug: "heading", label: "Heading", type: "text" })],
+							},
+						],
+					}),
+				],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const plan = planMigration(from, to);
 		expect(plan.ops).toHaveLength(0);
+		expect(plan.unsupported.some((u) => u.reason === "block-breaking-inplace")).toBe(true);
+		expect(plan.unsupported.some((u) => u.guidance === GUIDANCE.unsupportedBlockBreaking)).toBe(
+			true,
+		);
+	});
+
+	it("unsupported non-contiguous version gap", () => {
+		const fromBlock = defineBlockType({
+			slug: "hero",
+			label: "Hero",
+			currentVersion: 1,
+			versions: [{ version: 1, fields: heroBlockFields }],
+		});
+		const from = snap(
+			defineSchema({
+				blockTypes: [fromBlock],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const to = snap(
+			defineSchema({
+				blockTypes: [
+					defineBlockType({
+						slug: "hero",
+						label: "Hero",
+						currentVersion: 1,
+						versions: [
+							{ version: 1, fields: heroBlockFields },
+							{ version: 3, fields: heroV2Fields },
+						],
+					}),
+				],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const plan = planMigration(from, to);
+		expect(plan.ops).toHaveLength(0);
+		expect(plan.unsupported.some((u) => u.reason === "block-version-shape")).toBe(true);
+	});
+
+	it("unsupported multiple new versions", () => {
+		const fromBlock = defineBlockType({
+			slug: "hero",
+			label: "Hero",
+			currentVersion: 1,
+			versions: [{ version: 1, fields: heroBlockFields }],
+		});
+		const from = snap(
+			defineSchema({
+				blockTypes: [fromBlock],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const to = snap(
+			defineSchema({
+				blockTypes: [
+					defineBlockType({
+						slug: "hero",
+						label: "Hero",
+						currentVersion: 1,
+						versions: [
+							{ version: 1, fields: heroBlockFields },
+							{ version: 2, fields: heroV2Fields },
+							{
+								version: 3,
+								fields: [
+									...heroV2Fields,
+									defineField({ slug: "extra", label: "Extra", type: "string" }),
+								],
+							},
+						],
+					}),
+				],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const plan = planMigration(from, to);
+		expect(plan.ops).toHaveLength(0);
+		expect(plan.unsupported.some((u) => u.reason === "block-version-shape")).toBe(true);
+	});
+
+	it("unsupported retained version amend", () => {
+		const fromBlock = defineBlockType({
+			slug: "hero",
+			label: "Hero",
+			currentVersion: 2,
+			versions: [
+				{ version: 1, fields: heroBlockFields },
+				{ version: 2, fields: heroV2Fields },
+			],
+		});
+		const from = snap(
+			defineSchema({
+				blockTypes: [fromBlock],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const to = snap(
+			defineSchema({
+				blockTypes: [
+					defineBlockType({
+						...fromBlock,
+						versions: [
+							{
+								version: 1,
+								fields: [
+									...heroBlockFields,
+									defineField({ slug: "cta", label: "CTA", type: "string" }),
+								],
+							},
+							{ version: 2, fields: heroV2Fields },
+						],
+					}),
+				],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const plan = planMigration(from, to);
+		expect(plan.ops).toHaveLength(0);
+		expect(plan.unsupported.some((u) => u.reason === "block-retained-amend")).toBe(true);
+	});
+
+	it("unsupported compatible active amend + currentVersion activate in one diff", () => {
+		const fromBlock = defineBlockType({
+			slug: "hero",
+			label: "Hero",
+			currentVersion: 1,
+			versions: [
+				{ version: 1, fields: heroBlockFields },
+				{ version: 2, fields: heroV2Fields },
+			],
+		});
+		const from = snap(
+			defineSchema({
+				blockTypes: [fromBlock],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const to = snap(
+			defineSchema({
+				blockTypes: [
+					defineBlockType({
+						slug: "hero",
+						label: "Hero",
+						currentVersion: 2,
+						versions: [
+							{
+								version: 1,
+								fields: [
+									...heroBlockFields,
+									defineField({ slug: "cta", label: "CTA", type: "string" }),
+								],
+							},
+							{ version: 2, fields: heroV2Fields },
+						],
+					}),
+				],
+				collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+			}),
+		);
+		const plan = planMigration(from, to);
+		expect(plan.ops).toHaveLength(0);
+		expect(plan.unsupported.some((u) => u.reason === "block-amend-and-activate")).toBe(true);
 		expect(plan.unsupported.some((u) => u.guidance === GUIDANCE.unsupportedBlockBreaking)).toBe(
 			true,
 		);

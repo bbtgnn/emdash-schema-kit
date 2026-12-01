@@ -6,7 +6,7 @@ export const GUIDANCE = {
 	unsupportedRelationEdit:
 		"Relation definition edits are unsupported; relations are seed-only in v1.",
 	unsupportedBlockBreaking:
-		"Breaking block type changes require version activation (deferred). Use compatible additive updates only.",
+		"Unsupported block version change (inplace breaking amend, retained-version amend, amend+activate in one diff, version gap/delete, or multi-add). Use create inactive version → deploy dual renderer → activate → content migrateBlocks. Split compatible active-field amends from currentVersion flips. See docs/backfills-playbook.md (block versions).",
 	needsDataRequired:
 		"required flip is blocked in-place on EmDash 1.6.0 (PUT never unlocks). Supply backfills (+ preconditions) so generate can rewrite to expand→backfill→contract: create replacement with required set, copy/set into it, deferred delete of the old slug (default staging slug <field>_v2 or --replace-field / hints.replacements).",
 	needsDataUnique:

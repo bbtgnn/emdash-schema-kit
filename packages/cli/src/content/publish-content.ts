@@ -8,6 +8,11 @@ export type PublishContentParams = {
 	_rev: string;
 	overrideLock?: boolean;
 	publishedAt?: string;
+	/**
+	 * When set, attach `Idempotency-Key` on the POST (call sites gate via resolveIdempotencyEnabled).
+	 * Unsupported on content routes in EmDash 1.6.0 — flag-gated stub only (B3).
+	 */
+	idempotencyKey?: string;
 };
 
 /**
@@ -31,6 +36,9 @@ export async function publishContent(
 			...(params.overrideLock !== undefined ? { overrideLock: params.overrideLock } : {}),
 			...(params.publishedAt !== undefined ? { publishedAt: params.publishedAt } : {}),
 		},
+		...(params.idempotencyKey !== undefined
+			? { headers: { "Idempotency-Key": params.idempotencyKey } }
+			: {}),
 	});
 
 	const status = result.response?.status ?? 0;

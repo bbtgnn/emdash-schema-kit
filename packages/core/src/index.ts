@@ -14,6 +14,11 @@ export {
 	type BuildFromDefinitionsResult,
 	buildFromDefinitions,
 } from "./build-from-definitions.js";
+export {
+	diffBlockVersions,
+	isCompatibleBlockFields,
+	maxVersionNumber,
+} from "./classify/block-version-delta.js";
 export { classifyChange, classifyChanges } from "./classify/classify.js";
 export { GUIDANCE } from "./classify/messages.js";
 export {
@@ -79,6 +84,7 @@ export type {
 	ClassifiedOp,
 	DataPrecondition,
 	DeferredContractNote,
+	DeferredMigrateBlocksNote,
 	MigrationApproval,
 	MigrationBody,
 	MigrationDocument,

@@ -16,6 +16,7 @@
 	"storage": {
 		"migrations": { "indexes": ["status", "appliedAt", "environment"] },
 		"steps": { "indexes": ["migrationId", "status", "stepIndex"] },
+		"backfill_checkpoints": { "indexes": ["migrationId", "stepIndex"] },
 	},
 
 	"admin": {

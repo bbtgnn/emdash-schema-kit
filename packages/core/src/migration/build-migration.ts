@@ -14,6 +14,7 @@ export type BuildMigrationInput = {
 	ops: MigrationOp[];
 	approval?: MigrationApproval;
 	deferredContract?: MigrationBody["deferredContract"];
+	deferredMigrateBlocks?: MigrationBody["deferredMigrateBlocks"];
 	expandsFrom?: MigrationBody["expandsFrom"];
 	backfills?: MigrationBody["backfills"];
 	dataPreconditions?: MigrationBody["dataPreconditions"];
@@ -31,6 +32,9 @@ export function buildMigration(input: BuildMigrationInput): MigrationDocument {
 		...(input.approval ? { approval: input.approval } : {}),
 		ops: input.ops,
 		...(input.deferredContract?.length ? { deferredContract: input.deferredContract } : {}),
+		...(input.deferredMigrateBlocks?.length
+			? { deferredMigrateBlocks: input.deferredMigrateBlocks }
+			: {}),
 		...(input.expandsFrom?.length ? { expandsFrom: [...input.expandsFrom] } : {}),
 		...(input.backfills?.length ? { backfills: input.backfills } : {}),
 		...(input.dataPreconditions?.length ? { dataPreconditions: input.dataPreconditions } : {}),
