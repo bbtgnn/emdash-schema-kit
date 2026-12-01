@@ -220,7 +220,7 @@ pnpm schema-kit check --env local --root <kit-root>
 
 PR: lint, typecheck, tests, `check --local`, boot example site / e2e, post `plan` comment.  
 Deploy: `migrate` → deploy app → `check` (GitHub Environment gate when migrate exits `3`).  
-Publish: tag `vX.Y.Z` → `.github/workflows/publish-packages.yml` → npmjs.org (`NPM_TOKEN`).
+Publish: trusted publishing (OIDC) — see [`npm-trusted-publishing.md`](./npm-trusted-publishing.md). Tag `vX.Y.Z` → `.github/workflows/publish-packages.yml` → npmjs.org (no `NPM_TOKEN`).
 
 Details: [`ci-staging.md`](./ci-staging.md), workflows under `.github/workflows/`.
 

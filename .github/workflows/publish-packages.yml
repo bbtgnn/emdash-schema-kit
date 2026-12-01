@@ -1,8 +1,17 @@
-# Publish @bbtgnn/emdash-schema-kit* to registry.npmjs.org.
+# Publish @bbtgnn/emdash-schema-kit* to registry.npmjs.org via npm trusted publishing (OIDC).
 #
 # Triggers: push tag v*, or workflow_dispatch (optional dry_run).
 # Order: openapi → core → cli → plugin → umbrella (dependency order).
-# Requires repo secret NPM_TOKEN (npm Automation token with publish rights for @bbtgnn).
+#
+# Auth: GitHub OIDC → npm (no long-lived NPM_TOKEN). Requires:
+#   - Each package on npmjs.com has a Trusted Publisher:
+#       user: bbtgnn, repo: emdash-schema-kit, workflow: publish-packages.yml
+#       (allow direct `npm publish`)
+#   - npm CLI ≥ 11.5.1, Node ≥ 22.14
+#   - Do not set NODE_AUTH_TOKEN / NPM_TOKEN on the publish step (breaks OIDC).
+#
+# Bootstrap (packages not on npm yet): see docs/npm-trusted-publishing.md
+# and scripts/setup-npm-trusted-publishing.sh
 
 name: Publish packages
 
@@ -19,6 +28,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write # OIDC for npm trusted publishing
 
 concurrency:
   group: publish-packages-${{ github.ref }}
@@ -38,9 +48,15 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: pnpm
+          node-version: "22.14"
+          # Avoid restoring a cached store that might inject a registry auth token.
           registry-url: https://registry.npmjs.org
+
+      - name: Ensure npm supports trusted publishing
+        run: |
+          npm install -g npm@latest
+          node -v
+          npm -v
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -77,24 +93,23 @@ jobs:
           done
           echo "Tag v${tag} matches all package versions."
 
+      # Intentionally no NODE_AUTH_TOKEN / NPM_TOKEN — npm uses Actions OIDC.
       - name: Publish (dry-run)
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run
         run: |
+          unset NODE_AUTH_TOKEN NPM_TOKEN || true
           pnpm publish --filter @bbtgnn/emdash-schema-kit-openapi --dry-run --no-git-checks
           pnpm publish --filter @bbtgnn/emdash-schema-kit-core --dry-run --no-git-checks
           pnpm publish --filter @bbtgnn/emdash-schema-kit-cli --dry-run --no-git-checks
           pnpm publish --filter @bbtgnn/emdash-schema-kit-plugin --dry-run --no-git-checks
           pnpm publish --filter @bbtgnn/emdash-schema-kit --dry-run --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Publish
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
         run: |
+          unset NODE_AUTH_TOKEN NPM_TOKEN || true
           pnpm publish --filter @bbtgnn/emdash-schema-kit-openapi --no-git-checks
           pnpm publish --filter @bbtgnn/emdash-schema-kit-core --no-git-checks
           pnpm publish --filter @bbtgnn/emdash-schema-kit-cli --no-git-checks
           pnpm publish --filter @bbtgnn/emdash-schema-kit-plugin --no-git-checks
           pnpm publish --filter @bbtgnn/emdash-schema-kit --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

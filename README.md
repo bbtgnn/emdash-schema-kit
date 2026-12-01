@@ -29,7 +29,7 @@ pnpm exec schema-kit check --local --root <kit-root>
 
 Advanced: install individual packages (`@bbtgnn/emdash-schema-kit-core`, `-cli`, `-plugin`, `-openapi`) if you need a subset.
 
-Consumer CI needs **no** package-registry token. Maintainers: repo secret `NPM_TOKEN` (npm Automation token) for the publish workflow.
+Consumer CI needs **no** package-registry token. Maintainers publish with **npm trusted publishing (OIDC)** — no long-lived `NPM_TOKEN` in Actions. Setup: [`docs/npm-trusted-publishing.md`](docs/npm-trusted-publishing.md) or `bash scripts/setup-npm-trusted-publishing.sh`.
 
 ## Versioning
 
@@ -39,7 +39,7 @@ Consumer CI needs **no** package-registry token. Maintainers: repo secret `NPM_T
 - **minor** — additive API / new CLI commands / non-breaking OpenAPI pin bumps
 - **major** — breaking DSL, CLI, or plugin contract
 
-Publish: push tag `v*` (or run **Publish packages** via `workflow_dispatch`) after `NPM_TOKEN` is set.
+Publish: configure trusted publishers on npmjs, then push tag `v*` (or **Publish packages** via `workflow_dispatch`).
 
 ## Quick start (example site)
 
