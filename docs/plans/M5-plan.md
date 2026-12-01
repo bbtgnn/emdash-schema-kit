@@ -11,7 +11,7 @@ Do **not** reopen locked decisions. Schema compare for drift is **CLI-owned** vi
 
 ---
 
-## 0. Module seams (`@emdash-schema-kit/core` + `@emdash-schema-kit/cli` + `.github`)
+## 0. Module seams (`@bbtgnn/emdash-schema-kit-core` + `@bbtgnn/emdash-schema-kit-cli` + `.github`)
 
 | Module | Interface (callers learn) | Implementation | Depth |
 |--------|---------------------------|----------------|-------|
@@ -164,7 +164,7 @@ Consumer `examples/site`: continue seed-only in repo; CI e2e uses **temp kit roo
 ### Job A — `quality` (existing monorepo job + local check)
 
 - Steps: checkout → pnpm 10 / Node 22 → `pnpm lint` → `pnpm typecheck` → `pnpm test` → plugin validate/build.
-- **New:** from repo root (or `examples/site` consumer path if schema committed later), run `pnpm --filter @emdash-schema-kit/cli exec schema-kit check --local --root <kit-root>`.
+- **New:** from repo root (or `examples/site` consumer path if schema committed later), run `pnpm --filter @bbtgnn/emdash-schema-kit-cli exec schema-kit check --local --root <kit-root>`.
   - **Kit root for CI:** use a **fixture root** under `packages/cli/tests/fixtures/chain-*` **or** generate once in job from committed definitions if present at root; if only e2e temp roots exist today, add minimal committed `packages/cli/tests/fixtures/ci-kit/` (snapshot + migrations) for `check --local` — implementer adds smallest green chain (can mirror e2e workspace factory output frozen to disk).
 
 ### Job B — `emdash-e2e` (extend current `emdash-site` job)

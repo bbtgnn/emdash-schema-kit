@@ -11,7 +11,7 @@ import {
 	normalizeSchema,
 	planMigration,
 	type SnapshotDocument,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import { fetchLiveNormalized } from "../../src/apply/fetch-live.js";
 import { createSchemaKitClient } from "../../src/client.js";
 import { resolvePaths } from "../../src/fs/paths.js";

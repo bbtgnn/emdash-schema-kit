@@ -1,4 +1,4 @@
-import type { ClassifiedOp, MigrationApproval } from "@emdash-schema-kit/core";
+import type { ClassifiedOp, MigrationApproval } from "@bbtgnn/emdash-schema-kit-core";
 
 export type ApprovedImpactInput = {
 	opIndex?: number;

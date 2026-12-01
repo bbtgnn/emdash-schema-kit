@@ -6,7 +6,39 @@ A sandboxed plugin holds the migration **ledger**, **lease lock**, and **drift**
 
 ## Status
 
-Private monorepo (`@emdash-schema-kit/*`). Not published to npm yet. Use from this workspace or `workspace:` / `file:` links.
+Installable from **GitHub Packages** under `@bbtgnn/emdash-schema-kit-*` (scope matches the GitHub owner; the brand scope `@emdash-schema-kit` is not used on GHP). First live line ships when tag `v0.1.0` is pushed (see Versioning).
+
+## Install (consumers)
+
+Add a project `.npmrc`:
+
+```ini
+@bbtgnn:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+Auth:
+
+- Local / CI outside this repo: a GitHub PAT with `read:packages` (and `write:packages` only if you publish)
+- GitHub Actions in this repo: `GITHUB_TOKEN` with `packages: write` (see publish workflow)
+
+```bash
+pnpm add @bbtgnn/emdash-schema-kit-core
+pnpm add @bbtgnn/emdash-schema-kit-cli
+pnpm add @bbtgnn/emdash-schema-kit-plugin
+# optional typed OpenAPI surfaces used by the CLI:
+pnpm add @bbtgnn/emdash-schema-kit-openapi
+```
+
+## Versioning
+
+- First line: all four packages at **`0.1.0`**, released together on git tag **`v0.1.0`**.
+- Tag `vX.Y.Z` must match `version` on all four packages before publish.
+- **patch** — bugfixes / docs-in-package, no public API or CLI flag change
+- **minor** — additive API / new CLI commands / non-breaking OpenAPI pin bumps
+- **major** — breaking DSL, CLI, or plugin contract
+
+Publish: push tag `v*` (or run **Publish packages** via `workflow_dispatch`).
 
 ## Quick start (example site)
 
@@ -33,9 +65,10 @@ Full walkthrough: **[docs/getting-started.md](docs/getting-started.md)**.
 
 | Package | Role |
 |---------|------|
-| `@emdash-schema-kit/core` | DSL, validate, snapshot, diff, migration builder, seed emit |
-| `@emdash-schema-kit/cli` | `schema-kit` bin: `generate`, `plan`, `migrate`, `check` |
-| `@emdash-schema-kit/plugin` | Ledger / lock / drift + admin widget |
+| `@bbtgnn/emdash-schema-kit-core` | DSL, validate, snapshot, diff, migration builder, seed emit |
+| `@bbtgnn/emdash-schema-kit-cli` | `schema-kit` bin: `generate`, `plan`, `migrate`, `check` |
+| `@bbtgnn/emdash-schema-kit-plugin` | Ledger / lock / drift + admin widget |
+| `@bbtgnn/emdash-schema-kit-openapi` | Pinned EmDash OpenAPI types + `openapi.json` |
 
 ## Docs map
 
@@ -53,8 +86,9 @@ Full walkthrough: **[docs/getting-started.md](docs/getting-started.md)**.
 
 ```bash
 pnpm install
+pnpm build
 pnpm lint && pnpm typecheck && pnpm test
-pnpm --filter @emdash-schema-kit/plugin validate
+pnpm --filter @bbtgnn/emdash-schema-kit-plugin validate
 ```
 
 Policy: treat EmDash **Content Types** admin edits as forbidden; the kit is the source of truth. Drift fails `check` / CI.

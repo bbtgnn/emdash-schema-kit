@@ -13,9 +13,9 @@ Use these **seams** so M0 stubs stay deep and do not leak EmDash I/O into pure c
 
 | Module | Interface (callers learn) | Implementation (M0) | Depth note |
 |--------|---------------------------|---------------------|------------|
-| `@emdash-schema-kit/core` | Pure schema-kit types/helpers API (empty/stub exports OK) | No network/fs | Keep **deep**: do not add HTTP or path I/O “just for M0” |
-| `@emdash-schema-kit/cli` | `schema-kit` bin + OpenAPI-typed client factory | Thin stub commands; real client from committed OpenAPI | Client generation lives at the **cli ↔ openapi** seam, not in core |
-| `@emdash-schema-kit/plugin` | Sandboxed plugin package validated by `emdash-plugin` | Scaffold + health route stub | No schema writes (A-03/A-04); ledger/lock later (M3) |
+| `@bbtgnn/emdash-schema-kit-core` | Pure schema-kit types/helpers API (empty/stub exports OK) | No network/fs | Keep **deep**: do not add HTTP or path I/O “just for M0” |
+| `@bbtgnn/emdash-schema-kit-cli` | `schema-kit` bin + OpenAPI-typed client factory | Thin stub commands; real client from committed OpenAPI | Client generation lives at the **cli ↔ openapi** seam, not in core |
+| `@bbtgnn/emdash-schema-kit-plugin` | Sandboxed plugin package validated by `emdash-plugin` | Scaffold + health route stub | No schema writes (A-03/A-04); ledger/lock later (M3) |
 | `openapi/` | Pinned EmDash 1.6.0 contract artifact | Committed `openapi.json` + generated TS | Single adapter to EmDash’s public REST surface (A-07) |
 | `examples/site` | Runnable EmDash 1.6.0 SQLite consumer | Starter Node site + setup/token scripts | Test harness for spikes and later e2e |
 
@@ -49,19 +49,19 @@ emdash-cms-plugin-test/          # repo root (existing name)
 │   └── README.md                # regenerate + pin policy (D-03, A-07)
 ├── packages/
 │   ├── core/
-│   │   ├── package.json         # @emdash-schema-kit/core, private, type:module
+│   │   ├── package.json         # @bbtgnn/emdash-schema-kit-core, private, type:module
 │   │   ├── tsconfig.json
 │   │   ├── src/index.ts         # stub export
 │   │   └── tests/smoke.test.ts  # vitest smoke
 │   ├── cli/
-│   │   ├── package.json         # @emdash-schema-kit/cli, bin: schema-kit
+│   │   ├── package.json         # @bbtgnn/emdash-schema-kit-cli, bin: schema-kit
 │   │   ├── tsconfig.json
 │   │   ├── src/
 │   │   │   ├── bin.ts           # stub CLI (help / version)
 │   │   │   └── client.ts        # openapi-fetch typed client factory from openapi/schema.ts
 │   │   └── tests/smoke.test.ts
 │   └── plugin/
-│       ├── package.json         # @emdash-schema-kit/plugin, private
+│       ├── package.json         # @bbtgnn/emdash-schema-kit-plugin, private
 │       ├── emdash-plugin.jsonc
 │       ├── tsconfig.json
 │       ├── vitest.config.ts
@@ -94,9 +94,9 @@ Existing `docs/*` and `research/*` stay. Do not invent second workspace files un
 
 ### Step 2 — Package stubs (`core`, `cli`, `plugin` scaffolding)
 **Do:**
-- Create `@emdash-schema-kit/core` and `@emdash-schema-kit/cli` stubs (private, ESM).
+- Create `@bbtgnn/emdash-schema-kit-core` and `@bbtgnn/emdash-schema-kit-cli` stubs (private, ESM).
 - CLI `bin` name **`schema-kit`** → `src/bin.ts` (print version/help only).
-- Scaffold plugin with non-interactive init into a temp dir or `packages/plugin`, then **rename** to `@emdash-schema-kit/plugin`, wire into root workspace, **delete nested `pnpm-workspace.yaml`**, strip nested lockfile if any, align tsconfig with root references.
+- Scaffold plugin with non-interactive init into a temp dir or `packages/plugin`, then **rename** to `@bbtgnn/emdash-schema-kit-plugin`, wire into root workspace, **delete nested `pnpm-workspace.yaml`**, strip nested lockfile if any, align tsconfig with root references.
 - Plugin: `pnpm exec emdash-plugin validate` and `emdash-plugin build` succeed; keep a minimal route so `@emdash-cms/plugin-test` has something to call.
 - Placeholder publisher/author/security in `emdash-plugin.jsonc` (private package; no publish in M0).
 
@@ -280,8 +280,8 @@ Prereq for all: setup + token; `EMDASH_URL` / `EMDASH_TOKEN` set. Prefer raw RES
 | `pnpm lint` | Biome check (root) |
 | `pnpm typecheck` | `tsc -b` project references |
 | `pnpm test` | Vitest: core/cli smoke; plugin via `@emdash-cms/plugin-test` |
-| `pnpm --filter @emdash-schema-kit/plugin validate` | `emdash-plugin validate` |
-| `pnpm --filter @emdash-schema-kit/plugin build` | `emdash-plugin build` |
+| `pnpm --filter @bbtgnn/emdash-schema-kit-plugin validate` | `emdash-plugin validate` |
+| `pnpm --filter @bbtgnn/emdash-schema-kit-plugin build` | `emdash-plugin build` |
 | `pnpm openapi:gen` | regenerate `openapi/schema.ts` from committed json |
 | `pnpm openapi:check` | live site OpenAPI ≡ `openapi/openapi.json` |
 

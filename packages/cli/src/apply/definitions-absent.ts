@@ -1,4 +1,4 @@
-import type { MigrationOp, SnapshotDocument } from "@emdash-schema-kit/core";
+import type { MigrationOp, SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
 
 export type DefinitionsAbsentResult = { ok: true } | { ok: false; reason: string };
 

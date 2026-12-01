@@ -1,7 +1,7 @@
-import type { BackfillStep, MigrationOp } from "@emdash-schema-kit/core";
+import type { BackfillStep, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { applyOp } from "../../src/apply/op-apply.js";
-import { processEntry, emptyReport } from "../../src/backfill/process-entry.js";
+import { emptyReport, processEntry } from "../../src/backfill/process-entry.js";
 import type { BackfillContentClient, BackfillCtx } from "../../src/backfill/types.js";
 import type { ContentEntry } from "../../src/content/get-content.js";
 import { publishContent } from "../../src/content/publish-content.js";
@@ -21,15 +21,13 @@ describe("resolveIdempotencyEnabled", () => {
 	});
 
 	it("is true when env is 1 or true", () => {
-		expect(
-			resolveIdempotencyEnabled({ env: { EMDASH_SCHEMA_KIT_IDEMPOTENCY: "1" } }),
-		).toBe(true);
-		expect(
-			resolveIdempotencyEnabled({ env: { EMDASH_SCHEMA_KIT_IDEMPOTENCY: "true" } }),
-		).toBe(true);
-		expect(
-			resolveIdempotencyEnabled({ env: { EMDASH_SCHEMA_KIT_IDEMPOTENCY: "TRUE" } }),
-		).toBe(true);
+		expect(resolveIdempotencyEnabled({ env: { EMDASH_SCHEMA_KIT_IDEMPOTENCY: "1" } })).toBe(true);
+		expect(resolveIdempotencyEnabled({ env: { EMDASH_SCHEMA_KIT_IDEMPOTENCY: "true" } })).toBe(
+			true,
+		);
+		expect(resolveIdempotencyEnabled({ env: { EMDASH_SCHEMA_KIT_IDEMPOTENCY: "TRUE" } })).toBe(
+			true,
+		);
 	});
 
 	it("is false when option is false and env unset", () => {
@@ -37,9 +35,9 @@ describe("resolveIdempotencyEnabled", () => {
 	});
 
 	it("ignores other env values", () => {
-		expect(
-			resolveIdempotencyEnabled({ env: { EMDASH_SCHEMA_KIT_IDEMPOTENCY: "yes" } }),
-		).toBe(false);
+		expect(resolveIdempotencyEnabled({ env: { EMDASH_SCHEMA_KIT_IDEMPOTENCY: "yes" } })).toBe(
+			false,
+		);
 	});
 });
 

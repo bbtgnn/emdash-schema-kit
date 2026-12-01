@@ -8,7 +8,7 @@
 
 ---
 
-## 0. Module seams (`@emdash-schema-kit/plugin`)
+## 0. Module seams (`@bbtgnn/emdash-schema-kit-plugin`)
 
 | Module | Interface (callers learn) | Implementation | Depth |
 |--------|---------------------------|----------------|-------|
@@ -24,7 +24,7 @@
 - Never call schema write APIs; never declare `schema:write` / `content:*`.
 - Storage/KV only for this plugin’s namespace (sandbox-enforced).
 - Every ledger/step **write** requires a live fence token matching the current lock holder.
-- **Packaging (resolved):** do **not** import `@emdash-schema-kit/core` into the sandbox (external resolve + Node `crypto` break workerd). Use thin adapters under `src/drift/` (Web Crypto checksum). Do **not** import `@emdash-cms/blocks` at runtime (pulls React/`process`); emit plain Block Kit JSON.
+- **Packaging (resolved):** do **not** import `@bbtgnn/emdash-schema-kit-core` into the sandbox (external resolve + Node `crypto` break workerd). Use thin adapters under `src/drift/` (Web Crypto checksum). Do **not** import `@emdash-cms/blocks` at runtime (pulls React/`process`); emit plain Block Kit JSON.
 
 ---
 
@@ -50,12 +50,12 @@ Keep `health` public for smoke; all ledger/lock/drift routes **private** (defaul
 
 ### 1.2 Install on `examples/site`
 
-1. Workspace dep: `"@emdash-schema-kit/plugin": "workspace:*"`.
+1. Workspace dep: `"@bbtgnn/emdash-schema-kit-plugin": "workspace:*"`.
 2. Add `@emdash-cms/sandbox-workerd` (Node runner) so `sandboxed: []` loads.
 3. `astro.config.mjs`:
 
 ```js
-import schemaKit from "@emdash-schema-kit/plugin";
+import schemaKit from "@bbtgnn/emdash-schema-kit-plugin";
 // …
 emdash({
   // …existing database/storage…
@@ -216,7 +216,7 @@ packages/plugin/
 **Done when:** admin test asserts block types/text; validate/build still pass.
 
 ### Step 6 — Acceptance sweep
-**Do:** `pnpm --filter @emdash-schema-kit/plugin test`, validate, build, typecheck; confirm capabilities list is only `schema:read`; no schema write symbols in `src/`.  
+**Do:** `pnpm --filter @bbtgnn/emdash-schema-kit-plugin test`, validate, build, typecheck; confirm capabilities list is only `schema:read`; no schema write symbols in `src/`.  
 **Done when:** §7 checklist complete.
 
 ---
@@ -237,10 +237,10 @@ Cross-cutting: Biome/tsc clean for touched packages; no non-OpenAPI schema write
 ## 8. Test plan (commands)
 
 ```sh
-pnpm --filter @emdash-schema-kit/plugin validate
-pnpm --filter @emdash-schema-kit/plugin test
-pnpm --filter @emdash-schema-kit/plugin build
-pnpm --filter @emdash-schema-kit/plugin typecheck
+pnpm --filter @bbtgnn/emdash-schema-kit-plugin validate
+pnpm --filter @bbtgnn/emdash-schema-kit-plugin test
+pnpm --filter @bbtgnn/emdash-schema-kit-plugin build
+pnpm --filter @bbtgnn/emdash-schema-kit-plugin typecheck
 # optional: boot examples/site after setup and curl health
 ```
 

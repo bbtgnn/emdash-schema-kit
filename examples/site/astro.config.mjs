@@ -1,6 +1,6 @@
 import node from "@astrojs/node";
 import react from "@astrojs/react";
-import schemaKit from "@emdash-schema-kit/plugin";
+import schemaKit from "@bbtgnn/emdash-schema-kit-plugin";
 import { defineConfig } from "astro/config";
 import emdash, { local } from "emdash/astro";
 import { sqlite } from "emdash/db";

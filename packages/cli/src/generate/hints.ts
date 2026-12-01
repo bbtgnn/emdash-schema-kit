@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { BackfillStep, DataPrecondition, RenameHints } from "@emdash-schema-kit/core";
+import type { BackfillStep, DataPrecondition, RenameHints } from "@bbtgnn/emdash-schema-kit-core";
 
 export type GenerateHints = RenameHints & {
 	backfills?: BackfillStep[];

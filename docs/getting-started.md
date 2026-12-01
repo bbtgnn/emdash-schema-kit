@@ -1,24 +1,47 @@
 # Getting started
 
-Install and run **emdash-schema-kit** against an EmDash **1.6.0** site. Packages are private to this monorepo (not on npm yet).
+Install and run **emdash-schema-kit** against an EmDash **1.6.0** site.
 
 **Prereqs:** Node **22+**, pnpm **10** (`packageManager` in root `package.json`).
 
 ---
 
-## 1. Install the monorepo
+## 0. Install from GitHub Packages (consumers)
+
+Packages live on **GitHub Packages** under the `@bbtgnn` scope (owner-bound; not `@emdash-schema-kit` on GHP).
+
+Project `.npmrc`:
+
+```ini
+@bbtgnn:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+Set `NODE_AUTH_TOKEN` to a GitHub PAT with `read:packages`. Publishing (maintainers / Actions) needs `write:packages`; this repo’s Actions use `GITHUB_TOKEN` with `packages: write`.
 
 ```bash
-git clone <this-repo>
-cd emdash-cms-plugin-test   # or your checkout path
+pnpm add @bbtgnn/emdash-schema-kit-core @bbtgnn/emdash-schema-kit-cli @bbtgnn/emdash-schema-kit-plugin
+```
+
+Semver: packages ship as a set; first release is `0.1.0` on tag `v0.1.0`. See the root README for bump rules.
+
+---
+
+## 1. Install the monorepo (contributors)
+
+```bash
+git clone https://github.com/bbtgnn/emdash-schema-kit.git
+cd emdash-schema-kit   # or your checkout path
 pnpm install
+pnpm build
 ```
 
 Useful scripts from the repo root:
 
 | Script | Purpose |
 |--------|---------|
-| `pnpm schema-kit …` | CLI via `scripts/schema-kit.mjs` |
+| `pnpm build` | Emit `dist/` for core/cli/openapi + plugin bundle |
+| `pnpm schema-kit …` | CLI via `scripts/schema-kit.mjs` (uses `dist` when present) |
 | `pnpm lint` / `typecheck` / `test` | Green suite |
 | `pnpm openapi:gen` / `openapi:check` | Refresh / verify pinned OpenAPI |
 
@@ -41,7 +64,7 @@ export EMDASH_TOKEN="$(cat examples/site/.emdash-token)"   # from repo root
 
 More detail: [`examples/site/README.md`](../examples/site/README.md).
 
-Confirm the plugin is loaded: `astro.config.mjs` already passes `sandboxed: [schemaKit]` from `@emdash-schema-kit/plugin`.
+Confirm the plugin is loaded: `astro.config.mjs` already passes `sandboxed: [schemaKit]` from `@bbtgnn/emdash-schema-kit-plugin`.
 
 ---
 
@@ -74,14 +97,14 @@ Auth today is **environment variables**, not a required config file:
 
 ## 4. Define the schema (DSL)
 
-Create `schema/index.ts` using `@emdash-schema-kit/core`:
+Create `schema/index.ts` using `@bbtgnn/emdash-schema-kit-core`:
 
 ```ts
 import {
   defineCollection,
   defineField,
   defineSchema,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 
 export default defineSchema({
   collections: [
@@ -114,15 +137,21 @@ export default defineSchema({
 In this monorepo, depend on workspace packages from the site or a kit package:
 
 ```json
-"@emdash-schema-kit/core": "workspace:*",
-"@emdash-schema-kit/cli": "workspace:*",
-"@emdash-schema-kit/plugin": "workspace:*"
+"@bbtgnn/emdash-schema-kit-core": "workspace:*",
+"@bbtgnn/emdash-schema-kit-cli": "workspace:*",
+"@bbtgnn/emdash-schema-kit-plugin": "workspace:*"
+```
+
+From GitHub Packages (consumer apps):
+
+```bash
+pnpm add @bbtgnn/emdash-schema-kit-core @bbtgnn/emdash-schema-kit-cli @bbtgnn/emdash-schema-kit-plugin
 ```
 
 Wire the plugin into EmDash (example already does this):
 
 ```ts
-import schemaKit from "@emdash-schema-kit/plugin";
+import schemaKit from "@bbtgnn/emdash-schema-kit-plugin";
 import emdash from "emdash/astro";
 
 emdash({
@@ -186,7 +215,8 @@ pnpm schema-kit check --env local --root <kit-root>
 ## 7. CI sketch
 
 PR: lint, typecheck, tests, `check --local`, boot example site / e2e, post `plan` comment.  
-Deploy: `migrate` → deploy app → `check` (GitHub Environment gate when migrate exits `3`).
+Deploy: `migrate` → deploy app → `check` (GitHub Environment gate when migrate exits `3`).  
+Publish: tag `vX.Y.Z` → `.github/workflows/publish-packages.yml` → GitHub Packages.
 
 Details: [`ci-staging.md`](./ci-staging.md), workflows under `.github/workflows/`.
 

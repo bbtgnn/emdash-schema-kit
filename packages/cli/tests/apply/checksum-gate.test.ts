@@ -1,5 +1,5 @@
-import type { MigrationDocument } from "@emdash-schema-kit/core";
-import { checksumMigrationBody } from "@emdash-schema-kit/core";
+import type { MigrationDocument } from "@bbtgnn/emdash-schema-kit-core";
+import { checksumMigrationBody } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { checksumGate } from "../../src/apply/checksum-gate.js";
 import type { MigrationRecord } from "../../src/plugin/plugin-client.js";

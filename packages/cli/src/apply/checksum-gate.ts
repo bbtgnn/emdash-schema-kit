@@ -2,7 +2,7 @@ import {
 	checksumMigrationBody,
 	type MigrationBody,
 	type MigrationDocument,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import type { MigrationRecord } from "../plugin/plugin-client.js";
 
 export type ChecksumGateResult = { ok: true } | { ok: false; errors: string[] };

@@ -1,4 +1,4 @@
-import type { DataPrecondition } from "@emdash-schema-kit/core";
+import type { DataPrecondition } from "@bbtgnn/emdash-schema-kit-core";
 import { isNonEmptyFieldValue } from "../apply/impact-counter.js";
 import type { ContentEntry, GetContentParams } from "../content/get-content.js";
 import type {

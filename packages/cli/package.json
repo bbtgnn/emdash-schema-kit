@@ -1,27 +1,36 @@
 {
-	"name": "@emdash-schema-kit/cli",
-	"version": "0.0.0",
-	"private": true,
+	"name": "@bbtgnn/emdash-schema-kit-cli",
+	"version": "0.1.0",
 	"type": "module",
 	"bin": {
 		"schema-kit": "./bin/schema-kit.mjs"
 	},
 	"exports": {
 		".": {
-			"types": "./src/client.ts",
-			"import": "./src/client.ts"
+			"types": "./dist/client.d.ts",
+			"import": "./dist/client.js"
 		}
 	},
 	"files": [
-		"src"
+		"dist",
+		"bin"
 	],
 	"scripts": {
+		"build": "tsc -b",
 		"typecheck": "tsc -b",
 		"test": "vitest run"
 	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/bbtgnn/emdash-schema-kit.git"
+	},
+	"publishConfig": {
+		"registry": "https://npm.pkg.github.com",
+		"access": "public"
+	},
 	"dependencies": {
-		"@emdash-schema-kit/core": "workspace:*",
-		"@emdash-schema-kit/openapi": "workspace:*",
+		"@bbtgnn/emdash-schema-kit-core": "workspace:*",
+		"@bbtgnn/emdash-schema-kit-openapi": "workspace:*",
 		"openapi-fetch": "0.17.0"
 	},
 	"devDependencies": {

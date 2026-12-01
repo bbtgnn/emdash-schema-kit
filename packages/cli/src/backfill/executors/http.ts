@@ -1,4 +1,4 @@
-import type { BackfillStep } from "@emdash-schema-kit/core";
+import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { emptyReport, isRunModule, processEntry } from "../process-entry.js";
 import type { BackfillCtx, BackfillExecutor, BackfillReport } from "../types.js";
 

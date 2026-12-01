@@ -5,7 +5,7 @@ import {
 	type MigrationDocument,
 	type NormalizedSchema,
 	type SnapshotDocument,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import { schemasEqualIgnoringRelations } from "../apply/baseline.js";
 import { checksumGate } from "../apply/checksum-gate.js";
 import { fetchLiveNormalized } from "../apply/fetch-live.js";

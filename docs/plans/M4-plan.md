@@ -12,13 +12,13 @@ Do **not** reopen locked decisions. Schema writes **only** via documented OpenAP
 
 ---
 
-## 0. Module seams (`@emdash-schema-kit/cli`)
+## 0. Module seams (`@bbtgnn/emdash-schema-kit-cli`)
 
 | Module | Interface (callers learn) | Implementation | Depth |
 |--------|---------------------------|----------------|-------|
 | **env** | Resolve `baseUrl`, `token`, `environment` label from flags + `EMDASH_URL` / `EMDASH_TOKEN` | Thin loader; optional `schema-kit.config.ts` later | Shallow |
 | **plugin-client** | Lock acquire/renew/release/status; ledger get/record-migration/record-step; drift | HTTP POST to `/_emdash/api/plugins/schema-kit/<route>` with Bearer | Adapter over M3 routes |
-| **schema-rest** | Typed GET/POST/PUT for collections, fields, block-types, reorder | `createSchemaKitClient` (`openapi-fetch` + `@emdash-schema-kit/openapi`) | A-02 boundary |
+| **schema-rest** | Typed GET/POST/PUT for collections, fields, block-types, reorder | `createSchemaKitClient` (`openapi-fetch` + `@bbtgnn/emdash-schema-kit-openapi`) | A-02 boundary |
 | **op-apply** | `applyOp(op, ctx) → { alreadyHeld \| wrote }` | GET-before-write idempotency; map `MigrationOp` → REST; skip `createRelation` | Deep: all REST mapping |
 | **apply-engine** | `runApply(migrations, deps) → ApplyResult` | Algorithm §7 steps 1–4 + 6 (safe ops only) | Deep: lock/checksum/baseline/steps/ledger |
 | **migrate** | `runMigrate(ctx) → MigrateResult` | Load local migrations → call apply-engine → reporter | Facade |
@@ -242,7 +242,7 @@ Edited applied migration → fails at step 3 before/without needing live drift.
 **Done when:** acceptance checklist can be run manually/CI-locally.
 
 ### Step 7 — Acceptance sweep
-**Do:** `pnpm --filter @emdash-schema-kit/cli test` + typecheck; biome; confirm no non-OpenAPI schema writes.  
+**Do:** `pnpm --filter @bbtgnn/emdash-schema-kit-cli test` + typecheck; biome; confirm no non-OpenAPI schema writes.  
 **Done when:** §9 checklist complete.
 
 ---

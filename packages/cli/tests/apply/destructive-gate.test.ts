@@ -6,7 +6,7 @@ import {
 	defineSchema,
 	type MigrationDocument,
 	normalizeSchema,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { evaluateP03 } from "../../src/apply/destructive-gate.js";
 import type { MigrationRecord } from "../../src/plugin/plugin-client.js";

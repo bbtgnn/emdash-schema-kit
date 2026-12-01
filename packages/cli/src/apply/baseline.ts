@@ -2,7 +2,7 @@ import {
 	type NormalizedSchema,
 	type SnapshotDocument,
 	schemasEqual,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import type { MigrationRecord } from "../plugin/plugin-client.js";
 
 function snapshotBodyWithoutRelations(snapshot: SnapshotDocument): NormalizedSchema {

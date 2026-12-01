@@ -3,9 +3,8 @@
 	"compilerOptions": {
 		"composite": true,
 		"rootDir": "src",
-		"outDir": "../../.tsbuild/core",
-		"tsBuildInfoFile": "../../.tsbuild/core.tsbuildinfo",
-		"emitDeclarationOnly": true
+		"outDir": "./dist",
+		"tsBuildInfoFile": "../../.tsbuild/core.tsbuildinfo"
 	},
 	"include": ["src/**/*.ts"],
 	"exclude": ["dist", "node_modules", "tests"]

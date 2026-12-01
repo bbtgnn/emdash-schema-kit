@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { getPackageName, type SnapshotDocument } from "@emdash-schema-kit/core";
+import { getPackageName, type SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
 import { runCheckEnv } from "./check/run-check-env.js";
 import { runCheckLocal } from "./check/run-check-local.js";
 import { loadSnapshotFromDefinitions } from "./fs/load-definitions.js";
@@ -9,7 +9,7 @@ import { runGenerate } from "./generate/run-generate.js";
 import { runMigrate } from "./migrate/run-migrate.js";
 import { runPlan } from "./plan/run-plan.js";
 
-const VERSION = "0.0.0";
+const VERSION = "0.1.0";
 
 const help = `schema-kit ${VERSION}
 

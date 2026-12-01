@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSchemaKitClient } from "../src/client.js";
 
-describe("@emdash-schema-kit/cli smoke", () => {
+describe("@bbtgnn/emdash-schema-kit-cli smoke", () => {
 	it("creates a typed client factory", () => {
 		const client = createSchemaKitClient({
 			baseUrl: "http://127.0.0.1:4321",

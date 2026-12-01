@@ -1,7 +1,6 @@
 {
-	"name": "@emdash-schema-kit/plugin",
+	"name": "@bbtgnn/emdash-schema-kit-plugin",
 	"version": "0.1.0",
-	"private": true,
 	"type": "module",
 	"main": "dist/index.mjs",
 	"exports": {
@@ -22,6 +21,14 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"test": "emdash-plugin validate && vitest run",
 		"bundle": "emdash-plugin bundle"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/bbtgnn/emdash-schema-kit.git"
+	},
+	"publishConfig": {
+		"registry": "https://npm.pkg.github.com",
+		"access": "public"
 	},
 	"dependencies": {
 		"zod": "^3.25.76"

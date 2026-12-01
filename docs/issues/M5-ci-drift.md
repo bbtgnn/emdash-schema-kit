@@ -41,7 +41,7 @@ pnpm schema-kit check --local --root packages/cli/tests/fixtures/ci-kit
 cd examples/site && RESET_DB=1 KEEP_RUNNING=1 bash scripts/setup-noninteractive.sh
 bash scripts/create-api-token.sh
 export EMDASH_URL=http://127.0.0.1:4321 EMDASH_TOKEN="$(cat .emdash-token)"
-pnpm --filter @emdash-schema-kit/cli exec vitest run tests/e2e
+pnpm --filter @bbtgnn/emdash-schema-kit-cli exec vitest run tests/e2e
 
 # Plan against ephemeral staging label:
 pnpm schema-kit plan --env staging --root packages/cli/tests/fixtures/ci-kit

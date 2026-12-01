@@ -16,14 +16,14 @@ Developers define EmDash content collections in TypeScript. The kit turns those 
  ─────────────────────────────────────────              ─────────────────────────────────
  schema/*.ts  (DSL definitions)                          /_emdash/api/schema/*   (REST, OpenAPI)
      │                                                   /_emdash/api/content/*  (read: impact counts)
-     ▼  @emdash-schema-kit/core (pure)                   /_emdash/api/plugins/schema-kit/*
+     ▼  @bbtgnn/emdash-schema-kit-core (pure)                   /_emdash/api/plugins/schema-kit/*
  normalized snapshot ──diff── previous snapshot                 │  (ledger, lock, drift)
      │                                                          ▼
      ▼                                                    schema-kit plugin (sandboxed)
  schema/migrations/<id>/migration.json (immutable)        ├─ ctx.storage: ledger + step markers
  schema/snapshot.json, seed/seed.json (generated)         ├─ ctx.kv: lease lock (CAS + fence)
      │                                                    ├─ ctx.schema (read): drift report
-     ▼  @emdash-schema-kit/cli                            └─ admin widget: drift / ledger status
+     ▼  @bbtgnn/emdash-schema-kit-cli                            └─ admin widget: drift / ledger status
  schema-kit generate | migrate | check | plan ──HTTP (Bearer token)──▶
 ```
 

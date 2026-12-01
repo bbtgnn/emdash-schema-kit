@@ -1,8 +1,5 @@
 /** Discriminator so update vs publish (and schema ops) never share a key. */
-export type IdempotencyOp =
-	| "content.update"
-	| "content.publish"
-	| `schema.${string}`; // e.g. schema.createCollection, schema.activateBlockTypeVersion
+export type IdempotencyOp = "content.update" | "content.publish" | `schema.${string}`; // e.g. schema.createCollection, schema.activateBlockTypeVersion
 
 export type IdempotencyKeyParts = {
 	migrationId: string;

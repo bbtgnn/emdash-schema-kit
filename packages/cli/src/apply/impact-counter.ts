@@ -1,4 +1,4 @@
-import type { MigrationOp } from "@emdash-schema-kit/core";
+import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitClient } from "../client.js";
 import {
 	createListContentClient,

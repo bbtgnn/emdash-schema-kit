@@ -1,8 +1,12 @@
 import { constants } from "node:fs";
 import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { MigrationDocument, SeedExtras, SnapshotDocument } from "@emdash-schema-kit/core";
-import { serializeSnapshot } from "@emdash-schema-kit/core";
+import type {
+	MigrationDocument,
+	SeedExtras,
+	SnapshotDocument,
+} from "@bbtgnn/emdash-schema-kit-core";
+import { serializeSnapshot } from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitPaths } from "./paths.js";
 
 export async function pathExists(path: string): Promise<boolean> {

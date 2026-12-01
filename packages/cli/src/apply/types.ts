@@ -4,7 +4,7 @@ import type {
 	MigrationDocument,
 	MigrationOp,
 	SnapshotDocument,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import type { PreconditionCtx, PreconditionResult } from "../backfill/precondition.js";
 import type {
 	BackfillContentClient,
@@ -89,7 +89,7 @@ export type ApplyDeps = {
 		client: SchemaKitClient,
 		idempotency?: ApplyOpIdempotencyContext,
 	) => Promise<ApplyOpResult>;
-	fetchLiveNormalized: () => Promise<import("@emdash-schema-kit/core").NormalizedSchema>;
+	fetchLiveNormalized: () => Promise<import("@bbtgnn/emdash-schema-kit-core").NormalizedSchema>;
 	/** Staging ledger rows for production rehearsal; null = unavailable. */
 	stagingLedger?: MigrationRecord[] | null;
 	/** Override P-03 evaluation (tests); default evaluateP03. */

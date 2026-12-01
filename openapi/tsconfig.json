@@ -3,9 +3,8 @@
 	"compilerOptions": {
 		"composite": true,
 		"rootDir": ".",
-		"outDir": "../.tsbuild/openapi",
-		"tsBuildInfoFile": "../.tsbuild/openapi.tsbuildinfo",
-		"emitDeclarationOnly": true
+		"outDir": "./dist",
+		"tsBuildInfoFile": "../.tsbuild/openapi.tsbuildinfo"
 	},
 	"include": ["schema.ts"]
 }

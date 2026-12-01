@@ -1,4 +1,4 @@
-import type { BackfillStep } from "@emdash-schema-kit/core";
+import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import type { CompareContentParams, CompareContentResult } from "../content/compare-content.js";
 import type { ContentEntry, GetContentParams } from "../content/get-content.js";
 import type { ListContentPage, ListContentParams } from "../content/list-content.js";

@@ -1,4 +1,4 @@
-import type { MigrationDocument, OpClass } from "@emdash-schema-kit/core";
+import type { MigrationDocument, OpClass } from "@bbtgnn/emdash-schema-kit-core";
 
 export type PlanOpSummary = {
 	kind: string;

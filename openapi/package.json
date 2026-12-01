@@ -1,16 +1,30 @@
 {
-	"name": "@emdash-schema-kit/openapi",
-	"version": "0.0.0",
-	"private": true,
+	"name": "@bbtgnn/emdash-schema-kit-openapi",
+	"version": "0.1.0",
 	"type": "module",
 	"exports": {
 		".": {
-			"types": "./schema.ts",
-			"import": "./schema.ts"
+			"types": "./dist/schema.d.ts",
+			"import": "./dist/schema.js"
 		}
 	},
 	"files": [
-		"schema.ts",
+		"dist",
 		"openapi.json"
-	]
+	],
+	"scripts": {
+		"build": "tsc -b",
+		"typecheck": "tsc -b"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/bbtgnn/emdash-schema-kit.git"
+	},
+	"publishConfig": {
+		"registry": "https://npm.pkg.github.com",
+		"access": "public"
+	},
+	"devDependencies": {
+		"typescript": "^5.9.2"
+	}
 }

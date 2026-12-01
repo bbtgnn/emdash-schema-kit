@@ -1,4 +1,4 @@
-import type { BackfillStep, DataPrecondition, MigrationOp } from "@emdash-schema-kit/core";
+import type { BackfillStep, DataPrecondition, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 
 /**
  * Parse `--backfill-copy <coll>:<from>:<to>` (repeatable).

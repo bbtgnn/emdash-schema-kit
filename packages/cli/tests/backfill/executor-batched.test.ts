@@ -1,4 +1,4 @@
-import type { BackfillStep } from "@emdash-schema-kit/core";
+import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryBackfillCheckpointStore } from "../../src/backfill/checkpoint.js";
 import { BatchedBackfillExecutor } from "../../src/backfill/executors/batched.js";

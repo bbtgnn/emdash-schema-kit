@@ -53,8 +53,8 @@ v1 DSL with TS inference, validator, deterministic snapshot, seed round-trip.
 **Fixes landed:** REST `data.items` unwrap; port-4321 cleanup; Vitest env scrub for Astro boot; live `commentsEnabled: false`→`null`; seed backup restore+unlink.
 
 **How to run:**
-- Units: `pnpm --filter @emdash-schema-kit/core test`
-- Round-trip: `EMDASH_ROUND_TRIP=1 pnpm --filter @emdash-schema-kit/core exec vitest run tests/round-trip/examples-site.round-trip.test.ts`
+- Units: `pnpm --filter @bbtgnn/emdash-schema-kit-core test`
+- Round-trip: `EMDASH_ROUND_TRIP=1 pnpm --filter @bbtgnn/emdash-schema-kit-core exec vitest run tests/round-trip/examples-site.round-trip.test.ts`
 
 - 2026-12-01: status → reviewing; final code reviewer → **request-changes**
 - 2026-12-01: status → fixing; fixer resolved actionable findings

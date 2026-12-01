@@ -71,6 +71,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Build packages
+        run: pnpm build
+
       - name: Require environment secrets
         run: |
           if [[ -z "${EMDASH_URL}" || -z "${EMDASH_TOKEN}" ]]; then
@@ -131,6 +134,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Build packages
+        run: pnpm build
+
       - name: Require environment secrets
         run: |
           if [[ -z "${EMDASH_URL}" || -z "${EMDASH_TOKEN}" ]]; then
@@ -179,6 +185,9 @@ jobs:
 
       - name: Install
         run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm build
 
       - name: Require environment secrets
         run: |

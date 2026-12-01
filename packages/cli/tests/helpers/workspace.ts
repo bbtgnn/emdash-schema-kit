@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SeedExtras, SnapshotDocument } from "@emdash-schema-kit/core";
+import type { SeedExtras, SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
 import { resolvePaths } from "../../src/fs/paths.js";
 import { writeSeed, writeSnapshot } from "../../src/fs/read-write.js";
 
@@ -26,6 +26,6 @@ export async function seedWorkspace(
 ): Promise<void> {
 	const paths = resolvePaths(root);
 	await writeSnapshot(paths, snapshot);
-	const { emitSeed } = await import("@emdash-schema-kit/core");
+	const { emitSeed } = await import("@bbtgnn/emdash-schema-kit-core");
 	await writeSeed(paths, emitSeed(snapshot, extras));
 }

@@ -1,9 +1,9 @@
 /**
- * @emdash-schema-kit/core — pure schema-kit types and helpers.
+ * @bbtgnn/emdash-schema-kit-core — pure schema-kit types and helpers.
  * No network or filesystem I/O.
  */
 
-export const PACKAGE_NAME = "@emdash-schema-kit/core" as const;
+export const PACKAGE_NAME = "@bbtgnn/emdash-schema-kit-core" as const;
 
 export function getPackageName(): string {
 	return PACKAGE_NAME;

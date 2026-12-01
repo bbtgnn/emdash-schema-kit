@@ -1,4 +1,4 @@
-import type { BackfillStep } from "@emdash-schema-kit/core";
+import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { runBackfillStep } from "../../src/backfill/runner.js";
 import type { BackfillContentClient, BackfillCtx } from "../../src/backfill/types.js";

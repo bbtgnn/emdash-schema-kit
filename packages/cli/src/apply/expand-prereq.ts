@@ -1,4 +1,8 @@
-import type { DeferredContractNote, MigrationBody, MigrationOp } from "@emdash-schema-kit/core";
+import type {
+	DeferredContractNote,
+	MigrationBody,
+	MigrationOp,
+} from "@bbtgnn/emdash-schema-kit-core";
 
 export type ExpandPrereqMigration = Pick<
 	MigrationBody,

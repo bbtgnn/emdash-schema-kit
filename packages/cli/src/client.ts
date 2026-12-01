@@ -1,4 +1,4 @@
-import type { paths } from "@emdash-schema-kit/openapi";
+import type { paths } from "@bbtgnn/emdash-schema-kit-openapi";
 import createClient from "openapi-fetch";
 
 export type SchemaKitClient = ReturnType<typeof createClient<paths>>;

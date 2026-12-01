@@ -1,0 +1,105 @@
+# Publish @bbtgnn/emdash-schema-kit-* to GitHub Packages.
+#
+# Triggers: push tag v*, or workflow_dispatch (optional dry_run).
+# Order: openapi → core → cli → plugin (dependency order).
+
+name: Publish packages
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry-run publish (no upload)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-packages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build, verify, publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: "@bbtgnn"
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Plugin validate
+        run: pnpm --filter @bbtgnn/emdash-schema-kit-plugin validate
+
+      - name: Assert tag matches package versions
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkgs=(
+            openapi/package.json
+            packages/core/package.json
+            packages/cli/package.json
+            packages/plugin/package.json
+          )
+          for pkg in "${pkgs[@]}"; do
+            ver="$(node -p "require('./${pkg}').version")"
+            if [[ "$ver" != "$tag" ]]; then
+              echo "::error::Tag v${tag} does not match ${pkg} version ${ver}"
+              exit 1
+            fi
+          done
+          echo "Tag v${tag} matches all four package versions."
+
+      - name: Configure GitHub Packages auth
+        run: |
+          echo "@bbtgnn:registry=https://npm.pkg.github.com" >> .npmrc
+          echo "//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}" >> .npmrc
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish (dry-run)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        run: |
+          pnpm publish --filter @bbtgnn/emdash-schema-kit-openapi --dry-run --no-git-checks
+          pnpm publish --filter @bbtgnn/emdash-schema-kit-core --dry-run --no-git-checks
+          pnpm publish --filter @bbtgnn/emdash-schema-kit-cli --dry-run --no-git-checks
+          pnpm publish --filter @bbtgnn/emdash-schema-kit-plugin --dry-run --no-git-checks
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
+        run: |
+          pnpm publish --filter @bbtgnn/emdash-schema-kit-openapi --no-git-checks
+          pnpm publish --filter @bbtgnn/emdash-schema-kit-core --no-git-checks
+          pnpm publish --filter @bbtgnn/emdash-schema-kit-cli --no-git-checks
+          pnpm publish --filter @bbtgnn/emdash-schema-kit-plugin --no-git-checks
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

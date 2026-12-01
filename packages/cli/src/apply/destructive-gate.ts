@@ -3,7 +3,7 @@ import type {
 	MigrationDocument,
 	MigrationOp,
 	SnapshotDocument,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitClient } from "../client.js";
 import type { ListContentClient } from "../content/list-content.js";
 import type { MigrationRecord } from "../plugin/plugin-client.js";

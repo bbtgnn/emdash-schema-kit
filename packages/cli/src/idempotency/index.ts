@@ -4,4 +4,4 @@ export {
 	type IdempotencyOp,
 } from "./generate-key.js";
 export { idempotencyHeaders, mergeIdempotencyHeaders } from "./headers.js";
-export { resolveIdempotencyEnabled, type IdempotencyOptions } from "./resolve.js";
+export { type IdempotencyOptions, resolveIdempotencyEnabled } from "./resolve.js";

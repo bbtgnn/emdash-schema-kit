@@ -52,5 +52,5 @@
 | T-04 | TypeScript strict, with project references across packages. |
 | T-05 | **Vitest** for core and CLI; `@emdash-cms/plugin-test` for the plugin. |
 | T-06 | Plugin built with `@emdash-cms/plugin-cli` (`emdash-plugin build/validate`). |
-| T-07 | All packages are `"private": true` for now, under the scope `@emdash-schema-kit/*`. |
+| T-07 | Publishable packages use `@bbtgnn/emdash-schema-kit-*` on GitHub Packages (owner-bound scope); root + example-site stay private. |
 | T-08 | Hosting and CI: **GitHub** + GitHub Actions; approvals through GitHub Environments. |

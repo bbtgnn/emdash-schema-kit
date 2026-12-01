@@ -9,7 +9,7 @@
  *   export EMDASH_TOKEN="$(cat .emdash-token)"
  *
  * Run:
- *   pnpm --filter @emdash-schema-kit/cli exec vitest run tests/e2e/migrate-acceptance.e2e.test.ts
+ *   pnpm --filter @bbtgnn/emdash-schema-kit-cli exec vitest run tests/e2e/migrate-acceptance.e2e.test.ts
  */
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";

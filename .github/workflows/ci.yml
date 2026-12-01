@@ -9,8 +9,8 @@
 #   STAGING_EMDASH_URL / STAGING_EMDASH_TOKEN — when present in GitHub Environment
 #   "staging", plan/deploy jobs may map them over the ephemeral URL/token.
 #
-# CLI invocation: `pnpm schema-kit` → scripts/schema-kit.mjs (Vite SSR runner).
-# The package bin (schema-kit.mjs → strip-types) cannot resolve workspace .ts exports yet.
+# CLI invocation: `pnpm schema-kit` → scripts/schema-kit.mjs (prefers dist/bin.js;
+# Vite SSR fallback with @bbtgnn aliases when dist is missing).
 #
 # Kit root for check --local / plan: packages/cli/tests/fixtures/ci-kit
 # (committed empty→posts chain). Real consumer roots land later (examples/site).
@@ -52,6 +52,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Build
+        run: pnpm build
+
       - name: Typecheck
         run: pnpm typecheck
 
@@ -59,10 +62,7 @@ jobs:
         run: pnpm test
 
       - name: Plugin validate
-        run: pnpm --filter @emdash-schema-kit/plugin validate
-
-      - name: Plugin build
-        run: pnpm --filter @emdash-schema-kit/plugin build
+        run: pnpm --filter @bbtgnn/emdash-schema-kit-plugin validate
 
       - name: schema-kit check --local (ci-kit fixture)
         run: pnpm schema-kit check --local --root "$CI_KIT_ROOT"
@@ -92,6 +92,9 @@ jobs:
 
       - name: Install
         run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
 
       # EmDash 1.6.0 OpenAPI requires a session cookie (or Bearer with admin).
       # Schema-scoped PATs return 403 on /_emdash/api/openapi.json — use the

@@ -4,7 +4,7 @@ import {
 	defineField,
 	defineSchema,
 	normalizeSchema,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { shouldBaseline } from "../../src/apply/baseline.js";
 import type { MigrationRecord } from "../../src/plugin/plugin-client.js";

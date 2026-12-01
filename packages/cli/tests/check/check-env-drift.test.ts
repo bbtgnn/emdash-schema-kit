@@ -4,7 +4,7 @@ import {
 	defineField,
 	defineSchema,
 	normalizeSchema,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { driftDiffLines, runCheckEnv } from "../../src/check/run-check-env.js";
 import { createTempWorkspace, seedWorkspace } from "../helpers/workspace.js";

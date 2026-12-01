@@ -28,7 +28,7 @@ Snapshot diff → classified ops → immutable checksummed migrations; `generate
 
 ## Agent A handoff (core slices 1–8)
 
-**Status:** `pnpm --filter @emdash-schema-kit/core test` and `typecheck` green (86 tests + existing M1).
+**Status:** `pnpm --filter @bbtgnn/emdash-schema-kit-core test` and `typecheck` green (86 tests + existing M1).
 
 ### Exported API (`packages/core/src/index.ts`)
 
@@ -64,7 +64,7 @@ Snapshot diff → classified ops → immutable checksummed migrations; `generate
 
 ## Agent B handoff (CLI slices 9–12)
 
-**Status:** `pnpm --filter @emdash-schema-kit/cli test` and `typecheck` green (10 tests + smoke); `pnpm --filter @emdash-schema-kit/core test` green (86 tests).
+**Status:** `pnpm --filter @bbtgnn/emdash-schema-kit-cli test` and `typecheck` green (10 tests + smoke); `pnpm --filter @bbtgnn/emdash-schema-kit-core test` green (86 tests).
 
 ### CLI commands
 
@@ -97,9 +97,9 @@ Snapshot diff → classified ops → immutable checksummed migrations; `generate
 ### How to test locally
 
 ```bash
-pnpm --filter @emdash-schema-kit/cli test
-pnpm --filter @emdash-schema-kit/cli typecheck
-pnpm --filter @emdash-schema-kit/core test
+pnpm --filter @bbtgnn/emdash-schema-kit-cli test
+pnpm --filter @bbtgnn/emdash-schema-kit-cli typecheck
+pnpm --filter @bbtgnn/emdash-schema-kit-core test
 ```
 
 ### Follow-ups
@@ -135,7 +135,7 @@ pnpm --filter @emdash-schema-kit/core test
 | 5 **minor** | **fixed** | `detectAmbiguousRenameScopes()` + `GUIDANCE.renameAmbiguous` surfaced via `planMigration.unsupported`; test in `rename-expand.test.ts`. |
 | 6 **minor** | **wontfix** | No `--force` on `generate` in M2 acceptance; flag had no agreed semantics (bypass destructive? ignore unsupported?). Defer until M3+ if product defines behavior. |
 
-**Verification:** `pnpm --filter @emdash-schema-kit/core test` → 99 passed (+1 skipped); `pnpm --filter @emdash-schema-kit/cli test` → 11 passed; both typechecks green.
+**Verification:** `pnpm --filter @bbtgnn/emdash-schema-kit-core test` → 99 passed (+1 skipped); `pnpm --filter @bbtgnn/emdash-schema-kit-cli test` → 11 passed; both typechecks green.
 
 - 2026-12-01: coordinator post-fix lint cleanup (Biome format / noImplicitAnyLet / noNonNullAssertion in M2 paths)
 - 2026-12-01: status → **done** (acceptance green + review findings resolved; `pnpm lint` + core/cli test+typecheck green; no commit/push)

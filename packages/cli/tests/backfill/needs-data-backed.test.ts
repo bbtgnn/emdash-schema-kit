@@ -1,4 +1,4 @@
-import type { MigrationBody, MigrationOp } from "@emdash-schema-kit/core";
+import type { MigrationBody, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { isNeedsDataBacked } from "../../src/backfill/needs-data-backed.js";
 

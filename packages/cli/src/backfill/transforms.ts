@@ -1,4 +1,4 @@
-import type { BackfillStep } from "@emdash-schema-kit/core";
+import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import type { ContentEntry } from "../content/get-content.js";
 import type { ContentPatch } from "./types.js";
 

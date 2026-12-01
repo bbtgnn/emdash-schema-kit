@@ -15,7 +15,7 @@ import {
 	type SeedExtras,
 	type SnapshotDocument,
 	schemasEqual,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import { findExpandPrerequisitesForDeletes } from "../apply/expand-prereq.js";
 import { isNeedsDataBacked } from "../backfill/needs-data-backed.js";
 import { resolvePaths } from "../fs/paths.js";

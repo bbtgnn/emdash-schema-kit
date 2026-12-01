@@ -6,7 +6,7 @@ import {
 	buildSnapshot,
 	type SchemaDefinitions,
 	type SnapshotDocument,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 
 export async function loadSnapshotFromDefinitions(
 	root: string,

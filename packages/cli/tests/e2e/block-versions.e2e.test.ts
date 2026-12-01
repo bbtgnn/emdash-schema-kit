@@ -6,7 +6,7 @@
  *   export EMDASH_TOKEN=…
  *
  * Run:
- *   pnpm --filter @emdash-schema-kit/cli exec vitest run tests/e2e/block-versions.e2e.test.ts
+ *   pnpm --filter @bbtgnn/emdash-schema-kit-cli exec vitest run tests/e2e/block-versions.e2e.test.ts
  *
  * Skips cleanly when EMDASH_URL / EMDASH_TOKEN are absent (CI without secrets).
  */
@@ -21,7 +21,7 @@ import {
 	normalizeSchema,
 	planMigration,
 	type SnapshotDocument,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { applyOp } from "../../src/apply/op-apply.js";
 import { createSchemaKitClient } from "../../src/client.js";

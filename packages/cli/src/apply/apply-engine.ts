@@ -1,7 +1,7 @@
 import { randomUUID as nodeRandomUUID } from "node:crypto";
 import { resolve as resolvePath } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { MigrationDocument, MigrationOp } from "@emdash-schema-kit/core";
+import type { MigrationDocument, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { createBackfillContentClient as defaultCreateBackfillContentClient } from "../backfill/content-client.js";
 import { createBackfillExecutor } from "../backfill/executors/create.js";
 import { createPluginBackfillCheckpointStore } from "../backfill/plugin-checkpoint-store.js";

@@ -38,7 +38,7 @@ export EMDASH_URL=http://127.0.0.1:4321
 export EMDASH_TOKEN="$(cat .emdash-token)"
 
 # from repo root
-pnpm --filter @emdash-schema-kit/cli exec vitest run tests/e2e/migrate-acceptance.e2e.test.ts
+pnpm --filter @bbtgnn/emdash-schema-kit-cli exec vitest run tests/e2e/migrate-acceptance.e2e.test.ts
 ```
 
 Without `EMDASH_URL` / `EMDASH_TOKEN`, the suite **skips** (unit suite stays green).

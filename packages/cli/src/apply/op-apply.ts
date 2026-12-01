@@ -1,4 +1,4 @@
-import type { MigrationOp } from "@emdash-schema-kit/core";
+import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitClient } from "../client.js";
 import { generateIdempotencyKey } from "../idempotency/generate-key.js";
 import { idempotencyHeaders, mergeIdempotencyHeaders } from "../idempotency/headers.js";

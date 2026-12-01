@@ -1,5 +1,5 @@
-import type { LiveSchemaPayload, NormalizedSchema } from "@emdash-schema-kit/core";
-import { liveSchemaToNormalized } from "@emdash-schema-kit/core";
+import type { LiveSchemaPayload, NormalizedSchema } from "@bbtgnn/emdash-schema-kit-core";
+import { liveSchemaToNormalized } from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitClient } from "../client.js";
 
 function unwrapItems<T>(envelope: unknown): T[] {

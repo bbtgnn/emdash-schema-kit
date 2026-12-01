@@ -8,7 +8,7 @@ import {
 	type MigrationOp,
 	normalizeSchema,
 	type SnapshotDocument,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { runApply } from "../../src/apply/apply-engine.js";
 import type { ApplyDeps } from "../../src/apply/types.js";

@@ -5,7 +5,7 @@ import {
 	defineSchema,
 	emptySnapshot,
 	normalizeSchema,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { runCheckLocal } from "../../src/check/run-check-local.js";
 import { resolvePaths } from "../../src/fs/paths.js";

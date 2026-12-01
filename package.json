@@ -7,10 +7,11 @@
 		"node": ">=22"
 	},
 	"scripts": {
+		"build": "tsc -b && pnpm --filter @bbtgnn/emdash-schema-kit-plugin build",
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
 		"typecheck": "tsc -b",
-		"test": "vitest run && pnpm --filter @emdash-schema-kit/plugin test",
+		"test": "vitest run && pnpm --filter @bbtgnn/emdash-schema-kit-plugin test",
 		"schema-kit": "node scripts/schema-kit.mjs",
 		"openapi:gen": "bash scripts/openapi-gen.sh",
 		"openapi:check": "node scripts/check-openapi-sync.mjs"

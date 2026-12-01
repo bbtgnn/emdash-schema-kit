@@ -20,7 +20,7 @@
     "@astrojs/node": "^11.1.5",
     "@astrojs/react": "^7.0.0",
     "@emdash-cms/sandbox-workerd": "0.9.8",
-    "@emdash-schema-kit/plugin": "workspace:*",
+    "@bbtgnn/emdash-schema-kit-plugin": "workspace:*",
     "astro": "^7.3.2",
     "emdash": "1.6.0",
     "react": "19.2.4",

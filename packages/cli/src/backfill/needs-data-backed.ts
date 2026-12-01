@@ -3,7 +3,7 @@ import type {
 	DataPrecondition,
 	MigrationBody,
 	MigrationOp,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 
 function needsDataOps(migration: MigrationBody): MigrationOp[] {
 	return migration.ops.filter((op) => op.class === "needs-data-migration");

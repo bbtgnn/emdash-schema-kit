@@ -12,7 +12,7 @@ Do **not** reopen locked decisions. Destructive auto-apply only when **all** P-0
 
 ---
 
-## 0. Module seams (`@emdash-schema-kit/core` + `@emdash-schema-kit/cli` + `.github`)
+## 0. Module seams (`@bbtgnn/emdash-schema-kit-core` + `@bbtgnn/emdash-schema-kit-cli` + `.github`)
 
 | Module | Interface (callers learn) | Implementation | Depth |
 |--------|---------------------------|----------------|-------|

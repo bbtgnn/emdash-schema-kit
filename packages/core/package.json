@@ -1,20 +1,28 @@
 {
-	"name": "@emdash-schema-kit/core",
-	"version": "0.0.0",
-	"private": true,
+	"name": "@bbtgnn/emdash-schema-kit-core",
+	"version": "0.1.0",
 	"type": "module",
 	"exports": {
 		".": {
-			"types": "./src/index.ts",
-			"import": "./src/index.ts"
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
 		}
 	},
 	"files": [
-		"src"
+		"dist"
 	],
 	"scripts": {
+		"build": "tsc -b",
 		"typecheck": "tsc -b",
 		"test": "vitest run"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/bbtgnn/emdash-schema-kit.git"
+	},
+	"publishConfig": {
+		"registry": "https://npm.pkg.github.com",
+		"access": "public"
 	},
 	"devDependencies": {
 		"typescript": "^5.9.2",

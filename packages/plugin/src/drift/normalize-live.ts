@@ -1,7 +1,7 @@
 /**
  * Thin collections-scoped live → comparable body adapter.
  * Duplicates the M1 `liveSchemaToNormalized` collection mapping so the
- * sandboxed bundle does not import `@emdash-schema-kit/core` (Node crypto /
+ * sandboxed bundle does not import `@bbtgnn/emdash-schema-kit-core` (Node crypto /
  * external package resolution break plugin-test / workerd).
  */
 

@@ -6,7 +6,7 @@ import {
 	defineSchema,
 	normalizeSchema,
 	planMigration,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { rewriteNeedsDataFlips } from "../../src/generate/rewrite-needs-data.js";
 

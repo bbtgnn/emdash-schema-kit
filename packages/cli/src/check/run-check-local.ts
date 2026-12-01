@@ -9,7 +9,7 @@ import {
 	type SnapshotDocument,
 	schemasEqual,
 	serializeCanonical,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitPaths } from "../fs/paths.js";
 import { resolvePaths } from "../fs/paths.js";
 import { listMigrationIds, readMigration, readSeedExtras, readSnapshot } from "../fs/read-write.js";

@@ -5,7 +5,7 @@ import {
 	type DeferredContractNote,
 	type MigrationOp,
 	type SnapshotDocument,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 
 type NormalizedField = Extract<MigrationOp, { op: "createField" }>["field"];
 

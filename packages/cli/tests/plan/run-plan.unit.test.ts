@@ -6,7 +6,7 @@ import {
 	defineSchema,
 	type MigrationDocument,
 	normalizeSchema,
-} from "@emdash-schema-kit/core";
+} from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import type { ListContentClient } from "../../src/content/list-content.js";
 import { resolvePaths } from "../../src/fs/paths.js";

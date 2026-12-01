@@ -1,4 +1,4 @@
-import type { DataPrecondition } from "@emdash-schema-kit/core";
+import type { DataPrecondition } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { assertDataPrecondition } from "../../src/backfill/precondition.js";
 import type { ListContentClient, ListContentPage } from "../../src/content/list-content.js";

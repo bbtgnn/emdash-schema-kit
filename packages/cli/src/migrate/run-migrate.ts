@@ -1,4 +1,4 @@
-import type { MigrationDocument } from "@emdash-schema-kit/core";
+import type { MigrationDocument } from "@bbtgnn/emdash-schema-kit-core";
 import { runApply } from "../apply/apply-engine.js";
 import { fetchLiveNormalized } from "../apply/fetch-live.js";
 import { applyOp } from "../apply/op-apply.js";

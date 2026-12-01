@@ -2,7 +2,7 @@
  * Integration round-trip against examples/site.
  *
  * Run:
- *   EMDASH_ROUND_TRIP=1 pnpm --filter @emdash-schema-kit/core test -- tests/round-trip/examples-site.round-trip.test.ts
+ *   EMDASH_ROUND_TRIP=1 pnpm --filter @bbtgnn/emdash-schema-kit-core test -- tests/round-trip/examples-site.round-trip.test.ts
  *
  * Requires Node 22+, pnpm, and the ability to boot examples/site (RESET_DB).
  * Default `pnpm test` skips this file (no EmDash / network).

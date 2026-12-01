@@ -1,4 +1,4 @@
-import { truncateDriftLines } from "@emdash-schema-kit/core";
+import { truncateDriftLines } from "@bbtgnn/emdash-schema-kit-core";
 import type { PlanOpImpact, PlanReport } from "./plan-report.js";
 
 function escapeCell(value: string): string {

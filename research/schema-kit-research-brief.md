@@ -197,8 +197,8 @@ schema_migrate_lock (kv): holder_id, fence_token, lease_expires_at
 
 ### MVP (ship first)
 
-1. **`@emdash-schema-kit/core`:** TS DSL → normalized snapshot; diff engine; migration JSON generator; pure checksum helpers (no I/O).  
-2. **`@emdash-schema-kit/cli`:** `generate`, `migrate`, `check`; openapi-fetch client from pinned OpenAPI; apply additive collection/field ops + safe updates (label/validation/index/order; string↔text↔slug).  
+1. **`@bbtgnn/emdash-schema-kit-core`:** TS DSL → normalized snapshot; diff engine; migration JSON generator; pure checksum helpers (no I/O).  
+2. **`@bbtgnn/emdash-schema-kit-cli`:** `generate`, `migrate`, `check`; openapi-fetch client from pinned OpenAPI; apply additive collection/field ops + safe updates (label/validation/index/order; string↔text↔slug).  
 3. **Ledger + lock:** either (a) plugin package with storage/KV + private routes, or (b) CLI-local file ledger for single-instance/dev only — prefer (a) if multi-instance is in first deploy story.  
 4. **`check`:** committed snapshot vs live schema (and vs last migration tip).  
 5. **Seed/type generators:** emit/refresh `seed.json` + types aligned with DSL (sibling to EmDash `emdash types` / `export-seed`).  

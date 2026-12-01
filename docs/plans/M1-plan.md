@@ -12,7 +12,7 @@ Do **not** reopen locked decisions. Do **not** implement M2 diff/ops. Core stays
 
 ---
 
-## 0. Module seams (`@emdash-schema-kit/core`)
+## 0. Module seams (`@bbtgnn/emdash-schema-kit-core`)
 
 Use deep-module vocabulary: small **Interface**, large **Implementation**, test through the same **Seam**. Prefer one deep facade for callers; keep internal seams for vertical TDD slices.
 
@@ -46,7 +46,7 @@ Internally: normalize → validate (throw/return errors) → snapshot → (optio
 
 ## 1. Public TypeScript API surface (to implement)
 
-Export from `@emdash-schema-kit/core` (`packages/core/src/index.ts`). Names are normative for M1 unless a conflict forces a rename (record in issue log).
+Export from `@bbtgnn/emdash-schema-kit-core` (`packages/core/src/index.ts`). Names are normative for M1 unless a conflict forces a rename (record in issue log).
 
 ### 1.1 DSL builders
 
@@ -95,7 +95,7 @@ Export from `@emdash-schema-kit/core` (`packages/core/src/index.ts`). Names are 
 
 - Diff, op classifier, migration builder (M2).
 - Locale readers / Astro / `.emdash/migrations.json` I/O (P-06; CLI later).
-- OpenAPI client / HTTP (stays in `@emdash-schema-kit/cli` + tests).
+- OpenAPI client / HTTP (stays in `@bbtgnn/emdash-schema-kit-cli` + tests).
 - Anything that writes `EmDashCollections` module augmentation.
 
 ---

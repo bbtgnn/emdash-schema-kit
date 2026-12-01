@@ -36,15 +36,15 @@ Declare backfill steps between expand and contract; runner with i18n/revision/`_
 
 ```bash
 # Unit (required)
-pnpm --filter @emdash-schema-kit/core test
-pnpm --filter @emdash-schema-kit/cli exec vitest run \
+pnpm --filter @bbtgnn/emdash-schema-kit-core test
+pnpm --filter @bbtgnn/emdash-schema-kit-cli exec vitest run \
   tests/backfill \
   tests/apply/apply-engine.test.ts \
   tests/generate/generate-backfill.test.ts \
   tests/generate/rewrite-needs-data.test.ts
 
 # E2E (gated — needs live EmDash)
-EMDASH_URL=… EMDASH_TOKEN=… pnpm --filter @emdash-schema-kit/cli exec \
+EMDASH_URL=… EMDASH_TOKEN=… pnpm --filter @bbtgnn/emdash-schema-kit-cli exec \
   vitest run tests/e2e/rename-backfill.e2e.test.ts
 ```
 
