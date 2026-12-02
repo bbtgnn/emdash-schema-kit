@@ -7,7 +7,7 @@ import { defineCollection } from "../../src/dsl/define-collection.js";
 import { defineField } from "../../src/dsl/define-field.js";
 import { defineSchema } from "../../src/dsl/define-schema.js";
 import type { LiveSchemaPayload } from "../../src/dsl/types.js";
-import { liveSchemaToNormalized } from "../../src/live/live-to-normalized.js";
+import { liveSchemaToNormalized } from "../../src/iso/live-to-normalized.js";
 import { normalizeSchema } from "../../src/normalize/normalize-schema.js";
 
 const fixtureDir = dirname(fileURLToPath(import.meta.url));
