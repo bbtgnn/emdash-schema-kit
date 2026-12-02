@@ -103,7 +103,7 @@ export type {
 export type { PlanMigrationOptions, PlanMigrationResult } from "./plan-migration.js";
 export { planMigration } from "./plan-migration.js";
 export { emitSeed } from "./seed/emit-seed.js";
-export { buildSnapshot, serializeSnapshot } from "./snapshot/build-snapshot.js";
+export { buildSnapshot } from "./snapshot/build-snapshot.js";
 export { checksumOfCanonicalJson } from "./snapshot/checksum.js";
 export { serializeCanonical } from "./iso/serialize.js";
 export type { ValidationError } from "./validate/messages.js";
