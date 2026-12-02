@@ -7,38 +7,17 @@
 
 import {
 	comparableSnapshotBody,
-	liveSchemaToNormalized,
-	type LiveCollection,
 	type NormalizedCollection,
-	type NormalizedField,
 	type NormalizedSchema,
 	serializeCanonical,
 } from "../../../core/src/iso/index.js";
 import { checksumOfCanonicalJson } from "./canonical.js";
 
-export { schemasEqualCanonical } from "../../../core/src/iso/index.js";
-
-/** Drift-route aliases — same shape as core Normalized*. */
-export type ComparableField = NormalizedField;
-export type ComparableCollection = NormalizedCollection;
-export type ComparableSchema = NormalizedSchema;
-
-/**
- * Collections-scoped live → normalized (block types empty — ctx.schema limit).
- */
-export function liveCollectionsToComparable(
-	collections: Array<Record<string, unknown>>,
-): ComparableSchema {
-	return liveSchemaToNormalized({
-		collections: collections as LiveCollection[],
-	});
-}
-
-export async function checksumOfSchema(schema: ComparableSchema): Promise<string> {
+export async function checksumOfSchema(schema: NormalizedSchema): Promise<string> {
 	return checksumOfCanonicalJson(serializeCanonical(comparableSnapshotBody(schema)));
 }
 
-export function asComparableSchema(input: unknown): ComparableSchema | null {
+export function asNormalizedSchema(input: unknown): NormalizedSchema | null {
 	if (!input || typeof input !== "object") return null;
 	const record = input as Record<string, unknown>;
 	if (!Array.isArray(record.collections)) return null;
