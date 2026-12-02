@@ -1,6 +1,6 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import { createBackfillRunner } from "../../src/backfill/runner.js";
+import { createBackfillRunner } from "../../src/backfill/executors/create.js";
 import type { BackfillCtx } from "../../src/backfill/types.js";
 import { ContentHttpError } from "../../src/content/http-error.js";
 import type { ContentEntry, ListContentPage } from "../../src/content/port.js";
