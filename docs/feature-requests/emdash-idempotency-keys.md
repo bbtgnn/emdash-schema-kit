@@ -1,7 +1,7 @@
 # Feature request: Idempotency-Key on content & schema mutate routes
 
 **Audience:** EmDash maintainers / API owners  
-**Kit context:** [`docs/plans/B3-plan.md`](../plans/B3-plan.md)  
+**Kit context:** flag-gated seam documented in [`docs/backfills-playbook.md`](../backfills-playbook.md) (Idempotency keys / B3).  
 **EmDash pin:** 1.6.0 OpenAPI (`openapi/openapi.json`)
 
 ## Current state
