@@ -1,5 +1,5 @@
 import type { NormalizedBlockType, NormalizedBlockVersion, NormalizedField } from "../dsl/types.js";
-import { serializeCanonical } from "../snapshot/serialize.js";
+import { serializeCanonical } from "../iso/serialize.js";
 
 export type BlockVersionDiff = {
 	added: NormalizedBlockVersion[];

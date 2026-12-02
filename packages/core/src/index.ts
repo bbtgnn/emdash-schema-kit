@@ -69,7 +69,7 @@ export type {
 	SnapshotDocument,
 	SupportToken,
 } from "./dsl/types.js";
-export { liveSchemaToNormalized } from "./live/live-to-normalized.js";
+export { liveSchemaToNormalized } from "./iso/live-to-normalized.js";
 export {
 	comparableSnapshotBody,
 	schemasEqualCanonical,
@@ -106,7 +106,7 @@ export { planMigration } from "./plan-migration.js";
 export { emitSeed } from "./seed/emit-seed.js";
 export { buildSnapshot, serializeSnapshot } from "./snapshot/build-snapshot.js";
 export { checksumOfCanonicalJson } from "./snapshot/checksum.js";
-export { serializeCanonical } from "./snapshot/serialize.js";
+export { serializeCanonical } from "./iso/serialize.js";
 export type { ValidationError } from "./validate/messages.js";
 export {
 	assertValidSchema,

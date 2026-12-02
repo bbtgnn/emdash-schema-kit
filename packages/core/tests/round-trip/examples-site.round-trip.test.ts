@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import { buildFromDefinitions } from "../../src/build-from-definitions.js";
 import { schemasEqualCanonical } from "../../src/iso/snapshot-body.js";
 import type { LiveSchemaPayload, SeedExtras, SeedJson } from "../../src/dsl/types.js";
-import { liveSchemaToNormalized } from "../../src/live/live-to-normalized.js";
+import { liveSchemaToNormalized } from "../../src/iso/live-to-normalized.js";
 import { siteSchemaDefs } from "./fixtures/site-schema.js";
 
 const enabled = process.env.EMDASH_ROUND_TRIP === "1";

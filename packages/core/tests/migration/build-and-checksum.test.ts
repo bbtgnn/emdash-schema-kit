@@ -7,7 +7,7 @@ import { checksumMigrationBody } from "../../src/migration/checksum.js";
 import { emptySnapshot } from "../../src/migration/empty-snapshot.js";
 import { normalizeSchema } from "../../src/normalize/normalize-schema.js";
 import { buildSnapshot } from "../../src/snapshot/build-snapshot.js";
-import { serializeCanonical } from "../../src/snapshot/serialize.js";
+import { serializeCanonical } from "../../src/iso/serialize.js";
 
 describe("buildMigration checksum", () => {
 	it("stable checksum for same input", () => {

@@ -6,7 +6,7 @@ import { defineSchema } from "../../src/dsl/define-schema.js";
 import { normalizeSchema } from "../../src/normalize/normalize-schema.js";
 import { buildSnapshot } from "../../src/snapshot/build-snapshot.js";
 import { checksumOfCanonicalJson } from "../../src/snapshot/checksum.js";
-import { serializeCanonical } from "../../src/snapshot/serialize.js";
+import { serializeCanonical } from "../../src/iso/serialize.js";
 
 describe("checksum", () => {
 	it("uses sha256: + lowercase hex over body without checksum", () => {
