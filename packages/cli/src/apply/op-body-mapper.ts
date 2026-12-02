@@ -1,6 +1,6 @@
 /**
  * OpBodyMapper — pure MigrationOp / normalized-schema → REST body mapping and
- * live-vs-desired equivalence. No I/O; IdempotentSchemaWriter owns probes/writes.
+ * live-vs-desired equivalence. No I/O; OpWritePolicy / handlers own probes/writes.
  */
 import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 

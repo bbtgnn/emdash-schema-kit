@@ -25,7 +25,8 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 | Term | Meaning |
 |------|---------|
 | **OpBodyMapper** | Pure module that maps normalized MigrationOp payloads to schema REST bodies and decides live-vs-desired equivalence (`alreadyHeld`). No I/O. |
-| **IdempotentSchemaWriter** | Deep module that applies a MigrationOp over `SchemaKitClient` with GET-before-write / conflict-probe idempotency and optional Idempotency-Key headers. Callers still use `applyOp` (stable ApplySession port). |
+| **OpWritePolicy** | Internal IdempotentSchemaWriter seam: shared GET-before-write strategies (`createIfAbsent`, `updateIfChanged`, `deleteIfPresent`, `writeAlways`) plus HTTP result helpers. Handlers bind paths/bodies; policies own probe/compare/write control flow. |
+| **IdempotentSchemaWriter** | Deep module that applies a MigrationOp over `SchemaKitClient` with GET-before-write / conflict-probe idempotency and optional Idempotency-Key headers. Dispatches an exhaustive op→handler table over OpWritePolicy + OpBodyMapper. Callers still use `applyOp` (stable ApplySession port). |
 | **applyOp** | Thin stable entry used by ApplySession / PhaseRunner: `(op, client, idempotency?) → ApplyOpResult`. Implemented by IdempotentSchemaWriter. |
 
 ## Live normalize / drift
