@@ -29,6 +29,7 @@
 | A-06 | Renames and unsupported changes use **expand → (backfill) → contract**. The kit never emits a native rename. | EmDash has no field rename. |
 | A-07 | Typed REST client: **openapi-typescript + openapi-fetch**, generated from the OpenAPI document of the pinned EmDash version, committed to the repo. | Lightweight and typed, with no runtime codegen. |
 | A-08 | The kit also **generates `seed.json`** (structure) from the definitions so fresh environments bootstrap to the current model. Fresh environments are baselined in the ledger, not re-migrated. | Seed only applies at first setup; it must match code. |
+| A-09 | Live→normalized + canonical JSON live in a **Node-free isomorphic module** under `packages/core/src/iso` (also exported as `@bbtgnn/emdash-schema-kit-core/iso` for Node callers). The sandboxed plugin **bundles that slice via relative source import** — it must not import the core package name / main entry / Node checksum (bundlers leave package imports external). Checksum stays as package-local adapters (Node vs Web Crypto). | Keeps drift and migrate on one pure module without pulling full core / `node:crypto` into workerd (refines M3 packaging; does not reopen A-04). |
 
 ## Operational policy
 

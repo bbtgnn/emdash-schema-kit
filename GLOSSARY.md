@@ -28,6 +28,14 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 | **IdempotentSchemaWriter** | Deep module that applies a MigrationOp over `SchemaKitClient` with GET-before-write / conflict-probe idempotency and optional Idempotency-Key headers. Callers still use `applyOp` (stable ApplySession port). |
 | **applyOp** | Thin stable entry used by ApplySession / PhaseRunner: `(op, client, idempotency?) → ApplyOpResult`. Implemented by IdempotentSchemaWriter. |
 
+## Live normalize / drift
+
+| Term | Meaning |
+|------|---------|
+| **IsoNormalize** | Pure isomorphic module (`packages/core/src/iso`, export `@bbtgnn/emdash-schema-kit-core/iso`): live→NormalizedSchema, canonical JSON, ordered snapshot body equality. No hashing, no I/O, no Node APIs. CLI imports the package export; plugin drift bundles the same sources via relative import (A-09). |
+| **ChecksumAdapter** | Environment-specific SHA-256 of canonical JSON (`sha256:` + hex). Core uses Node `crypto` (sync); plugin uses Web Crypto (async). Two adapters justify the seam; hashing stays out of IsoNormalize. |
+| **ComparableSchema** | Plugin drift alias for NormalizedSchema (collections-scoped live compare; blockTypes often empty). |
+
 ## Related (existing)
 
 | Term | Meaning |

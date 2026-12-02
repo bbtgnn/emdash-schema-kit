@@ -19,6 +19,7 @@ function unwrapItems<T>(envelope: unknown): T[] {
 
 /**
  * Fetch live collections (+ fields) and block types via OpenAPI GET only (A-02).
+ * Maps through IsoNormalize (`liveSchemaToNormalized`) — same path as plugin drift.
  */
 export async function fetchLiveNormalized(client: SchemaKitClient): Promise<NormalizedSchema> {
 	const collectionsRes = await client.GET("/_emdash/api/schema/collections");

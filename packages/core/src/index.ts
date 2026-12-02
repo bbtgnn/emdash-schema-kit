@@ -71,6 +71,12 @@ export type {
 	SupportToken,
 } from "./dsl/types.js";
 export { liveSchemaToNormalized } from "./live/live-to-normalized.js";
+export {
+	comparableSnapshotBody,
+	schemasEqualCanonical,
+} from "./iso/snapshot-body.js";
+export type { ComparableSnapshotBody } from "./iso/snapshot-body.js";
+export { orderNormalizedSchema } from "./iso/order-normalized.js";
 export { applyOpsToSnapshot } from "./migration/apply-ops.js";
 export type { BuildMigrationInput } from "./migration/build-migration.js";
 export { buildMigration } from "./migration/build-migration.js";

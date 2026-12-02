@@ -1,24 +1,8 @@
-/** Recursive key sort for deterministic JSON (mirrors core serializeCanonical). */
-export function sortKeysDeep(value: unknown): unknown {
-	if (Array.isArray(value)) {
-		return value.map(sortKeysDeep);
-	}
-	if (value !== null && typeof value === "object") {
-		const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
-			a < b ? -1 : a > b ? 1 : 0,
-		);
-		const out: Record<string, unknown> = {};
-		for (const [key, nested] of entries) {
-			out[key] = sortKeysDeep(nested);
-		}
-		return out;
-	}
-	return value;
-}
-
-export function serializeCanonical(value: unknown): string {
-	return JSON.stringify(sortKeysDeep(value));
-}
+/**
+ * Web Crypto checksum adapter for the sandboxed plugin.
+ * Canonical JSON comes from `@bbtgnn/emdash-schema-kit-core/iso` (Node-free).
+ * Core uses Node `crypto` for the same `sha256:` + hex format.
+ */
 
 /** SHA-256 as `sha256:` + lowercase hex (Web Crypto — sandbox-safe). */
 export async function checksumOfCanonicalJson(json: string): Promise<string> {

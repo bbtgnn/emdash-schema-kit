@@ -128,7 +128,7 @@ export async function reportDrift(
 		scope: "collections",
 		details: {
 			liveCollectionSlugs: live.normalized.collections.map((c) => c.slug),
-			note: "M3 drift compares collections only; block types are not exposed on ctx.schema. Thin plugin adapter (core not bundled).",
+			note: "M3 drift compares collections only; block types are not exposed on ctx.schema. Uses core/iso slice + WebCrypto checksum.",
 		},
 	};
 }
