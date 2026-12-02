@@ -1,6 +1,5 @@
 import { randomUUID as nodeRandomUUID } from "node:crypto";
 import type { MigrationDocument, SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
-import { createOpenApiContentPort } from "../content/openapi.js";
 import { createMigrationInventory } from "../inventory/migration-inventory.js";
 import type { PluginClient, StepRecord } from "../plugin/plugin-client.js";
 import { shouldBaseline } from "./baseline.js";
@@ -233,6 +232,7 @@ async function applyWithSession(
 			ports: {
 				plugin: ports.plugin,
 				client: ports.client,
+				content: ports.content,
 				applyOp: ports.applyOp,
 			},
 			hooks,
@@ -255,7 +255,6 @@ async function applyWithSession(
 			let destructiveEvidence: { approvedBy: string; backupRef: string } | undefined;
 
 			if (migrationIsDestructive(migration)) {
-				const createContent = hooks.createContentPort ?? createOpenApiContentPort;
 				const decision = await runDestructiveGate({
 					migration,
 					localMigrations: migrations,
@@ -266,7 +265,7 @@ async function applyWithSession(
 					isProduction,
 					targetLedger: ledgerMigrations,
 					...(ports.stagingLedger !== undefined ? { stagingLedger: ports.stagingLedger } : {}),
-					deps: { contentClient: createContent(ports.client) },
+					deps: { contentClient: ports.content },
 				});
 				if (!decision.proceed) {
 					return mapDestructiveRefuse(decision);

@@ -118,6 +118,7 @@ export async function runMigrate(options: RunMigrateOptions): Promise<MigrateRes
 		ports: {
 			plugin: ctx.plugin,
 			client: ctx.client,
+			content: ctx.content,
 			applyOp,
 			fetchLiveNormalized: ctx.fetchLiveNormalized,
 			...(stagingLedger !== undefined ? { stagingLedger } : {}),
