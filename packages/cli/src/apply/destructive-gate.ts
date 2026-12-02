@@ -3,7 +3,6 @@ import type {
 	MigrationOp,
 	SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
-import type { SchemaKitClient } from "../client.js";
 import type { ListContentClient } from "../content/port.js";
 import type { MigrationRecord } from "../plugin/plugin-client.js";
 import { bindDeletes } from "./approval-impact.js";
@@ -46,10 +45,10 @@ export type EvaluateP03Deps = {
 	countImpact?: (
 		op: DestructiveDeleteOp,
 		locales: string[],
-		clientOrDeps: SchemaKitClient | CountDestructiveImpactDeps,
+		deps: CountDestructiveImpactDeps,
 	) => Promise<DestructiveImpact>;
+	/** Content seam for live impact counts; callers build adapters at the edge. */
 	contentClient?: ListContentClient;
-	schemaClient?: SchemaKitClient;
 };
 
 export type EvaluateP03Context = {
@@ -148,12 +147,8 @@ async function checkImpact(ctx: EvaluateP03Context): Promise<P03CheckResult> {
 	}
 
 	const countImpact = ctx.deps?.countImpact ?? countDestructiveImpact;
-	const contentOrClient =
-		ctx.deps?.contentClient !== undefined
-			? { content: ctx.deps.contentClient }
-			: ctx.deps?.schemaClient;
-
-	if (!contentOrClient) {
+	const content = ctx.deps?.contentClient;
+	if (!content) {
 		return {
 			check: "impact",
 			status: "fail",
@@ -185,7 +180,7 @@ async function checkImpact(ctx: EvaluateP03Context): Promise<P03CheckResult> {
 			};
 		}
 
-		const impact = await countImpact(op, ctx.locales, contentOrClient);
+		const impact = await countImpact(op, ctx.locales, { content });
 		const localeSummary = Object.entries(impact.perLocale)
 			.map(([locale, count]) => `${locale}=${count}`)
 			.join(", ");
