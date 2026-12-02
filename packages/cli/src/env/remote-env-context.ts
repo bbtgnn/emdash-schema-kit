@@ -34,6 +34,7 @@ export type LoadInventoryResult =
  * Callers learn auth, snapshot, migrations, clients, locales, content, live fetch,
  * and ledger-backed inventory — not resolveAuth → paths → snapshot → clients wiring.
  * Feeds PlanSession / ApplySession; does not replace them.
+ * `content` is created once here and passed into ApplySessionPorts (gate + phases share it).
  */
 export type RemoteEnvContext = {
 	auth: ResolvedAuth;

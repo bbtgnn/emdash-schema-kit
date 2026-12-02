@@ -87,6 +87,8 @@ export type ApplyEngineOptions = {
 export type ApplySessionPorts = {
 	plugin: PluginClient;
 	client: SchemaKitClient;
+	/** Session-scoped content adapter; created once at the edge and shared by gate + phases. */
+	content: ContentPort;
 	applyOp: (
 		op: MigrationOp,
 		client: SchemaKitClient,
@@ -110,7 +112,6 @@ export type ApplySessionHooks = {
 		pre: DataPrecondition,
 		ctx: PreconditionCtx,
 	) => Promise<PreconditionResult>;
-	createContentPort?: (client: SchemaKitClient) => ContentPort;
 	loadCustomModule?: BackfillCtx["loadCustomModule"];
 	now?: () => number;
 	randomUUID?: () => string;

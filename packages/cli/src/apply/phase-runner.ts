@@ -5,7 +5,6 @@ import { createBackfillRunner } from "../backfill/executors/create.js";
 import { createPluginBackfillCheckpointStore } from "../backfill/plugin-checkpoint-store.js";
 import { assertDataPrecondition as defaultAssertDataPrecondition } from "../backfill/precondition.js";
 import type { BackfillCtx } from "../backfill/types.js";
-import { createOpenApiContentPort } from "../content/openapi.js";
 import { resolveIdempotencyEnabled } from "../idempotency/resolve.js";
 import type { PluginClient } from "../plugin/plugin-client.js";
 import type {
@@ -74,7 +73,7 @@ export type PhaseSessionCtx = {
 	/** Keys via {@link phaseStepKey}; mutated as steps complete. */
 	doneSteps: Set<string>;
 	messages: string[];
-	ports: Pick<ApplySessionPorts, "plugin" | "client" | "applyOp">;
+	ports: Pick<ApplySessionPorts, "plugin" | "client" | "content" | "applyOp">;
 	hooks: ApplySessionHooks;
 	renewLock: () => Promise<void>;
 };
@@ -123,7 +122,7 @@ export async function runPhases(
 	ctx: PhaseSessionCtx,
 ): Promise<ApplyResult | null> {
 	const { fenceToken, options, doneSteps, messages, ports, hooks, renewLock } = ctx;
-	const { plugin, client, applyOp } = ports;
+	const { plugin, client, content, applyOp } = ports;
 	const environment = options.environment;
 	const locales = options.locales ?? [];
 	const idempotencyEnabled = resolveIdempotencyEnabled(
@@ -134,9 +133,6 @@ export async function runPhases(
 	const loadCustomModule = hooks.loadCustomModule ?? defaultLoadCustomModule(options.kitRoot);
 
 	const assertPrecondition = hooks.assertDataPrecondition ?? defaultAssertDataPrecondition;
-	const createContent = hooks.createContentPort ?? createOpenApiContentPort;
-
-	const contentClient = createContent(client);
 	const backfillMode = options.backfillMode ?? "http";
 	const backfillRunner =
 		hooks.backfillRunner ??
@@ -153,7 +149,7 @@ export async function runPhases(
 			: undefined;
 	const backfillCtxBase: BackfillCtx = {
 		locales,
-		content: contentClient,
+		content,
 		idempotencyEnabled,
 		...(loadCustomModule !== undefined ? { loadCustomModule } : {}),
 		...(hooks.sleep !== undefined ? { sleep: hooks.sleep } : {}),
@@ -315,8 +311,8 @@ export async function runPhases(
 		const preResult = await assertPrecondition(pre, {
 			locales,
 			content: {
-				listContent: (params) => contentClient.listContent(params),
-				getContent: (params) => contentClient.getContent(params),
+				listContent: (params) => content.listContent(params),
+				getContent: (params) => content.getContent(params),
 			},
 		});
 		if (!preResult.ok) {

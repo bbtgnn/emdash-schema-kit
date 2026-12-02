@@ -18,6 +18,8 @@ import type {
 	ApplySessionPorts,
 } from "../../src/apply/types.js";
 import { BACKFILL_LEDGER_STEP_BASE } from "../../src/apply/types.js";
+import { createMemoryContentPort } from "../../src/content/memory.js";
+import type { ContentPort } from "../../src/content/port.js";
 import { createMemoryPluginClient } from "../../src/plugin/memory.js";
 import type { MigrationRecord, PluginClient, StepRecord } from "../../src/plugin/plugin-client.js";
 
@@ -192,7 +194,10 @@ function emptyLiveFromSnapshot(snapshot: SnapshotDocument) {
 }
 
 
-type TestApplyBag = ApplySessionPorts & ApplySessionHooks;
+type TestApplyBag = Omit<ApplySessionPorts, "content"> &
+	ApplySessionHooks & {
+		content?: ContentPort;
+	};
 
 function applySession(
 	migrations: MigrationDocument[],
@@ -203,13 +208,13 @@ function applySession(
 	const {
 		plugin,
 		client,
+		content,
 		applyOp,
 		fetchLiveNormalized,
 		stagingLedger,
 		runDestructiveGate,
 		backfillRunner,
 		assertDataPrecondition,
-		createContentPort,
 		loadCustomModule,
 		now,
 		randomUUID,
@@ -218,6 +223,7 @@ function applySession(
 	const ports: ApplySessionPorts = {
 		plugin,
 		client,
+		content: content ?? createMemoryContentPort(),
 		applyOp,
 		fetchLiveNormalized,
 		...(stagingLedger !== undefined ? { stagingLedger } : {}),
@@ -226,7 +232,6 @@ function applySession(
 		...(runDestructiveGate !== undefined ? { runDestructiveGate } : {}),
 		...(backfillRunner !== undefined ? { backfillRunner } : {}),
 		...(assertDataPrecondition !== undefined ? { assertDataPrecondition } : {}),
-		...(createContentPort !== undefined ? { createContentPort } : {}),
 		...(loadCustomModule !== undefined ? { loadCustomModule } : {}),
 		...(now !== undefined ? { now } : {}),
 		...(randomUUID !== undefined ? { randomUUID } : {}),
@@ -887,26 +892,7 @@ describe("ApplySession.apply", () => {
 			} as never,
 			applyOp,
 			backfillRunner: { mode: "http", run: backfillRun },
-			createContentPort: () =>
-				({
-					listContent: async () => ({ items: [] }),
-					getContent: async () => {
-						throw new Error("unused");
-					},
-					updateContent: async () => {
-						throw new Error("unused");
-					},
-					publishContent: async () => {
-						throw new Error("unused");
-					},
-					compareContent: async () => ({
-						hasChanges: false,
-						live: null,
-						draft: null,
-						draftPending: false,
-					}),
-					listTranslations: async () => ({ translationGroup: "", translations: [] }),
-				}) as never,
+			content: createMemoryContentPort(),
 			fetchLiveNormalized: vi
 				.fn()
 				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
@@ -975,26 +961,7 @@ describe("ApplySession.apply", () => {
 			client: {} as never,
 			applyOp,
 			backfillRunner: { mode: "http", run: backfillRun },
-			createContentPort: () =>
-				({
-					listContent: async () => ({ items: [] }),
-					getContent: async () => {
-						throw new Error("unused");
-					},
-					updateContent: async () => {
-						throw new Error("unused");
-					},
-					publishContent: async () => {
-						throw new Error("unused");
-					},
-					compareContent: async () => ({
-						hasChanges: false,
-						live: null,
-						draft: null,
-						draftPending: false,
-					}),
-					listTranslations: async () => ({ translationGroup: "", translations: [] }),
-				}) as never,
+			content: createMemoryContentPort(),
 			fetchLiveNormalized: vi
 				.fn()
 				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
