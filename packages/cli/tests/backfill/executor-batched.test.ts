@@ -1,9 +1,8 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryBackfillCheckpointStore } from "../../src/backfill/checkpoint.js";
-import { BatchedBackfillExecutor } from "../../src/backfill/executors/batched.js";
-import { createBackfillExecutor } from "../../src/backfill/executors/create.js";
-import { runBackfillStep } from "../../src/backfill/runner.js";
+import { BatchedBackfillRunner } from "../../src/backfill/executors/batched.js";
+import { createBackfillRunner } from "../../src/backfill/executors/create.js";
 import type { BackfillContentClient, BackfillCtx } from "../../src/backfill/types.js";
 import type { ContentEntry } from "../../src/content/port.js";
 import type { ListContentPage } from "../../src/content/port.js";
@@ -66,17 +65,17 @@ function paginateIds(ids: string[], pageSize: number, cursor?: string): ListCont
 	};
 }
 
-describe("createBackfillExecutor", () => {
+describe("createBackfillRunner", () => {
 	it("defaults to http mode", () => {
-		expect(createBackfillExecutor().mode).toBe("http");
+		expect(createBackfillRunner().mode).toBe("http");
 	});
 
 	it("creates batched mode when requested", () => {
-		expect(createBackfillExecutor({ mode: "batched" }).mode).toBe("batched");
+		expect(createBackfillRunner({ mode: "batched" }).mode).toBe("batched");
 	});
 });
 
-describe("BatchedBackfillExecutor", () => {
+describe("BatchedBackfillRunner", () => {
 	it("honors pageSize and concurrency while visiting all entries", async () => {
 		const ids = Array.from({ length: 25 }, (_, i) => `id-${i}`);
 		const listContent = vi.fn(async (params: { cursor?: string; limit?: number }) =>
@@ -92,7 +91,7 @@ describe("BatchedBackfillExecutor", () => {
 			return entry({ id, data: { old_title: id }, _rev: `r-${id}` });
 		});
 		const content = makeContent({ listContent, getContent });
-		const executor = new BatchedBackfillExecutor({ pageSize: 10, concurrency: 4 });
+		const executor = new BatchedBackfillRunner({ pageSize: 10, concurrency: 4 });
 		const report = await executor.run(copyStep, {
 			locales: ["en"],
 			content,
@@ -114,7 +113,7 @@ describe("BatchedBackfillExecutor", () => {
 			paginateIds(ids, params.limit ?? 10, params.cursor),
 		);
 		const content = makeContent({ listContent });
-		const executor = new BatchedBackfillExecutor({ pageSize: 10, concurrency: 3 });
+		const executor = new BatchedBackfillRunner({ pageSize: 10, concurrency: 3 });
 		const ctxBase: BackfillCtx = {
 			locales: ["en"],
 			content,
@@ -177,7 +176,7 @@ describe("BatchedBackfillExecutor", () => {
 			value: ["author-1"],
 			reference: true,
 		};
-		const report = await new BatchedBackfillExecutor({ concurrency: 8 }).run(step, {
+		const report = await new BatchedBackfillRunner({ concurrency: 8 }).run(step, {
 			locales: ["en"],
 			content,
 			concurrency: 8,
@@ -221,7 +220,7 @@ describe("BatchedBackfillExecutor", () => {
 			updateContent,
 			publishContent,
 		});
-		const report = await new BatchedBackfillExecutor({ concurrency: 2 }).run(copyStep, {
+		const report = await new BatchedBackfillRunner({ concurrency: 2 }).run(copyStep, {
 			locales: ["en"],
 			content,
 		});
@@ -258,7 +257,7 @@ describe("BatchedBackfillExecutor", () => {
 			kind: "migrateBlocks",
 			blockTypeSlug: "hero",
 		};
-		const report = await new BatchedBackfillExecutor().run(step, {
+		const report = await new BatchedBackfillRunner().run(step, {
 			locales: ["en"],
 			content,
 			resolveBlockTypeCurrentVersion: async () => 2,
@@ -294,7 +293,7 @@ describe("BatchedBackfillExecutor", () => {
 		});
 		const content = makeContent({ listContent, getContent });
 		const store = new MemoryBackfillCheckpointStore();
-		const report = await new BatchedBackfillExecutor({
+		const report = await new BatchedBackfillRunner({
 			pageSize: 50,
 			concurrency: 16,
 		}).run(copyStep, {
@@ -310,26 +309,5 @@ describe("BatchedBackfillExecutor", () => {
 		expect(report.published).toBe(1000);
 		expect(peak).toBeLessThanOrEqual(16);
 		expect(await store.load("large", 1_000_000)).toBeNull();
-	});
-
-	it("runBackfillStep uses injected executor", async () => {
-		const run = vi.fn(async () => ({
-			stepId: copyStep.id,
-			visited: 1,
-			updated: 1,
-			published: 1,
-			skippedNoop: 0,
-			preservedDrafts: [],
-			conflictsRetried: 0,
-			errors: [],
-		}));
-		const content = makeContent();
-		const report = await runBackfillStep(copyStep, {
-			locales: ["en"],
-			content,
-			executor: { mode: "batched", run },
-		});
-		expect(run).toHaveBeenCalledOnce();
-		expect(report.visited).toBe(1);
 	});
 });

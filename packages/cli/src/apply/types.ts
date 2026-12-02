@@ -1,5 +1,4 @@
 import type {
-	BackfillStep,
 	DataPrecondition,
 	MigrationDocument,
 	MigrationOp,
@@ -9,8 +8,8 @@ import type { PreconditionCtx, PreconditionResult } from "../backfill/preconditi
 import type {
 	BackfillContentClient,
 	BackfillCtx,
-	BackfillExecutorMode,
-	BackfillReport,
+	BackfillRunner,
+	BackfillRunnerMode,
 } from "../backfill/types.js";
 import type { SchemaKitClient } from "../client.js";
 import type { MigrationRecord, PluginClient } from "../plugin/plugin-client.js";
@@ -67,8 +66,8 @@ export type ApplyEngineOptions = {
 	locales?: string[];
 	/** Kit root for resolving custom backfill modules. */
 	kitRoot?: string;
-	/** Backfill executor mode (default http). */
-	backfillMode?: BackfillExecutorMode;
+	/** BackfillRunner mode (default http). */
+	backfillMode?: BackfillRunnerMode;
 	/** Batched worker pool size. */
 	backfillConcurrency?: number;
 	/** listContent page size for backfills. */
@@ -104,7 +103,8 @@ export type ApplySessionPorts = {
  */
 export type ApplySessionHooks = {
 	evaluateP03?: (ctx: EvaluateP03Context) => Promise<EvaluateP03Result>;
-	runBackfillStep?: (step: BackfillStep, ctx: BackfillCtx) => Promise<BackfillReport>;
+	/** Inject one BackfillRunner; production builds via createBackfillRunner(options). */
+	backfillRunner?: BackfillRunner;
 	assertDataPrecondition?: (
 		pre: DataPrecondition,
 		ctx: PreconditionCtx,

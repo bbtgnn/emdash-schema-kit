@@ -8,7 +8,7 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 |------|---------|
 | **ApplySession** | Deep module that applies pending migrations under a lease lock. Callers learn `createApplySession(…).apply(migrations, snapshot) → ApplyResult`. Owns checksum gate, baseline, P-03 destructive gate, phase ordering, ledger writes, and post-apply drift. |
 | **ApplySessionPorts** | External substitution points for an ApplySession: plugin (lock/ledger), schema client, `applyOp`, `fetchLiveNormalized`, optional staging ledger. Production callers supply only these. |
-| **ApplySessionHooks** | Internal seam for tests (and clock/id): override P-03, backfill runner, preconditions, content-client factory, `now` / `randomUUID` / `sleep`. Not part of the production interface. |
+| **ApplySessionHooks** | Internal seam for tests (and clock/id): override P-03, BackfillRunner, preconditions, content-client factory, `now` / `randomUUID` / `sleep`. Not part of the production interface. |
 | **PhaseRunner** | Internal ApplySession seam that runs one migration’s expand → activate → backfill → dataPreconditions → remaining ops order and records step ledger rows. |
 | **ApplyResult** | Observable outcome of an apply: success (`applied` / `baselined` / `noop`) or failure code + exit code. |
 
@@ -45,6 +45,14 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 | **MigrationPlanResult** | Observable outcome of MigrationPlanner: noop message, blocked messages, or a ready migration + tip snapshot (optional deferred migrate-blocks notes). |
 | **MigrationWriter** | Thin FS adapter that persists a ready plan: migration.json, tip snapshot, and regenerated seed. No planning rules. |
 | **planMigration** | Core facade (diff → classify → rename resolve → order). Internal seam used by MigrationPlanner; not the generate CLI interface. |
+
+## Backfill
+
+| Term | Meaning |
+|------|---------|
+| **BackfillRunner** | Deep module that runs one backfill step: locales × cursor pages × entries × `_rev` × conflict retry × P-04 × reference once/group. Callers learn `createBackfillRunner(…).run(step, ctx) → BackfillReport`. Http and batched adapters share processEntry; ApplySessionHooks inject one runner. |
+| **HttpBackfillRunner** | Default sequential BackfillRunner adapter (M7 locale × cursor loop). |
+| **BatchedBackfillRunner** | Concurrent BackfillRunner adapter with page-granular checkpoints (large-site mode). |
 
 ## Related (existing)
 

@@ -296,7 +296,7 @@ function applySession(
 		fetchLiveNormalized,
 		stagingLedger,
 		evaluateP03,
-		runBackfillStep,
+		backfillRunner,
 		assertDataPrecondition,
 		createBackfillContentClient,
 		loadCustomModule,
@@ -313,7 +313,7 @@ function applySession(
 	};
 	const hooks: ApplySessionHooks = {
 		...(evaluateP03 !== undefined ? { evaluateP03 } : {}),
-		...(runBackfillStep !== undefined ? { runBackfillStep } : {}),
+		...(backfillRunner !== undefined ? { backfillRunner } : {}),
 		...(assertDataPrecondition !== undefined ? { assertDataPrecondition } : {}),
 		...(createBackfillContentClient !== undefined ? { createBackfillContentClient } : {}),
 		...(loadCustomModule !== undefined ? { loadCustomModule } : {}),
@@ -882,12 +882,12 @@ describe("ApplySession.apply", () => {
 		const mig: MigrationDocument = { ...body, checksum: checksumMigrationBody(body) };
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
 		const applyOp = vi.fn();
-		const runBackfillStep = vi.fn();
+		const backfillRun = vi.fn();
 		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
-			runBackfillStep,
+			backfillRunner: { mode: "http", run: backfillRun },
 			fetchLiveNormalized: async () => ({
 				collections: [],
 				blockTypes: [],
@@ -905,7 +905,7 @@ describe("ApplySession.apply", () => {
 
 		expect(result).toMatchObject({ ok: false, code: "needs-data", exitCode: 1 });
 		expect(applyOp).not.toHaveBeenCalled();
-		expect(runBackfillStep).not.toHaveBeenCalled();
+		expect(backfillRun).not.toHaveBeenCalled();
 	});
 
 	it("runs createBlockTypeVersion → activate → backfill before remaining ops", async () => {
@@ -954,7 +954,7 @@ describe("ApplySession.apply", () => {
 			order.push(op.op);
 			return { alreadyHeld: false as const, wrote: true as const };
 		});
-		const runBackfillStep = vi.fn(async () => {
+		const backfillRun = vi.fn(async () => {
 			order.push("backfill");
 			return {
 				stepId: "migrate_blocks_pages_hero",
@@ -976,7 +976,7 @@ describe("ApplySession.apply", () => {
 				})),
 			} as never,
 			applyOp,
-			runBackfillStep,
+			backfillRunner: { mode: "http", run: backfillRun },
 			createBackfillContentClient: () =>
 				({
 					listContent: async () => ({ items: [] }),
@@ -1047,7 +1047,7 @@ describe("ApplySession.apply", () => {
 			order.push("op");
 			return { alreadyHeld: false as const, wrote: true as const };
 		});
-		const runBackfillStep = vi.fn(async () => {
+		const backfillRun = vi.fn(async () => {
 			order.push("backfill");
 			return {
 				stepId: "copy_title",
@@ -1064,7 +1064,7 @@ describe("ApplySession.apply", () => {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
-			runBackfillStep,
+			backfillRunner: { mode: "http", run: backfillRun },
 			createBackfillContentClient: () =>
 				({
 					listContent: async () => ({ items: [] }),
