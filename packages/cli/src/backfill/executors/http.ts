@@ -1,6 +1,11 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { tryHandlesEnumeration } from "../handles-enumeration.js";
-import { emptyReport, processEntry } from "../process-entry.js";
+import {
+	createClaimGroup,
+	emptyReport,
+	foldEntryOutcome,
+	processEntry,
+} from "../process-entry.js";
 import type { BackfillCtx, BackfillRunner, BackfillReport } from "../types.js";
 
 const DEFAULT_PAGE_SIZE = 100;
@@ -24,6 +29,7 @@ export class HttpBackfillRunner implements BackfillRunner {
 		if (await tryHandlesEnumeration(step, ctx, report)) return report;
 
 		const writtenGroups = new Set<string>();
+		const tryClaimGroup = createClaimGroup(writtenGroups);
 
 		for (const locale of ctx.locales) {
 			let cursor: string | undefined;
@@ -38,7 +44,8 @@ export class HttpBackfillRunner implements BackfillRunner {
 
 				for (const item of page.items) {
 					if (!item.id) continue;
-					await processEntry(step, item.id, locale, ctx, report, writtenGroups);
+					const outcome = await processEntry(step, item.id, locale, ctx, tryClaimGroup);
+					foldEntryOutcome(report, outcome);
 				}
 
 				cursor = page.nextCursor;
