@@ -18,7 +18,7 @@ Do **not** reopen locked MVP decisions. B1 **extends** D-08’s deferred path: c
 |--------|-----------|----------------|-------|
 | **classify (blocks)** | Deep version/currentVersion rules → ops or unsupported | Extend `classifyBlockUpdate`; helper `classifyBlockVersionDelta` | Deep (table-driven) |
 | **ops / order** | `createBlockTypeVersion`, `activateBlockTypeVersion` | `ops/types.ts`, `order-ops.ts`, `apply-ops.ts` replay | Contract |
-| **apply (schema)** | Activate + breaking PUT mapped 1:1 to OpenAPI | `op-apply.ts` + fingerprint GET | Adapter |
+| **apply (schema)** | Activate + breaking PUT mapped 1:1 to OpenAPI | `idempotent-schema-writer.ts` + fingerprint GET | Adapter |
 | **backfill migrateBlocks** | `BackfillStep.kind: "migrateBlocks"` via M7 runner | Extend runner + `updateContent({ migrateBlocks: true })` | Deep (reuse M7) |
 | **generate / hints** | Classify cleanly; **hint** migrate; optional `--backfill-migrate-blocks` | `run-generate`, hints, guidance strings | CLI |
 | **docs/playbook** | Renderer → activate → migrate → retain old version | Section in `backfills-playbook.md` | Docs |
@@ -143,7 +143,7 @@ packages/core/src/
 
 packages/cli/src/
 ├── apply/
-│   ├── op-apply.ts                 # breaking PUT + activate POST + alreadyHeld
+│   ├── idempotent-schema-writer.ts # breaking PUT + activate POST + alreadyHeld
 │   └── apply-engine.ts             # expand / pre-backfill activate / backfills order
 ├── content/
 │   └── update-content.ts           # migrateBlocks?: boolean
@@ -165,7 +165,7 @@ packages/core/tests/classify/
 └── classification-table.test.ts    # flip currentVersion/versions rows; add matrix
 
 packages/cli/tests/
-├── apply/op-apply-block-versions.test.ts
+├── apply/idempotent-schema-writer-block-versions.test.ts
 ├── backfill/migrate-blocks.test.ts
 └── e2e/block-versions.e2e.test.ts  # gated live
 ```

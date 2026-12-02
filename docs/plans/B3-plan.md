@@ -23,7 +23,7 @@ Do **not** reopen locked decisions. HTTP/OpenAPI remains the only supported muta
 | Content update | `PUT /_emdash/api/content/{collection}/{id}` | **No** | Conflicts use `_rev` / `ENTRY_LOCKED` (P-05) |
 | Content publish | `POST /_emdash/api/content/{collection}/{id}/publish` | **No** | `_rev`-gated |
 | Content create / delete / unpublish / schedule / restore | Content lifecycle family | **No** | Docs MCP: lifecycle conflicts via `_rev`, not idempotency keys |
-| Schema collection/field/block-type create/update/delete/reorder | `/_emdash/api/schema/...` used by `op-apply.ts` | **No** | — |
+| Schema collection/field/block-type create/update/delete/reorder | `/_emdash/api/schema/...` used by `idempotent-schema-writer.ts` | **No** | — |
 | Activate block-type version | `POST .../block-types/{slug}/versions/{version}/activate` | **No** | — |
 | EmDash docs MCP (`user-emdash-docs`) | Transfer guide documents `Idempotency-Key`; content/schema mutate docs do not | Confirms OpenAPI boundary | Public contract = OpenAPI |
 
@@ -157,7 +157,7 @@ Factory keeps Authorization headers as today. Idempotency is **per-request** via
 |-----------|--------------|-----------|
 | `process-entry.ts` → `updateContent` | `checkpointKey` present (apply supplies it) | `op: "content.update"`, entryId, listLocale |
 | `process-entry.ts` → `publishContent` | same | `op: "content.publish"`, entryId, listLocale |
-| `op-apply.ts` mutating REST | apply-engine passes `{ migrationId, stepIndex, enabled }` | `op: "schema.${op.op}"` (MigrationOp `op` field) |
+| `idempotent-schema-writer.ts` mutating REST | apply-engine passes `{ migrationId, stepIndex, enabled }` | `op: "schema.${op.op}"` (MigrationOp `op` field) |
 
 When disabled or `checkpointKey` missing (unit tests without apply context): **do not** set `idempotencyKey` (no header).
 
@@ -182,7 +182,7 @@ packages/cli/src/
 │   ├── process-entry.ts               # stub: set keys when enabled + checkpointKey
 │   └── types.ts                       # optional idempotencyEnabled on BackfillCtx (or read env)
 ├── apply/
-│   ├── op-apply.ts                    # stub: headers on mutating calls when context enabled
+│   ├── idempotent-schema-writer.ts    # stub: headers on mutating calls when context enabled
 │   ├── apply-engine.ts                # pass idempotency context into applyOp / backfillCtx
 │   └── types.ts                       # ApplyEngineOptions.idempotencyKeys?: boolean
 
@@ -268,7 +268,7 @@ Use vitest; prefer injectable client/fetch mocks already used in CLI tests. No l
 2. `resolveIdempotencyEnabled` + `idempotencyHeaders` + tests.  
 3. Extend `updateContent` / `publishContent` to forward optional key as header; flag-off/on header tests.  
 4. Stub `process-entry.ts` (gated by enabled + `checkpointKey`).  
-5. Stub `op-apply.ts` + apply-engine options plumbing.  
+5. Stub `idempotent-schema-writer.ts` + apply-engine options plumbing.  
 6. Feature-request doc + playbook pointer.  
 7. Update B3 issue acceptance checkboxes + log when implementer finishes (planner sets status `planned` now).
 

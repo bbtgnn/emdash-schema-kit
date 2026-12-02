@@ -66,7 +66,7 @@ packages/cli/src/
 ├── plugin/
 │   └── plugin-client.ts            # lock + ledger + drift HTTP
 ├── apply/
-│   ├── op-apply.ts                 # MigrationOp → REST + GET-before-write
+│   ├── idempotent-schema-writer.ts # MigrationOp → REST + GET-before-write
 │   ├── apply-engine.ts             # §7 algorithm (safe)
 │   ├── baseline.ts                 # empty ledger + live≡snapshotN → baselined
 │   ├── checksum-gate.ts            # ledger vs local migration checksums (P-07)
@@ -80,7 +80,7 @@ packages/cli/src/
 
 packages/cli/tests/
 ├── apply/
-│   ├── op-apply.test.ts            # table: create/update/skip-if-exists; createRelation no REST
+│   ├── idempotent-schema-writer.test.ts # table: create/update/skip-if-exists; createRelation no REST
 │   ├── checksum-gate.test.ts
 │   ├── baseline.test.ts
 │   └── apply-engine.test.ts        # resume, lock fail, checksum fail (mocked deps)
