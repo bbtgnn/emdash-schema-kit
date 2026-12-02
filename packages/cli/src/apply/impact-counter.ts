@@ -1,4 +1,5 @@
 import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
+import { isNonEmptyFieldValue } from "../content/field-value.js";
 import type { ListContentClient, ListContentItem } from "../content/port.js";
 
 export type DestructiveDeleteOp = Extract<MigrationOp, { op: "deleteField" | "deleteCollection" }>;
@@ -14,14 +15,6 @@ export const IMPACT_PAGE_ITEM_CAP = 10_000;
 export type CountDestructiveImpactDeps = {
 	content: ListContentClient;
 };
-
-export function isNonEmptyFieldValue(value: unknown): boolean {
-	if (value === null || value === undefined || value === "") return false;
-	if (typeof value === "number" || typeof value === "boolean") return true;
-	if (Array.isArray(value)) return value.length > 0;
-	if (typeof value === "object") return Object.keys(value as object).length > 0;
-	return true;
-}
 
 function countNonEmptyField(items: ListContentItem[], fieldSlug: string): number {
 	let count = 0;
