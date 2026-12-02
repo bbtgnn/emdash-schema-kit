@@ -74,6 +74,8 @@ export { liveSchemaToNormalized } from "./live/live-to-normalized.js";
 export {
 	comparableSnapshotBody,
 	schemasEqualCanonical,
+	snapshotBody,
+	snapshotsEquivalent,
 } from "./iso/snapshot-body.js";
 export type { ComparableSnapshotBody } from "./iso/snapshot-body.js";
 export { orderNormalizedSchema } from "./iso/order-normalized.js";

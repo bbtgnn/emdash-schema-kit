@@ -10,7 +10,7 @@ import {
 	type RenameHints,
 	renameCandidateGuidance,
 	type SnapshotDocument,
-	schemasEqual,
+	snapshotsEquivalent,
 } from "@bbtgnn/emdash-schema-kit-core";
 import {
 	type ExpandPrereqMigration,
@@ -57,16 +57,6 @@ export type MigrationPlanResult =
 			tipSnapshot: SnapshotDocument;
 			deferredMigrateBlocks?: DeferredMigrateBlocksNote[];
 	  };
-
-function snapshotBody(snapshot: SnapshotDocument) {
-	const { checksum: _c, format: _f, formatVersion: _v, ...body } = snapshot;
-	return body;
-}
-
-function snapshotsEquivalent(from: SnapshotDocument, to: SnapshotDocument): boolean {
-	if (from.checksum === to.checksum) return true;
-	return schemasEqual(snapshotBody(from), snapshotBody(to));
-}
 
 function collectBlockMessages(
 	plan: ReturnType<typeof planMigration>,

@@ -1,4 +1,4 @@
-import type { NormalizedSchema } from "../dsl/types.js";
+import type { NormalizedSchema, SnapshotDocument } from "../dsl/types.js";
 import { orderNormalizedSchema } from "./order-normalized.js";
 import { serializeCanonical } from "./serialize.js";
 
@@ -22,9 +22,21 @@ export function comparableSnapshotBody(schema: NormalizedSchema): ComparableSnap
 	};
 }
 
+/** Strip envelope fields; returns the NormalizedSchema body for compare/diff/replay. */
+export function snapshotBody(snapshot: SnapshotDocument): NormalizedSchema {
+	const { format: _f, formatVersion: _v, checksum: _c, ...body } = snapshot;
+	return body;
+}
+
 /** Equality via canonical JSON of ordered snapshot bodies (no hashing). */
 export function schemasEqualCanonical(a: NormalizedSchema, b: NormalizedSchema): boolean {
 	return (
 		serializeCanonical(comparableSnapshotBody(a)) === serializeCanonical(comparableSnapshotBody(b))
 	);
+}
+
+/** Same snapshot body? Checksum fast-path, else canonical body equality. */
+export function snapshotsEquivalent(from: SnapshotDocument, to: SnapshotDocument): boolean {
+	if (from.checksum === to.checksum) return true;
+	return schemasEqualCanonical(snapshotBody(from), snapshotBody(to));
 }
