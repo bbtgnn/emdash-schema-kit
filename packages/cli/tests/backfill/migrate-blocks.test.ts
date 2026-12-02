@@ -1,6 +1,6 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import { runBackfillStep } from "../../src/backfill/runner.js";
+import { createBackfillRunner } from "../../src/backfill/runner.js";
 import type { BackfillContentClient } from "../../src/backfill/types.js";
 import type { ContentEntry } from "../../src/content/port.js";
 
@@ -46,7 +46,7 @@ const migrateStep: BackfillStep = {
 	blockTypeSlug: "hero",
 };
 
-describe("runBackfillStep migrateBlocks (B1)", () => {
+describe("BackfillRunner migrateBlocks (B1)", () => {
 	it("sends migrateBlocks:true with _rev", async () => {
 		const listContent = vi.fn(async () => ({
 			items: [{ id: "1", data: {} }],
@@ -70,7 +70,7 @@ describe("runBackfillStep migrateBlocks (B1)", () => {
 			}),
 		);
 		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(migrateStep, {
+		const report = await createBackfillRunner().run(migrateStep, {
 			locales: ["en"],
 			content,
 			resolveBlockTypeCurrentVersion: async () => 2,
@@ -99,7 +99,7 @@ describe("runBackfillStep migrateBlocks (B1)", () => {
 			throw new Error("must not update");
 		});
 		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(migrateStep, {
+		const report = await createBackfillRunner().run(migrateStep, {
 			locales: ["en"],
 			content,
 			resolveBlockTypeCurrentVersion: async () => 2,
@@ -124,7 +124,7 @@ describe("runBackfillStep migrateBlocks (B1)", () => {
 			throw new Error("must not update");
 		});
 		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(migrateStep, { locales: ["en"], content });
+		const report = await createBackfillRunner().run(migrateStep, { locales: ["en"], content });
 		expect(report.skippedNoop).toBe(1);
 		expect(updateContent).not.toHaveBeenCalled();
 	});
@@ -166,7 +166,7 @@ describe("runBackfillStep migrateBlocks (B1)", () => {
 				},
 			}),
 		}));
-		const report = await runBackfillStep(step, {
+		const report = await createBackfillRunner().run(step, {
 			locales: ["en"],
 			content,
 			loadCustomModule,
@@ -212,7 +212,7 @@ describe("runBackfillStep migrateBlocks (B1)", () => {
 			updateContent,
 			publishContent,
 		});
-		const report = await runBackfillStep(migrateStep, {
+		const report = await createBackfillRunner().run(migrateStep, {
 			locales: ["en"],
 			content,
 			resolveBlockTypeCurrentVersion: async () => 2,

@@ -19,10 +19,10 @@ export type {
 	BackfillCheckpointStore,
 } from "./checkpoint.js";
 
-export type BackfillExecutorMode = "http" | "batched";
+export type BackfillRunnerMode = "http" | "batched";
 
-export type BackfillExecutorOptions = {
-	mode?: BackfillExecutorMode; // default "http"
+export type BackfillRunnerOptions = {
+	mode?: BackfillRunnerMode; // default "http"
 	/** Max concurrent entry processors (batched only). Default 8. Min 1. */
 	concurrency?: number;
 	/** listContent page size. Default 100 (M7). Batched may use smaller for memory. */
@@ -34,8 +34,12 @@ export type BackfillExecutorOptions = {
 	checkpoints?: BackfillCheckpointStore;
 };
 
-export type BackfillExecutor = {
-	readonly mode: BackfillExecutorMode;
+/**
+ * Deep backfill module: locales × pages × entries × `_rev` × conflict retry × P-04 × refs.
+ * Http and batched adapters share processEntry; callers learn `runner.run(step, ctx)`.
+ */
+export type BackfillRunner = {
+	readonly mode: BackfillRunnerMode;
 	run(step: BackfillStep, ctx: BackfillCtx): Promise<BackfillReport>;
 };
 
@@ -83,8 +87,6 @@ export type BackfillCtx = {
 	sleep?: (ms: number) => Promise<void>;
 	/** Max conflict retries (default 5). */
 	maxRetries?: number;
-	/** Injected executor; when set, runBackfillStep delegates to it. */
-	executor?: BackfillExecutor;
 	/** Mid-step checkpoint store (batched resume). */
 	checkpointStore?: BackfillCheckpointStore;
 	/** When set, checkpoint keys use this pair (apply-engine supplies). */

@@ -1,7 +1,7 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import type { BackfillCheckpoint } from "../checkpoint.js";
 import { emptyReport, isRunModule, processEntry } from "../process-entry.js";
-import type { BackfillCtx, BackfillExecutor, BackfillReport } from "../types.js";
+import type { BackfillCtx, BackfillRunner, BackfillReport } from "../types.js";
 
 const DEFAULT_PAGE_SIZE = 100;
 const DEFAULT_CONCURRENCY = 8;
@@ -66,10 +66,10 @@ function snapshotCheckpoint(
 }
 
 /**
- * Concurrent HTTP executor with page-granular checkpoints (large-site mode).
+ * Concurrent BackfillRunner adapter with page-granular checkpoints (large-site mode).
  * Still uses BackfillContentClient REST — not ORM (A-01/A-03).
  */
-export class BatchedBackfillExecutor implements BackfillExecutor {
+export class BatchedBackfillRunner implements BackfillRunner {
 	readonly mode = "batched" as const;
 	readonly #pageSize: number;
 	readonly #concurrency: number;

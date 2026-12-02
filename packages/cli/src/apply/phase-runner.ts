@@ -1,9 +1,8 @@
 import type { MigrationDocument, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { createBackfillContentClient as defaultCreateBackfillContentClient } from "../backfill/content-client.js";
-import { createBackfillExecutor } from "../backfill/executors/create.js";
+import { createBackfillRunner } from "../backfill/executors/create.js";
 import { createPluginBackfillCheckpointStore } from "../backfill/plugin-checkpoint-store.js";
 import { assertDataPrecondition as defaultAssertDataPrecondition } from "../backfill/precondition.js";
-import { runBackfillStep as defaultRunBackfillStep } from "../backfill/runner.js";
 import type { BackfillCtx } from "../backfill/types.js";
 import type { SchemaKitClient } from "../client.js";
 import type { PluginClient } from "../plugin/plugin-client.js";
@@ -89,19 +88,20 @@ export async function runMigrationPhases(input: PhaseRunnerInput): Promise<Apply
 		fail,
 	} = input;
 
-	const runBackfill = hooks.runBackfillStep ?? defaultRunBackfillStep;
 	const assertPrecondition = hooks.assertDataPrecondition ?? defaultAssertDataPrecondition;
 	const createContent = hooks.createBackfillContentClient ?? defaultCreateBackfillContentClient;
 
 	const contentClient = createContent(client);
 	const backfillMode = options.backfillMode ?? "http";
-	const backfillExecutor = createBackfillExecutor({
-		mode: backfillMode,
-		...(options.backfillPageSize !== undefined ? { pageSize: options.backfillPageSize } : {}),
-		...(options.backfillConcurrency !== undefined
-			? { concurrency: options.backfillConcurrency }
-			: {}),
-	});
+	const backfillRunner =
+		hooks.backfillRunner ??
+		createBackfillRunner({
+			mode: backfillMode,
+			...(options.backfillPageSize !== undefined ? { pageSize: options.backfillPageSize } : {}),
+			...(options.backfillConcurrency !== undefined
+				? { concurrency: options.backfillConcurrency }
+				: {}),
+		});
 	const checkpointStore =
 		backfillMode === "batched"
 			? createPluginBackfillCheckpointStore(plugin, fenceToken)
@@ -109,7 +109,6 @@ export async function runMigrationPhases(input: PhaseRunnerInput): Promise<Apply
 	const backfillCtxBase: BackfillCtx = {
 		locales,
 		content: contentClient,
-		executor: backfillExecutor,
 		idempotencyEnabled,
 		...(loadCustomModule !== undefined ? { loadCustomModule } : {}),
 		...(hooks.sleep !== undefined ? { sleep: hooks.sleep } : {}),
@@ -231,7 +230,7 @@ export async function runMigrationPhases(input: PhaseRunnerInput): Promise<Apply
 					stepIndex: backfillStepIndex,
 				},
 			};
-			const report = await runBackfill(step, backfillCtx);
+			const report = await backfillRunner.run(step, backfillCtx);
 			for (const draft of report.preservedDrafts) {
 				messages.push(formatDraftPreservedLine(draft));
 			}

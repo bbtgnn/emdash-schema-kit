@@ -5,7 +5,7 @@ import { applyOp } from "../apply/op-apply.js";
 import { isProductionEnvironment } from "../apply/staging-rehearsal.js";
 import type { ApplyResult } from "../apply/types.js";
 import { resolveBackfillRunOptions } from "../backfill/resolve-options.js";
-import type { BackfillExecutorMode } from "../backfill/types.js";
+import type { BackfillRunnerMode } from "../backfill/types.js";
 import { createSchemaKitClient } from "../client.js";
 import { resolveAuth, resolveStagingAuth } from "../env/resolve-auth.js";
 import { resolveLocales } from "../env/resolve-locales.js";
@@ -96,7 +96,7 @@ export async function runMigrate(options: RunMigrateOptions): Promise<MigrateRes
 	}
 
 	let backfillOpts: {
-		mode: BackfillExecutorMode;
+		mode: BackfillRunnerMode;
 		concurrency?: number;
 		pageSize?: number;
 	};

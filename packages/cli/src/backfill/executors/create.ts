@@ -1,16 +1,16 @@
-import type { BackfillExecutor, BackfillExecutorMode, BackfillExecutorOptions } from "../types.js";
-import { BatchedBackfillExecutor } from "./batched.js";
-import { HttpBackfillExecutor } from "./http.js";
+import type { BackfillRunner, BackfillRunnerMode, BackfillRunnerOptions } from "../types.js";
+import { BatchedBackfillRunner } from "./batched.js";
+import { HttpBackfillRunner } from "./http.js";
 
-export function createBackfillExecutor(options?: BackfillExecutorOptions): BackfillExecutor {
-	const mode: BackfillExecutorMode = options?.mode ?? "http";
+export function createBackfillRunner(options?: BackfillRunnerOptions): BackfillRunner {
+	const mode: BackfillRunnerMode = options?.mode ?? "http";
 	if (mode === "batched") {
-		return new BatchedBackfillExecutor({
+		return new BatchedBackfillRunner({
 			...(options?.pageSize !== undefined ? { pageSize: options.pageSize } : {}),
 			...(options?.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
 		});
 	}
-	return new HttpBackfillExecutor({
+	return new HttpBackfillRunner({
 		...(options?.pageSize !== undefined ? { pageSize: options.pageSize } : {}),
 	});
 }

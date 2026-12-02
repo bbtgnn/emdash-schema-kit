@@ -1,7 +1,7 @@
-import type { BackfillExecutorMode } from "./types.js";
+import type { BackfillRunnerMode } from "./types.js";
 
 export type ResolvedBackfillRunOptions = {
-	mode: BackfillExecutorMode;
+	mode: BackfillRunnerMode;
 	concurrency?: number;
 	pageSize?: number;
 };
@@ -16,7 +16,7 @@ function parsePositiveInt(raw: string | undefined, label: string): number | unde
 }
 
 /**
- * Resolve backfill executor options from CLI flags and/or env.
+ * Resolve BackfillRunner options from CLI flags and/or env.
  * Flag values win over env when both are set.
  */
 export function resolveBackfillRunOptions(input: {

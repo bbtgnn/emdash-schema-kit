@@ -1,13 +1,13 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { emptyReport, isRunModule, processEntry } from "../process-entry.js";
-import type { BackfillCtx, BackfillExecutor, BackfillReport } from "../types.js";
+import type { BackfillCtx, BackfillRunner, BackfillReport } from "../types.js";
 
 const DEFAULT_PAGE_SIZE = 100;
 
 /**
- * Sequential M7 locale × cursor loop. Default executor.
+ * Sequential M7 locale × cursor loop. Default BackfillRunner adapter.
  */
-export class HttpBackfillExecutor implements BackfillExecutor {
+export class HttpBackfillRunner implements BackfillRunner {
 	readonly mode = "http" as const;
 	readonly #pageSize: number;
 

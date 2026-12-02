@@ -1,6 +1,6 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import { runBackfillStep } from "../../src/backfill/runner.js";
+import { createBackfillRunner } from "../../src/backfill/runner.js";
 import type { BackfillContentClient, BackfillCtx } from "../../src/backfill/types.js";
 import type { ContentEntry } from "../../src/content/port.js";
 import { ContentHttpError } from "../../src/content/http-error.js";
@@ -49,7 +49,7 @@ const copyStep: BackfillStep = {
 	toField: "new_title",
 };
 
-describe("runBackfillStep", () => {
+describe("BackfillRunner", () => {
 	it("iterates every injected locale", async () => {
 		const listContent = vi.fn(async (params: { locale?: string }) => {
 			if (params.locale === "en") {
@@ -67,7 +67,7 @@ describe("runBackfillStep", () => {
 		const content = makeContent({ listContent, getContent });
 		const ctx: BackfillCtx = { locales: ["en", "fr"], content };
 
-		const report = await runBackfillStep(copyStep, ctx);
+		const report = await createBackfillRunner().run(copyStep, ctx);
 		expect(report.visited).toBe(2);
 		expect(report.updated).toBe(2);
 		expect(listContent.mock.calls.map((c) => c[0].locale).sort()).toEqual(["en", "fr"]);
@@ -94,7 +94,7 @@ describe("runBackfillStep", () => {
 			}),
 		);
 		const content = makeContent({ listContent, getContent });
-		const report = await runBackfillStep(copyStep, {
+		const report = await createBackfillRunner().run(copyStep, {
 			locales: ["en"],
 			content,
 		});
@@ -117,7 +117,7 @@ describe("runBackfillStep", () => {
 			entry({ id, data: {}, _rev: `${_rev}-p`, status: "published" }),
 		);
 		const content = makeContent({ listContent, getContent, updateContent, publishContent });
-		await runBackfillStep(copyStep, { locales: ["en"], content });
+		await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(getContent).toHaveBeenCalledWith(
 			expect.objectContaining({ collection: "posts", id: "01DBID" }),
 		);
@@ -143,7 +143,7 @@ describe("runBackfillStep", () => {
 			entry({ id: "1", data: {}, _rev: "rev-C", status: "published" }),
 		);
 		const content = makeContent({ listContent, getContent, updateContent, publishContent });
-		await runBackfillStep(copyStep, { locales: ["en"], content });
+		await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(updateContent).toHaveBeenCalledWith(expect.objectContaining({ _rev: "rev-A" }));
 		expect(publishContent).toHaveBeenCalledWith(expect.objectContaining({ _rev: "rev-B" }));
 	});
@@ -166,7 +166,7 @@ describe("runBackfillStep", () => {
 			return entry({ id: "1", data: { old_title: "t", new_title: "t" }, _rev: "rev-ok" });
 		});
 		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(copyStep, { locales: ["en"], content });
+		const report = await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(report.updated).toBe(1);
 		expect(report.conflictsRetried).toBe(3);
 		expect(updateContent).toHaveBeenCalledTimes(4);
@@ -182,7 +182,7 @@ describe("runBackfillStep", () => {
 			throw new ContentHttpError("stale", 409, "CONFLICT");
 		});
 		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(copyStep, {
+		const report = await createBackfillRunner().run(copyStep, {
 			locales: ["en"],
 			content,
 			maxRetries: 5,
@@ -220,7 +220,7 @@ describe("runBackfillStep", () => {
 			updateContent,
 			publishContent,
 		});
-		const report = await runBackfillStep(copyStep, { locales: ["en"], content });
+		const report = await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(report.updated).toBe(1);
 		expect(report.published).toBe(0);
 		expect(publishContent).not.toHaveBeenCalled();
@@ -251,7 +251,7 @@ describe("runBackfillStep", () => {
 			updateContent,
 			publishContent,
 		});
-		const report = await runBackfillStep(copyStep, { locales: ["en"], content });
+		const report = await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(report.updated).toBe(1);
 		expect(report.published).toBe(1);
 		expect(publishContent).toHaveBeenCalledTimes(1);
@@ -290,7 +290,7 @@ describe("runBackfillStep", () => {
 			entry({ id, data: {}, _rev: `${_rev}-u`, translationGroup: "group-1" }),
 		);
 		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(refStep, { locales: ["en", "fr"], content });
+		const report = await createBackfillRunner().run(refStep, { locales: ["en", "fr"], content });
 		expect(report.visited).toBe(2);
 		expect(updateContent).toHaveBeenCalledTimes(1);
 		expect(updateContent).toHaveBeenCalledWith(
@@ -312,7 +312,7 @@ describe("runBackfillStep", () => {
 			entry({ id, data: { old_title: "y" }, _rev: "r" }),
 		);
 		const content = makeContent({ listContent, getContent });
-		const report = await runBackfillStep(copyStep, { locales: ["en"], content });
+		const report = await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(report.visited).toBe(1);
 		expect(getContent).toHaveBeenCalledTimes(1);
 		expect(getContent).toHaveBeenCalledWith(expect.objectContaining({ id: "ok" }));
@@ -329,7 +329,7 @@ describe("runBackfillStep", () => {
 			throw new Error("must not update");
 		});
 		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(copyStep, { locales: ["en"], content });
+		const report = await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(report.visited).toBe(1);
 		expect(report.skippedNoop).toBe(1);
 		expect(report.updated).toBe(0);
@@ -350,7 +350,7 @@ describe("runBackfillStep", () => {
 			return entry({ id: "1", data: {}, _rev: "r3", status: "published" });
 		});
 		const content = makeContent({ listContent, getContent, updateContent, publishContent });
-		await runBackfillStep(copyStep, { locales: ["en"], content });
+		await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(updateContent).toHaveBeenCalled();
 		expect(publishContent).toHaveBeenCalled();
 	});
@@ -380,7 +380,7 @@ describe("runBackfillStep", () => {
 				return { data: { new_title: v.toUpperCase() } };
 			},
 		}));
-		const report = await runBackfillStep(step, {
+		const report = await createBackfillRunner().run(step, {
 			locales: ["en"],
 			content,
 			loadCustomModule,
