@@ -13,7 +13,3 @@ export function buildSnapshot(normalized: NormalizedSchema): SnapshotDocument {
 	const checksum = checksumOfCanonicalJson(serializeCanonical(body));
 	return { ...body, checksum };
 }
-
-export function serializeSnapshot(snapshot: SnapshotDocument): string {
-	return serializeCanonical(snapshot);
-}

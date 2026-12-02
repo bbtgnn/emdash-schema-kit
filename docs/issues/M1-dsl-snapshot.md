@@ -28,7 +28,7 @@ v1 DSL with TS inference, validator, deterministic snapshot, seed round-trip.
 
 ### Agent A handoff (2026-12-01)
 
-**Exported API (frozen for B):** `defineSchema` / `defineCollection` / `defineField` / `defineBlockType` / `defineRelation`; `FIELD_TYPES`, `RESERVED_FIELD_SLUGS`, `INDEXABLE_FIELD_TYPES` (+ helpers); `normalizeSchema`, `validateSchema`, `assertValidSchema`, `buildSnapshot`, `serializeSnapshot`, `checksumOfCanonicalJson`, `schemasEqual`, `buildFromDefinitions`; types incl. `NormalizedSchema`, `SnapshotDocument`, `SeedJson`, `SeedExtras`, `ValidationError`, `LiveSchemaPayload`; `InferEntryData` / `InferSchemaEntries` (no `EmDashCollections` augment). Not exported yet: `emitSeed`, `liveSchemaToNormalized`.
+**Exported API (frozen for B):** `defineSchema` / `defineCollection` / `defineField` / `defineBlockType` / `defineRelation`; `FIELD_TYPES`, `RESERVED_FIELD_SLUGS`, `INDEXABLE_FIELD_TYPES` (+ helpers); `normalizeSchema`, `validateSchema`, `assertValidSchema`, `buildSnapshot`, `serializeCanonical` (IsoNormalize), `checksumOfCanonicalJson`, `schemasEqual`, `buildFromDefinitions`; types incl. `NormalizedSchema`, `SnapshotDocument`, `SeedJson`, `SeedExtras`, `ValidationError`, `LiveSchemaPayload`; `InferEntryData` / `InferSchemaEntries` (no `EmDashCollections` augment). Not exported yet: `emitSeed`, `liveSchemaToNormalized`.
 
 **Snapshot / normalize conventions:**
 - Envelope: `format: "emdash-schema-kit.snapshot"`, `formatVersion: 1`, `checksum`, then `collections` / `blockTypes` / `relations`.

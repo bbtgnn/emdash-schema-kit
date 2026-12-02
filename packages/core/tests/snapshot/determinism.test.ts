@@ -3,10 +3,11 @@ import { defineCollection } from "../../src/dsl/define-collection.js";
 import { defineField } from "../../src/dsl/define-field.js";
 import { defineSchema } from "../../src/dsl/define-schema.js";
 import { normalizeSchema } from "../../src/normalize/normalize-schema.js";
-import { buildSnapshot, serializeSnapshot } from "../../src/snapshot/build-snapshot.js";
+import { serializeCanonical } from "../../src/iso/serialize.js";
+import { buildSnapshot } from "../../src/snapshot/build-snapshot.js";
 
 describe("snapshot determinism", () => {
-	it("produces byte-identical serializeSnapshot when collection array order differs", () => {
+	it("produces byte-identical serializeCanonical when collection array order differs", () => {
 		const posts = defineCollection({
 			slug: "posts",
 			label: "Posts",
@@ -21,7 +22,7 @@ describe("snapshot determinism", () => {
 		const a = buildSnapshot(normalizeSchema(defineSchema({ collections: [posts, pages] })));
 		const b = buildSnapshot(normalizeSchema(defineSchema({ collections: [pages, posts] })));
 
-		expect(serializeSnapshot(a)).toBe(serializeSnapshot(b));
+		expect(serializeCanonical(a)).toBe(serializeCanonical(b));
 		expect(a.checksum).toBe(b.checksum);
 	});
 
