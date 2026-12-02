@@ -14,7 +14,7 @@ type NormalizedCollection = CreateCollectionOp["collection"];
 type NormalizedField = CreateFieldOp["field"];
 type NormalizedBlockType = CreateBlockTypeOp["blockType"];
 
-function omitNulls(value: unknown): unknown {
+export function omitNulls(value: unknown): unknown {
 	if (Array.isArray(value)) return value.map(omitNulls);
 	if (value !== null && typeof value === "object") {
 		const out: Record<string, unknown> = {};
@@ -111,11 +111,6 @@ export function mapBlockCreate(blockType: NormalizedBlockType): Record<string, u
 		category: blockType.category,
 		fields: (version?.fields ?? []).map((f: NormalizedField) => mapField(f)),
 	}) as Record<string, unknown>;
-}
-
-/** Drop nulls from an already-built partial (e.g. block meta patch). */
-export function mapOmitNulls(value: Record<string, unknown>): Record<string, unknown> {
-	return omitNulls(value) as Record<string, unknown>;
 }
 
 /** Compare field shapes for alreadyHeld — ignore kit defaults omitted by live API. */

@@ -15,7 +15,7 @@ import {
 	mapCollectionCreate,
 	mapCollectionUpdate,
 	mapField,
-	mapOmitNulls,
+	omitNulls,
 } from "./op-body-mapper.js";
 import {
 	type ApplyOpResult,
@@ -301,12 +301,12 @@ const compatibleUpdateBlockType: OpHandler<
 		throw new Error(`Block type ${op.blockTypeSlug} not found for update`);
 	}
 	const live = unwrapBlockType(get);
-	const desiredMeta = mapOmitNulls({
+	const desiredMeta = omitNulls({
 		label: op.patch.label,
 		description: op.patch.description,
 		icon: op.patch.icon,
 		category: op.patch.category,
-	});
+	}) as Record<string, unknown>;
 
 	const patchVersions = op.patch.versions;
 	const activeVersionNumber = live.currentVersion ?? activeBlockVersion(live)?.version;
