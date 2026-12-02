@@ -1,17 +1,23 @@
+import { resolve as resolvePath } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { MigrationDocument, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { createBackfillContentClient as defaultCreateBackfillContentClient } from "../backfill/content-client.js";
 import { createBackfillRunner } from "../backfill/executors/create.js";
 import { createPluginBackfillCheckpointStore } from "../backfill/plugin-checkpoint-store.js";
 import { assertDataPrecondition as defaultAssertDataPrecondition } from "../backfill/precondition.js";
 import type { BackfillCtx } from "../backfill/types.js";
-import type { SchemaKitClient } from "../client.js";
+import { resolveIdempotencyEnabled } from "../idempotency/resolve.js";
 import type { PluginClient } from "../plugin/plugin-client.js";
-import type { ApplyOpIdempotencyContext, ApplyOpResult } from "./op-apply.js";
-import type { ApplyEngineOptions, ApplyResult, ApplySessionHooks } from "./types.js";
+import type {
+	ApplyEngineOptions,
+	ApplyResult,
+	ApplySessionHooks,
+	ApplySessionPorts,
+} from "./types.js";
 import { BACKFILL_LEDGER_STEP_BASE } from "./types.js";
 
 /** Expand-phase ops must run before backfills (create-time constraints + copy into new slug). */
-export function isExpandSchemaOp(op: MigrationOp): boolean {
+function isExpandSchemaOp(op: MigrationOp): boolean {
 	return (
 		op.op === "createField" ||
 		op.op === "createCollection" ||
@@ -21,7 +27,7 @@ export function isExpandSchemaOp(op: MigrationOp): boolean {
 }
 
 /** Activate before content migrateBlocks backfills (B1 / EmDash playbook). */
-export function isPreBackfillSchemaOp(op: MigrationOp): boolean {
+function isPreBackfillSchemaOp(op: MigrationOp): boolean {
 	return op.op === "activateBlockTypeVersion";
 }
 
@@ -34,59 +40,98 @@ function formatDraftPreservedLine(entry: {
 	return `backfill-report: draft-preserved ${entry.collection}/${entry.id}${localePart}`;
 }
 
-export type PhaseRunnerFail = (
+function fail(
 	code: Extract<ApplyResult, { ok: false }>["code"],
 	message: string,
 	exitCode: 1 | 2 | 3,
-	messages?: string[],
-) => ApplyResult;
+	messages: string[] = [message],
+): ApplyResult {
+	return { ok: false, code, message, messages, exitCode };
+}
 
-export type PhaseRunnerInput = {
-	migration: MigrationDocument;
-	fenceToken: number;
-	environment: string;
-	locales: string[];
-	options: ApplyEngineOptions;
-	idempotencyEnabled: boolean;
-	doneSteps: Set<string>;
-	stepKey: (migrationId: string, stepIndex: number) => string;
-	messages: string[];
-	plugin: PluginClient;
-	client: SchemaKitClient;
-	applyOp: (
-		op: MigrationOp,
-		client: SchemaKitClient,
-		idempotency?: ApplyOpIdempotencyContext,
-	) => Promise<ApplyOpResult>;
-	hooks: ApplySessionHooks;
-	loadCustomModule: BackfillCtx["loadCustomModule"] | undefined;
-	renewLock: () => Promise<void>;
-	fail: PhaseRunnerFail;
-};
+/** Ledger step key invariant for {@link PhaseSessionCtx.doneSteps}. */
+export function phaseStepKey(migrationId: string, stepIndex: number): string {
+	return `${migrationId}:${stepIndex}`;
+}
+
+function defaultLoadCustomModule(
+	kitRoot: string | undefined,
+): BackfillCtx["loadCustomModule"] | undefined {
+	if (!kitRoot) return undefined;
+	return async (modulePath: string) => {
+		const absolute = resolvePath(kitRoot, modulePath);
+		return import(pathToFileURL(absolute).href);
+	};
+}
 
 /**
- * Internal seam: expand → activate → backfills → dataPreconditions → remaining ops.
+ * Session-scoped state for {@link runPhases}. Built once per ApplySession apply;
+ * callers learn migration + this ctx — not fail helpers, step keys, or backfill wiring.
+ */
+export type PhaseSessionCtx = {
+	fenceToken: number;
+	options: ApplyEngineOptions;
+	/** Keys via {@link phaseStepKey}; mutated as steps complete. */
+	doneSteps: Set<string>;
+	messages: string[];
+	ports: Pick<ApplySessionPorts, "plugin" | "client" | "applyOp">;
+	hooks: ApplySessionHooks;
+	renewLock: () => Promise<void>;
+};
+
+type StepLedgerFailArgs = {
+	plugin: PluginClient;
+	fenceToken: number;
+	migration: MigrationDocument;
+	environment: string;
+	stepIndex: number;
+	lastError: string;
+	failMessage: string;
+};
+
+/** Record step+migration failed in the ledger, then return an apply failure. */
+async function failAfterStepError(args: StepLedgerFailArgs): Promise<ApplyResult> {
+	const { plugin, fenceToken, migration, environment, stepIndex, lastError, failMessage } = args;
+	await plugin.ledgerRecordStep({
+		fenceToken,
+		migrationId: migration.id,
+		stepIndex,
+		status: "failed",
+		lastError,
+	});
+	await plugin.ledgerRecordMigration({
+		fenceToken,
+		id: migration.id,
+		checksum: migration.checksum,
+		status: "failed",
+		environment,
+		lastError,
+	});
+	return fail("apply", failMessage, 1);
+}
+
+function pluginLedgerFail(errorMessage: string): ApplyResult {
+	return fail("plugin", errorMessage, 1, [errorMessage]);
+}
+
+/**
+ * Internal ApplySession seam: expand → activate → backfills → dataPreconditions → remaining ops.
  * Returns a failure ApplyResult, or null when the migration's phases completed.
  */
-export async function runMigrationPhases(input: PhaseRunnerInput): Promise<ApplyResult | null> {
-	const {
-		migration,
-		fenceToken,
-		environment,
-		locales,
-		options,
-		idempotencyEnabled,
-		doneSteps,
-		stepKey,
-		messages,
-		plugin,
-		client,
-		applyOp,
-		hooks,
-		loadCustomModule,
-		renewLock,
-		fail,
-	} = input;
+export async function runPhases(
+	migration: MigrationDocument,
+	ctx: PhaseSessionCtx,
+): Promise<ApplyResult | null> {
+	const { fenceToken, options, doneSteps, messages, ports, hooks, renewLock } = ctx;
+	const { plugin, client, applyOp } = ports;
+	const environment = options.environment;
+	const locales = options.locales ?? [];
+	const idempotencyEnabled = resolveIdempotencyEnabled(
+		options.idempotencyKeys !== undefined
+			? { idempotencyKeys: options.idempotencyKeys }
+			: undefined,
+	);
+	const loadCustomModule = hooks.loadCustomModule ?? defaultLoadCustomModule(options.kitRoot);
 
 	const assertPrecondition = hooks.assertDataPrecondition ?? defaultAssertDataPrecondition;
 	const createContent = hooks.createBackfillContentClient ?? defaultCreateBackfillContentClient;
@@ -134,7 +179,7 @@ export async function runMigrationPhases(input: PhaseRunnerInput): Promise<Apply
 	};
 
 	const applySchemaOpAt = async (i: number): Promise<ApplyResult | null> => {
-		if (doneSteps.has(stepKey(migration.id, i))) {
+		if (doneSteps.has(phaseStepKey(migration.id, i))) {
 			return null;
 		}
 
@@ -152,9 +197,9 @@ export async function runMigrationPhases(input: PhaseRunnerInput): Promise<Apply
 					lastError: "createRelation has no public REST",
 				});
 				if (!skipped.ok) {
-					return fail("plugin", skipped.error.message, 1, [skipped.error.message]);
+					return pluginLedgerFail(skipped.error.message);
 				}
-				doneSteps.add(stepKey(migration.id, i));
+				doneSteps.add(phaseStepKey(migration.id, i));
 				return null;
 			}
 
@@ -170,28 +215,21 @@ export async function runMigrationPhases(input: PhaseRunnerInput): Promise<Apply
 				status: "applied",
 			});
 			if (!recorded.ok) {
-				return fail("plugin", recorded.error.message, 1, [recorded.error.message]);
+				return pluginLedgerFail(recorded.error.message);
 			}
-			doneSteps.add(stepKey(migration.id, i));
+			doneSteps.add(phaseStepKey(migration.id, i));
 			return null;
 		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err);
-			await plugin.ledgerRecordStep({
+			const lastError = err instanceof Error ? err.message : String(err);
+			return failAfterStepError({
+				plugin,
 				fenceToken,
-				migrationId: migration.id,
-				stepIndex: i,
-				status: "failed",
-				lastError: message,
-			});
-			await plugin.ledgerRecordMigration({
-				fenceToken,
-				id: migration.id,
-				checksum: migration.checksum,
-				status: "failed",
+				migration,
 				environment,
-				lastError: message,
+				stepIndex: i,
+				lastError,
+				failMessage: `Migration ${migration.id} step ${i} failed: ${lastError}`,
 			});
-			return fail("apply", `Migration ${migration.id} step ${i} failed: ${message}`, 1);
 		}
 	};
 
@@ -216,7 +254,7 @@ export async function runMigrationPhases(input: PhaseRunnerInput): Promise<Apply
 		const step = backfills[i];
 		if (!step) continue;
 		const backfillStepIndex = BACKFILL_LEDGER_STEP_BASE + i;
-		if (doneSteps.has(stepKey(migration.id, backfillStepIndex))) {
+		if (doneSteps.has(phaseStepKey(migration.id, backfillStepIndex))) {
 			continue;
 		}
 
@@ -235,27 +273,16 @@ export async function runMigrationPhases(input: PhaseRunnerInput): Promise<Apply
 				messages.push(formatDraftPreservedLine(draft));
 			}
 			if (report.errors.length > 0) {
-				const message = report.errors.map((e) => `${e.id}: ${e.message}`).join("; ");
-				await plugin.ledgerRecordStep({
+				const lastError = report.errors.map((e) => `${e.id}: ${e.message}`).join("; ");
+				return failAfterStepError({
+					plugin,
 					fenceToken,
-					migrationId: migration.id,
-					stepIndex: backfillStepIndex,
-					status: "failed",
-					lastError: message,
-				});
-				await plugin.ledgerRecordMigration({
-					fenceToken,
-					id: migration.id,
-					checksum: migration.checksum,
-					status: "failed",
+					migration,
 					environment,
-					lastError: message,
+					stepIndex: backfillStepIndex,
+					lastError,
+					failMessage: `Migration ${migration.id} backfill ${step.id} failed: ${lastError}`,
 				});
-				return fail(
-					"apply",
-					`Migration ${migration.id} backfill ${step.id} failed: ${message}`,
-					1,
-				);
 			}
 
 			const recorded = await plugin.ledgerRecordStep({
@@ -265,27 +292,20 @@ export async function runMigrationPhases(input: PhaseRunnerInput): Promise<Apply
 				status: "applied",
 			});
 			if (!recorded.ok) {
-				return fail("plugin", recorded.error.message, 1, [recorded.error.message]);
+				return pluginLedgerFail(recorded.error.message);
 			}
-			doneSteps.add(stepKey(migration.id, backfillStepIndex));
+			doneSteps.add(phaseStepKey(migration.id, backfillStepIndex));
 		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err);
-			await plugin.ledgerRecordStep({
+			const lastError = err instanceof Error ? err.message : String(err);
+			return failAfterStepError({
+				plugin,
 				fenceToken,
-				migrationId: migration.id,
-				stepIndex: backfillStepIndex,
-				status: "failed",
-				lastError: message,
-			});
-			await plugin.ledgerRecordMigration({
-				fenceToken,
-				id: migration.id,
-				checksum: migration.checksum,
-				status: "failed",
+				migration,
 				environment,
-				lastError: message,
+				stepIndex: backfillStepIndex,
+				lastError,
+				failMessage: `Migration ${migration.id} backfill ${step.id} failed: ${lastError}`,
 			});
-			return fail("apply", `Migration ${migration.id} backfill ${step.id} failed: ${message}`, 1);
 		}
 	}
 
@@ -300,18 +320,18 @@ export async function runMigrationPhases(input: PhaseRunnerInput): Promise<Apply
 			},
 		});
 		if (!preResult.ok) {
-			const message = preResult.message;
+			const lastError = preResult.message;
 			await plugin.ledgerRecordMigration({
 				fenceToken,
 				id: migration.id,
 				checksum: migration.checksum,
 				status: "failed",
 				environment,
-				lastError: message,
+				lastError,
 			});
 			return fail(
 				"apply",
-				`Migration ${migration.id} data precondition ${pre.id} failed: ${message}`,
+				`Migration ${migration.id} data precondition ${pre.id} failed: ${lastError}`,
 				1,
 			);
 		}
