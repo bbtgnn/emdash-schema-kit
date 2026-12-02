@@ -6,7 +6,8 @@ import {
 	normalizeSchema,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import { driftDiffLines, runCheckEnv } from "../../src/check/run-check-env.js";
+import { runCheckEnv } from "../../src/check/run-check-env.js";
+import { driftDiffLines } from "../../src/inventory/migration-inventory.js";
 import { createTempWorkspace, seedWorkspace } from "../helpers/workspace.js";
 
 vi.mock("../../src/env/resolve-auth.js", () => ({
