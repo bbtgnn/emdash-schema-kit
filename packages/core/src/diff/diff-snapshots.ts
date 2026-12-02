@@ -1,6 +1,5 @@
-import { schemasEqual } from "../compare/schemas-equal.js";
 import type { NormalizedSchema, SnapshotDocument } from "../dsl/types.js";
-import { snapshotBody } from "../iso/snapshot-body.js";
+import { schemasEqualCanonical, snapshotBody } from "../iso/snapshot-body.js";
 import type { DiffChange, DiffResult } from "./types.js";
 
 function collectionScalarKeys(): Set<string> {
@@ -300,7 +299,7 @@ function diffRelations(from: NormalizedSchema, to: NormalizedSchema, changes: Di
  * Diff two normalized schema bodies (same code path as {@link diffSnapshots}).
  */
 export function diffNormalizedSchemas(from: NormalizedSchema, to: NormalizedSchema): DiffChange[] {
-	if (schemasEqual(from, to)) {
+	if (schemasEqualCanonical(from, to)) {
 		return [];
 	}
 	const changes: DiffChange[] = [];

@@ -6,7 +6,7 @@ import {
 	emitSeed,
 	emptySnapshot,
 	type MigrationBody,
-	schemasEqual,
+	schemasEqualCanonical,
 	serializeCanonical,
 	snapshotBody,
 	snapshotsEquivalent,
@@ -70,7 +70,7 @@ export async function runCheckLocal(options: { root?: string } = {}): Promise<Ch
 			errors.push("No migrations present but snapshot is not empty");
 		}
 	} else {
-		if (!schemasEqual(snapshotBody(current), snapshotBody(committed))) {
+		if (!schemasEqualCanonical(snapshotBody(current), snapshotBody(committed))) {
 			errors.push("Replayed snapshot body does not match committed snapshot");
 		}
 	}

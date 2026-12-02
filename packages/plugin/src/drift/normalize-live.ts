@@ -12,10 +12,11 @@ import {
 	type NormalizedCollection,
 	type NormalizedField,
 	type NormalizedSchema,
-	schemasEqualCanonical,
 	serializeCanonical,
 } from "../../../core/src/iso/index.js";
 import { checksumOfCanonicalJson } from "./canonical.js";
+
+export { schemasEqualCanonical } from "../../../core/src/iso/index.js";
 
 /** Drift-route aliases — same shape as core Normalized*. */
 export type ComparableField = NormalizedField;
@@ -31,10 +32,6 @@ export function liveCollectionsToComparable(
 	return liveSchemaToNormalized({
 		collections: collections as LiveCollection[],
 	});
-}
-
-export function schemasEqual(a: ComparableSchema, b: ComparableSchema): boolean {
-	return schemasEqualCanonical(a, b);
 }
 
 export async function checksumOfSchema(schema: ComparableSchema): Promise<string> {

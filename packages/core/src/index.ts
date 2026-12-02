@@ -26,7 +26,6 @@ export {
 	renameCandidateGuidance,
 	resolveRenameCandidates,
 } from "./classify/rename-candidates.js";
-export { schemasEqual } from "./compare/schemas-equal.js";
 // M2 — diff, classify, migration
 export { diffNormalizedSchemas, diffSnapshots } from "./diff/diff-snapshots.js";
 export {
