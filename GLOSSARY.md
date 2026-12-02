@@ -53,6 +53,13 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 | **EmDashAbsence** | Pure isomorphic twin of IsoNormalize concerns (`omitNullAbsences` in the same iso slice): kit snapshot/normalized optional absences are JSON `null` for checksums; EmDash seed and schema REST expect those keys **absent**. Deep-omits object nulls (arrays recurse but keep null slots; `undefined` kept). Seed emit and OpBodyMapper share one rule so it does not fork. |
 | **ChecksumAdapter** | Environment-specific SHA-256 of canonical JSON (`sha256:` + hex). Core uses Node `crypto` (sync); plugin uses Web Crypto (async). Two adapters justify the seam; hashing stays out of IsoNormalize. |
 
+## Local check
+
+| Term | Meaning |
+|------|---------|
+| **LocalKitIntegrity** | Deep pure module for `check --local`: callers learn `assessLocalKitIntegrity(kitState) → CheckLocalResult`. Owns migration body checksums, fromSnapshot/toSnapshot chain, empty→tip replay vs committed snapshot, and emitSeed parity. FS load (`loadLocalKitState`) is an edge adapter; `runCheckLocal` is a thin facade. |
+| **LocalKitState** | Loaded kit materials for LocalKitIntegrity: committed snapshot \| null, ordered migrations, seedExtras, and seed load result. Tests pass fixtures in-memory without FS. |
+
 ## Generate pipeline
 
 | Term | Meaning |
