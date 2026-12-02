@@ -230,8 +230,10 @@ Details: [`ci-staging.md`](./ci-staging.md), workflows under `.github/workflows/
 
 | Topic | Doc |
 |-------|-----|
-| System overview | [`architecture-and-plan.md`](./architecture-and-plan.md) |
+| Architecture | [`architecture-and-plan.md`](./architecture-and-plan.md) |
 | Locked decisions | [`decisions.md`](./decisions.md) |
 | Backfills / renames / block versions | [`backfills-playbook.md`](./backfills-playbook.md) |
+| Relation field delete (no cascade) | [`spikes/relation-field-delete-cascade.md`](./spikes/relation-field-delete-cascade.md) |
 | Large-site backfill flags | `schema-kit migrate --help` (`--backfill-mode batched`, …) |
 | Idempotency (flag-gated; EmDash FR) | [`feature-requests/emdash-idempotency-keys.md`](./feature-requests/emdash-idempotency-keys.md) |
+| Deferred gaps | [`issues/backlog.md`](./issues/backlog.md) |

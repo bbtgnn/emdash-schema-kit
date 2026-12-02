@@ -32,7 +32,7 @@ To test against a running EmDash site, run `pnpm run dev` in this directory (reb
 
 ## Publish (maintainers)
 
-npmjs publish is owned by the monorepo workflow `.github/workflows/publish-packages.yml` (tag `v*` or `workflow_dispatch`; needs repo secret `NPM_TOKEN`). Do not use the EmDash PDS scaffold `login`/`publish` flow for this kit.
+npmjs publish is owned by the monorepo workflow `.github/workflows/publish-packages.yml` (tag `v*` or `workflow_dispatch`) via **npm trusted publishing (OIDC)** — no long-lived `NPM_TOKEN`. Setup: [`docs/npm-trusted-publishing.md`](../../docs/npm-trusted-publishing.md). Do not use the EmDash PDS scaffold `login`/`publish` flow for this kit.
 
 ## Version bumps
 

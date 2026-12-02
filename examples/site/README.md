@@ -22,7 +22,7 @@ bash scripts/create-api-token.sh
 ```
 
 - Cookie jar: `/tmp/emdash-cookies.txt` (session for admin OpenAPI fetch)
-- Token file: `examples/site/.emdash-token` — scopes `schema:read` `schema:write` `content:read` `content:write`
+- Token file: `examples/site/.emdash-token` — scopes `admin` `schema:read` `schema:write` `content:read` `content:write`
 - i18n: `en` + `fr` in `astro.config.mjs` (P-06 spike)
 
 ## OpenAPI

@@ -1,8 +1,7 @@
 # emdash-schema-kit — Locked Decisions
 
 **Status:** Locked (2026-12-01). Changing any entry requires an explicit new decision recorded here.
-**Context:** [`../research/schema-kit-research-brief.md`](../research/schema-kit-research-brief.md), [`../research/emdash-content-model-integration.md`](../research/emdash-content-model-integration.md).
-**Plan:** [`architecture-and-plan.md`](./architecture-and-plan.md).
+**Architecture:** [`architecture-and-plan.md`](./architecture-and-plan.md).
 
 ## Product scope
 
