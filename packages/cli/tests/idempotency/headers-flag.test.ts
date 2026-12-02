@@ -1,7 +1,7 @@
 import type { BackfillStep, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { applyOp } from "../../src/apply/idempotent-schema-writer.js";
-import { emptyReport, processEntry } from "../../src/backfill/process-entry.js";
+import { processEntry } from "../../src/backfill/process-entry.js";
 import type { BackfillCtx } from "../../src/backfill/types.js";
 import type { ContentEntry } from "../../src/content/port.js";
 import { publishContent } from "../../src/content/openapi.js";
@@ -180,8 +180,7 @@ describe("processEntry idempotency stub", () => {
 			idempotencyEnabled: true,
 			checkpointKey: { migrationId: "mig_b3", stepIndex: 1_000_000 },
 		};
-		const report = emptyReport(copyStep.id);
-		await processEntry(copyStep, "e1", "en", ctx, report, new Set());
+		const outcome = await processEntry(copyStep, "e1", "en", ctx);
 
 		const expectedUpdate = generateIdempotencyKey({
 			migrationId: "mig_b3",
@@ -204,6 +203,7 @@ describe("processEntry idempotency stub", () => {
 			expect.objectContaining({ idempotencyKey: expectedPublish }),
 		);
 		expect(expectedUpdate).not.toBe(expectedPublish);
+		expect(outcome).toMatchObject({ visited: 1, updated: 1, published: 1, errors: [] });
 	});
 
 	it("omits idempotencyKey when flag is off", async () => {
@@ -224,20 +224,12 @@ describe("processEntry idempotency stub", () => {
 			updateContent: updateContentFn,
 			publishContent: publishContentFn,
 		});
-		const report = emptyReport(copyStep.id);
-		await processEntry(
-			copyStep,
-			"e1",
-			"en",
-			{
-				locales: ["en"],
-				content,
-				idempotencyEnabled: false,
-				checkpointKey: { migrationId: "mig_b3", stepIndex: 1_000_000 },
-			},
-			report,
-			new Set(),
-		);
+		await processEntry(copyStep, "e1", "en", {
+			locales: ["en"],
+			content,
+			idempotencyEnabled: false,
+			checkpointKey: { migrationId: "mig_b3", stepIndex: 1_000_000 },
+		});
 
 		expect(updateContentFn.mock.calls[0]?.[0]).not.toHaveProperty("idempotencyKey");
 		expect(publishContentFn.mock.calls[0]?.[0]).not.toHaveProperty("idempotencyKey");
@@ -253,14 +245,11 @@ describe("processEntry idempotency stub", () => {
 			data: { old_title: "x", new_title: "x" },
 		}));
 		const content = createContentPortSpy({ getContent, updateContent: updateContentFn });
-		await processEntry(
-			copyStep,
-			"e1",
-			"en",
-			{ locales: ["en"], content, idempotencyEnabled: true },
-			emptyReport(copyStep.id),
-			new Set(),
-		);
+		await processEntry(copyStep, "e1", "en", {
+			locales: ["en"],
+			content,
+			idempotencyEnabled: true,
+		});
 		expect(updateContentFn.mock.calls[0]?.[0]).not.toHaveProperty("idempotencyKey");
 	});
 });

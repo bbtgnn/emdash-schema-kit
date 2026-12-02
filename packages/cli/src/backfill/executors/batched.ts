@@ -1,7 +1,12 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import type { BackfillCheckpoint } from "../checkpoint.js";
 import { tryHandlesEnumeration } from "../handles-enumeration.js";
-import { emptyReport, processEntry } from "../process-entry.js";
+import {
+	createClaimGroup,
+	emptyReport,
+	foldEntryOutcome,
+	processEntry,
+} from "../process-entry.js";
 import type { BackfillCtx, BackfillRunner, BackfillReport } from "../types.js";
 
 const DEFAULT_PAGE_SIZE = 100;
@@ -93,6 +98,7 @@ export class BatchedBackfillRunner implements BackfillRunner {
 		const store = ctx.checkpointStore;
 		const key = ctx.checkpointKey;
 		const writtenGroups = new Set<string>();
+		const tryClaimGroup = createClaimGroup(writtenGroups);
 		let completedLocales: string[] = [];
 		let resumeLocale: string | undefined;
 		let resumeCursor: string | undefined;
@@ -137,7 +143,8 @@ export class BatchedBackfillRunner implements BackfillRunner {
 
 				const ids = page.items.map((item) => item.id).filter((id): id is string => Boolean(id));
 				await mapPool(ids, concurrency, async (id) => {
-					await processEntry(step, id, locale, ctx, report, writtenGroups);
+					const outcome = await processEntry(step, id, locale, ctx, tryClaimGroup);
+					foldEntryOutcome(report, outcome);
 				});
 
 				cursor = page.nextCursor;

@@ -64,7 +64,9 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 
 | Term | Meaning |
 |------|---------|
-| **BackfillRunner** | Deep module that runs one backfill step: locales × cursor pages × entries × `_rev` × conflict retry × P-04 × reference once/group. Callers learn `createBackfillRunner(…).run(step, ctx) → BackfillReport`. Http and batched adapters share processEntry; ApplySessionHooks inject one runner. |
+| **BackfillRunner** | Deep module that runs one backfill step: locales × cursor pages × entries × `_rev` × conflict retry × P-04 × reference once/group. Callers learn `createBackfillRunner(…).run(step, ctx) → BackfillReport`. Http and batched adapters share EntryProcessor; ApplySessionHooks inject one runner. |
+| **EntryProcessor** | Deep per-entry module behind BackfillRunner adapters: `processEntry(step, id, locale, ctx, tryClaimGroup?) → EntryOutcome`. Owns P-04 draft publish, `_rev` conflict retry, migrateBlocks noop detection, transforms/custom mapEntry, and reference once-per-group claim-before-write. Runners fold outcomes into reports/checkpoints. |
+| **EntryOutcome** | Immutable observable result of one EntryProcessor call (visited/updated/published/skippedNoop/conflictsRetried/preservedDrafts/errors). Folded by runners via `foldEntryOutcome`; not a side-effect on a shared report. |
 | **HttpBackfillRunner** | Default sequential BackfillRunner adapter (M7 locale × cursor loop). |
 | **BatchedBackfillRunner** | Concurrent BackfillRunner adapter with page-granular checkpoints (large-site mode). |
 

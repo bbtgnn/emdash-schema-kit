@@ -36,11 +36,24 @@ export type BackfillRunnerOptions = {
 
 /**
  * Deep backfill module: locales × pages × entries × `_rev` × conflict retry × P-04 × refs.
- * Http and batched adapters share processEntry; callers learn `runner.run(step, ctx)`.
+ * Http and batched adapters share EntryProcessor; callers learn `runner.run(step, ctx)`.
  */
 export type BackfillRunner = {
 	readonly mode: BackfillRunnerMode;
 	run(step: BackfillStep, ctx: BackfillCtx): Promise<BackfillReport>;
+};
+
+/**
+ * Immutable per-entry result from EntryProcessor. Runners fold into BackfillReport / checkpoints.
+ */
+export type EntryOutcome = {
+	visited: number;
+	updated: number;
+	published: number;
+	skippedNoop: number;
+	conflictsRetried: number;
+	preservedDrafts: { collection: string; id: string; locale?: string }[];
+	errors: { id: string; message: string }[];
 };
 
 export type ContentPatch = {
@@ -89,7 +102,7 @@ export type BackfillCtx = {
 	/** When set, checkpoint keys use this pair (apply-engine supplies). */
 	checkpointKey?: { migrationId: string; stepIndex: number };
 	/**
-	 * When true and checkpointKey is set, processEntry attaches stable Idempotency-Key
+	 * When true and checkpointKey is set, EntryProcessor attaches stable Idempotency-Key
 	 * values on update/publish (B3 stub; default off until OpenAPI documents support).
 	 */
 	idempotencyEnabled?: boolean;

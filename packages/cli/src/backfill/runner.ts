@@ -16,4 +16,12 @@ export type {
 	BackfillRunnerOptions,
 	BackfillReport,
 	BackfillCtx,
+	EntryOutcome,
 } from "./types.js";
+export {
+	createClaimGroup,
+	emptyReport,
+	foldEntryOutcome,
+	processEntry,
+	type TryClaimGroup,
+} from "./process-entry.js";
