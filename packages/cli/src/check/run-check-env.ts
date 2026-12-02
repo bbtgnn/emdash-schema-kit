@@ -5,7 +5,6 @@ import { resolvePaths } from "../fs/paths.js";
 import { readSnapshot } from "../fs/read-write.js";
 import {
 	createMigrationInventory,
-	driftDiffLines,
 	loadLocalMigrations,
 } from "../inventory/migration-inventory.js";
 import { createPluginClient } from "../plugin/plugin-client.js";
@@ -19,9 +18,6 @@ export type RunCheckEnvOptions = {
 };
 
 const DRIFT_HEADER = "Live schema does not equal committed schema/snapshot.json:";
-
-/** Re-export for check unit tests; implementation lives in MigrationInventory. */
-export { driftDiffLines };
 
 /**
  * Read-only remote check: ledger checksums (P-07) + live schema ≡ snapshot.
