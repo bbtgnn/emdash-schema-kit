@@ -1,6 +1,6 @@
 # Content backfills playbook
 
-**Authority:** [`docs/decisions.md`](./decisions.md) (D-07, A-06, P-04, P-05, P-06), [`docs/plans/M7-plan.md`](./plans/M7-plan.md).  
+**Authority:** [`docs/decisions.md`](./decisions.md) (D-07, A-06, P-04, P-05, P-06).  
 **Audience:** humans and agents authoring or reviewing content migrations.
 
 ---
@@ -196,9 +196,6 @@ When enabled, apply/backfill generate stable keys (`skv1:{migrationId}:{stepInde
 
 ---
 
-## Backlog pointer
+## Deferred gaps
 
-See [`docs/issues/backlog.md`](./issues/backlog.md):
-
-1. ~~Large-site / in-process backfill executor~~ → B2 (`--backfill-mode batched`)
-2. ~~Server-side idempotency keys~~ → B3 (feature-request + flag-gated seam; default off until OpenAPI)
+B2/B3 are shipped (batched mode + flag-gated idempotency seam). Remaining product gaps: [`docs/issues/backlog.md`](./issues/backlog.md).
