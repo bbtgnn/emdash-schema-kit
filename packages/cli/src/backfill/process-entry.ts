@@ -32,10 +32,6 @@ export function isMapEntryModule(
 	return typeof (mod as CustomMapEntryModule).mapEntry === "function";
 }
 
-export function isRunModule(mod: CustomMapEntryModule | CustomRunModule): mod is CustomRunModule {
-	return typeof (mod as CustomRunModule).run === "function";
-}
-
 async function loadMapEntryModule(
 	step: BackfillStep,
 	ctx: BackfillCtx,
