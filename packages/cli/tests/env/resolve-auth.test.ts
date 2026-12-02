@@ -79,7 +79,7 @@ describe("resolveStagingAuth", () => {
 
 describe("runMigrate staging load gate", () => {
 	it("only production env labels load staging ledger (runMigrate condition)", () => {
-		// Mirrors runMigrate: `if (isProductionEnvironment(auth.environment)) fetchStagingLedger`
+		// Mirrors runMigrate: `if (isProductionEnvironment(auth.environment)) loadStagingLedger`
 		expect(isProductionEnvironment("production")).toBe(true);
 		expect(isProductionEnvironment("staging")).toBe(false);
 		expect(isProductionEnvironment("local")).toBe(false);
