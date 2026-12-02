@@ -6,20 +6,16 @@ import {
 	emitSeed,
 	emptySnapshot,
 	type MigrationBody,
-	type SnapshotDocument,
 	schemasEqual,
 	serializeCanonical,
+	snapshotBody,
+	snapshotsEquivalent,
 } from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitPaths } from "../fs/paths.js";
 import { resolvePaths } from "../fs/paths.js";
 import { listMigrationIds, readMigration, readSeedExtras, readSnapshot } from "../fs/read-write.js";
 
 export type CheckLocalResult = { ok: true } | { ok: false; errors: string[] };
-
-function snapshotBody(snapshot: SnapshotDocument) {
-	const { checksum: _c, format: _f, formatVersion: _v, ...body } = snapshot;
-	return body;
-}
 
 async function readCommittedSeed(paths: SchemaKitPaths): Promise<unknown> {
 	const raw = await readFile(paths.seedPath, "utf8");
@@ -70,16 +66,11 @@ export async function runCheckLocal(options: { root?: string } = {}): Promise<Ch
 	if (ids.length > 0 && previousTo !== committed.checksum) {
 		errors.push("Replayed snapshot checksum does not match committed schema/snapshot.json");
 	} else if (ids.length === 0) {
-		if (
-			committed.checksum !== empty.checksum &&
-			!schemasEqual(snapshotBody(committed), snapshotBody(empty))
-		) {
+		if (!snapshotsEquivalent(committed, empty)) {
 			errors.push("No migrations present but snapshot is not empty");
 		}
 	} else {
-		const { checksum: _a, ...bodyA } = current;
-		const { checksum: _b, ...bodyB } = committed;
-		if (!schemasEqual(bodyA, bodyB)) {
+		if (!schemasEqual(snapshotBody(current), snapshotBody(committed))) {
 			errors.push("Replayed snapshot body does not match committed snapshot");
 		}
 	}

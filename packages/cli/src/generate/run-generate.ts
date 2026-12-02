@@ -6,7 +6,7 @@ import {
 	type RenameHints,
 	type SeedExtras,
 	type SnapshotDocument,
-	schemasEqual,
+	snapshotsEquivalent,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { resolvePaths } from "../fs/paths.js";
 import {
@@ -58,16 +58,6 @@ export type RunGenerateOptions = {
 	seedExtras?: SeedExtras;
 	now?: () => Date;
 };
-
-function snapshotBody(snapshot: SnapshotDocument) {
-	const { checksum: _c, format: _f, formatVersion: _v, ...body } = snapshot;
-	return body;
-}
-
-function snapshotsEquivalent(from: SnapshotDocument, to: SnapshotDocument): boolean {
-	if (from.checksum === to.checksum) return true;
-	return schemasEqual(snapshotBody(from), snapshotBody(to));
-}
 
 function formatUtcMigrationStamp(d: Date): string {
 	const pad = (n: number) => String(n).padStart(2, "0");

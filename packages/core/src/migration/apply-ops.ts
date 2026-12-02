@@ -1,4 +1,5 @@
 import type { NormalizedSchema, SnapshotDocument } from "../dsl/types.js";
+import { snapshotBody } from "../iso/snapshot-body.js";
 import type { MigrationOp } from "../ops/types.js";
 import { buildSnapshot } from "../snapshot/build-snapshot.js";
 
@@ -162,11 +163,6 @@ function applyOp(body: NormalizedSchema, op: MigrationOp): NormalizedSchema {
 			return _exhaustive;
 		}
 	}
-}
-
-function snapshotBody(snapshot: SnapshotDocument): NormalizedSchema {
-	const { format: _f, formatVersion: _v, checksum: _c, ...body } = snapshot;
-	return body;
 }
 
 export function applyOpsToSnapshot(

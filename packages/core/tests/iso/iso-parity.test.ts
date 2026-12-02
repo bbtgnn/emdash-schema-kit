@@ -5,7 +5,10 @@ import {
 	liveSchemaToNormalized,
 	schemasEqualCanonical,
 	serializeCanonical,
+	snapshotBody,
+	snapshotsEquivalent,
 } from "../../src/iso/index.js";
+import { buildSnapshot } from "../../src/snapshot/build-snapshot.js";
 import { checksumOfCanonicalJson } from "../../src/snapshot/checksum.js";
 
 async function webCryptoChecksum(json: string): Promise<string> {
@@ -59,5 +62,21 @@ describe("iso normalize + checksum adapters", () => {
 			collections: [...a.collections].reverse(),
 		};
 		expect(schemasEqualCanonical(a, b)).toBe(true);
+	});
+
+	it("snapshotBody strips envelope; snapshotsEquivalent fast-paths checksum then body", () => {
+		const normalized = liveSchemaToNormalized(live);
+		const a = buildSnapshot(normalized);
+		const sameChecksum = { ...a };
+		const forgedChecksum = { ...a, checksum: "sha256:deadbeef" };
+		const empty = buildSnapshot({ collections: [], blockTypes: [], relations: [] });
+		expect(snapshotBody(a)).toEqual({
+			collections: a.collections,
+			blockTypes: a.blockTypes,
+			relations: a.relations,
+		});
+		expect(snapshotsEquivalent(a, sameChecksum)).toBe(true);
+		expect(snapshotsEquivalent(a, forgedChecksum)).toBe(true);
+		expect(snapshotsEquivalent(a, empty)).toBe(false);
 	});
 });
