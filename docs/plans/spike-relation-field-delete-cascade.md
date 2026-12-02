@@ -8,7 +8,7 @@
 **Known context (do not re-decide):**
 
 - Admin UI: deleting a reference field *offers* cascade (relation + links + other-end field); clearing the checkbox keeps the relation/links ([Relations guide](https://docs.emdashcms.com/guides/relations/)).
-- Public OpenAPI has **no** relation-definition CRUD (D-04). Schema-kit delete path is bare DELETE with no body/query cascade flag (`packages/cli/src/apply/op-apply.ts` → `deleteField`).
+- Public OpenAPI has **no** relation-definition CRUD (D-04). Schema-kit delete path is bare DELETE with no body/query cascade flag (`packages/cli/src/apply/op-write-handlers.ts` → `deleteField`).
 - Prefer public evidence; if relation list is not public, document that and use `emdash export-seed` / field payloads / content `references` as proof.
 
 ---

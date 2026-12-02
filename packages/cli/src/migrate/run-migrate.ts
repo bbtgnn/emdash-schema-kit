@@ -1,5 +1,5 @@
 import { createApplySession } from "../apply/apply-engine.js";
-import { applyOp } from "../apply/op-apply.js";
+import { applyOp } from "../apply/idempotent-schema-writer.js";
 import { isProductionEnvironment } from "../apply/staging-rehearsal.js";
 import type { ApplyResult } from "../apply/types.js";
 import { resolveBackfillRunOptions } from "../backfill/resolve-options.js";
