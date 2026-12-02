@@ -18,12 +18,12 @@ vi.mock("../../src/env/resolve-auth.js", () => ({
 	}),
 }));
 
-vi.mock("../../src/plugin/plugin-client.js", () => ({
-	createPluginClient: () => ({
-		ledgerGet: async () => ({ ok: true, migrations: [], steps: [] }),
-		drift: async () => ({ ok: true, equal: true }),
-	}),
-}));
+vi.mock("../../src/plugin/plugin-client.js", async () => {
+	const { createMemoryPluginClient } = await import("../../src/plugin/memory.js");
+	return {
+		createPluginClient: () => createMemoryPluginClient(),
+	};
+});
 
 vi.mock("../../src/apply/fetch-live.js", () => ({
 	fetchLiveNormalized: vi.fn(),

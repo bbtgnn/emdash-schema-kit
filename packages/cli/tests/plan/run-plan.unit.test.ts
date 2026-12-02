@@ -14,6 +14,7 @@ import type { ListContentClient } from "../../src/content/port.js";
 import type { PlanSessionPorts } from "../../src/plan/plan-report.js";
 import { createPlanSession } from "../../src/plan/plan-session.js";
 import { runPlan } from "../../src/plan/run-plan.js";
+import { createMemoryPluginClient } from "../../src/plugin/memory.js";
 import type { PluginClient } from "../../src/plugin/plugin-client.js";
 
 function migration(id: string, ops: MigrationDocument["ops"] = []): MigrationDocument {
@@ -29,47 +30,21 @@ function migration(id: string, ops: MigrationDocument["ops"] = []): MigrationDoc
 	return { ...body, checksum: checksumMigrationBody(body) };
 }
 
-function mockPlugin(ledger: {
+function memoryPlugin(ledger: {
 	migrations: Array<{
 		id: string;
 		checksum: string;
 		status: "applied" | "failed" | "baselined";
 	}>;
 }): PluginClient {
-	return {
-		ledgerGet: async () => ({
-			ok: true as const,
-			migrations: ledger.migrations.map((m) => ({
-				...m,
-				appliedAt: "2026-01-01T00:00:00.000Z",
-				environment: "staging",
-				lastError: null,
-			})),
-			steps: [],
-		}),
-		lockAcquire: async () => ({
-			ok: false as const,
-			error: { code: "HTTP_ERROR", message: "n/a" },
-		}),
-		lockRenew: async () => ({ ok: false as const, error: { code: "HTTP_ERROR", message: "n/a" } }),
-		lockRelease: async () => ({
-			ok: false as const,
-			error: { code: "HTTP_ERROR", message: "n/a" },
-		}),
-		lockStatus: async () => ({
-			ok: false as const,
-			error: { code: "HTTP_ERROR", message: "n/a" },
-		}),
-		ledgerRecordMigration: async () => ({
-			ok: false as const,
-			error: { code: "HTTP_ERROR", message: "n/a" },
-		}),
-		ledgerRecordStep: async () => ({
-			ok: false as const,
-			error: { code: "HTTP_ERROR", message: "n/a" },
-		}),
-		drift: async () => ({ ok: true as const, equal: true }),
-	};
+	return createMemoryPluginClient({
+		migrations: ledger.migrations.map((m) => ({
+			...m,
+			appliedAt: "2026-01-01T00:00:00.000Z",
+			environment: "staging",
+			lastError: null,
+		})),
+	});
 }
 
 function planSession(input: {
@@ -159,7 +134,7 @@ describe("PlanSession.plan", () => {
 		]);
 
 		const session = planSession({
-			plugin: mockPlugin({
+			plugin: memoryPlugin({
 				migrations: [{ id: applied.id, checksum: applied.checksum, status: "applied" }],
 			}),
 			live,
@@ -264,7 +239,7 @@ describe("PlanSession.plan", () => {
 		const contentClient: ListContentClient = { listContent };
 
 		const session = planSession({
-			plugin: mockPlugin({
+			plugin: memoryPlugin({
 				migrations: [{ id: applied.id, checksum: applied.checksum, status: "applied" }],
 			}),
 			live: snapshot,
@@ -315,7 +290,7 @@ describe("PlanSession.plan", () => {
 		]);
 
 		const session = planSession({
-			plugin: mockPlugin({ migrations: [] }),
+			plugin: memoryPlugin({ migrations: [] }),
 			live: snapshot,
 			content: {
 				listContent: async () => {
