@@ -10,8 +10,13 @@ import {
 	type SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import { runApply } from "../../src/apply/apply-engine.js";
-import type { ApplyDeps } from "../../src/apply/types.js";
+import { createApplySession } from "../../src/apply/apply-engine.js";
+import type {
+	ApplyEngineOptions,
+	ApplyResult,
+	ApplySessionHooks,
+	ApplySessionPorts,
+} from "../../src/apply/types.js";
 import { BACKFILL_LEDGER_STEP_BASE } from "../../src/apply/types.js";
 import type { MigrationRecord, PluginClient, StepRecord } from "../../src/plugin/plugin-client.js";
 
@@ -275,7 +280,55 @@ function emptyLiveFromSnapshot(snapshot: SnapshotDocument) {
 	};
 }
 
-describe("runApply", () => {
+
+type TestApplyBag = ApplySessionPorts & ApplySessionHooks;
+
+function applySession(
+	migrations: MigrationDocument[],
+	snapshot: SnapshotDocument,
+	options: ApplyEngineOptions,
+	bag: TestApplyBag,
+): Promise<ApplyResult> {
+	const {
+		plugin,
+		client,
+		applyOp,
+		fetchLiveNormalized,
+		stagingLedger,
+		evaluateP03,
+		runBackfillStep,
+		assertDataPrecondition,
+		createBackfillContentClient,
+		loadCustomModule,
+		now,
+		randomUUID,
+		sleep,
+	} = bag;
+	const ports: ApplySessionPorts = {
+		plugin,
+		client,
+		applyOp,
+		fetchLiveNormalized,
+		...(stagingLedger !== undefined ? { stagingLedger } : {}),
+	};
+	const hooks: ApplySessionHooks = {
+		...(evaluateP03 !== undefined ? { evaluateP03 } : {}),
+		...(runBackfillStep !== undefined ? { runBackfillStep } : {}),
+		...(assertDataPrecondition !== undefined ? { assertDataPrecondition } : {}),
+		...(createBackfillContentClient !== undefined ? { createBackfillContentClient } : {}),
+		...(loadCustomModule !== undefined ? { loadCustomModule } : {}),
+		...(now !== undefined ? { now } : {}),
+		...(randomUUID !== undefined ? { randomUUID } : {}),
+		...(sleep !== undefined ? { sleep } : {}),
+	};
+	return createApplySession({
+		options,
+		ports,
+		...(Object.keys(hooks).length > 0 ? { hooks } : {}),
+	}).apply(migrations, snapshot);
+}
+
+describe("ApplySession.apply", () => {
 	it("applies pending migrations on a fresh ledger", async () => {
 		const snapshot = postsSnapshot();
 		const emptyChecksum = "sha256:empty";
@@ -287,7 +340,7 @@ describe("runApply", () => {
 		);
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
 		const applyOp = vi.fn(async () => ({ alreadyHeld: false as const, wrote: true as const }));
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
@@ -295,17 +348,17 @@ describe("runApply", () => {
 			randomUUID: () => "holder-1",
 		};
 		// After apply, drift check uses live === snapshot
-		deps.fetchLiveNormalized = vi
+		bag.fetchLiveNormalized = vi
 			.fn()
 			.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] }) // baseline probe
 			.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)); // drift
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: { environment: "local", locales: ["en"] },
-			deps,
-		});
+			{ environment: "local", locales: ["en"] },
+			bag,
+		);
 
 		expect(result.ok).toBe(true);
 		if (result.ok) {
@@ -330,7 +383,7 @@ describe("runApply", () => {
 		);
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
 		const applyOp = vi.fn();
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
@@ -338,12 +391,12 @@ describe("runApply", () => {
 			randomUUID: () => "holder-b",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: { environment: "local", locales: ["en"] },
-			deps,
-		});
+			{ environment: "local", locales: ["en"] },
+			bag,
+		);
 
 		expect(result.ok).toBe(true);
 		if (result.ok) {
@@ -378,7 +431,7 @@ describe("runApply", () => {
 			fenceToken: 0,
 		};
 		const applyOp = vi.fn(async () => ({ alreadyHeld: false as const, wrote: true as const }));
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
@@ -389,12 +442,12 @@ describe("runApply", () => {
 			randomUUID: () => "holder-r",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: { environment: "local", locales: ["en"] },
-			deps,
-		});
+			{ environment: "local", locales: ["en"] },
+			bag,
+		);
 
 		expect(result.ok).toBe(true);
 		expect(applyOp).toHaveBeenCalledTimes(1);
@@ -410,17 +463,17 @@ describe("runApply", () => {
 			heldBy: "other",
 			fenceToken: 9,
 		};
-		const result = await runApply({
-			migrations: [],
+		const result = await applySession(
+			[],
 			snapshot,
-			options: { environment: "local", locales: ["en"], holderId: "me" },
-			deps: {
+			{ environment: "local", locales: ["en"], holderId: "me" },
+			{
 				plugin: createMockPlugin(state),
 				client: {} as never,
 				applyOp: async () => ({ alreadyHeld: false, wrote: true }),
 				fetchLiveNormalized: async () => emptyLiveFromSnapshot(snapshot),
 			},
-		});
+		);
 		expect(result).toMatchObject({ ok: false, code: "locked", exitCode: 2 });
 	});
 
@@ -446,7 +499,7 @@ describe("runApply", () => {
 				{ check: "backup-ref" as const, status: "pass" as const, message: "ok" },
 			],
 		}));
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
@@ -458,12 +511,12 @@ describe("runApply", () => {
 			randomUUID: () => "holder-auto",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: { environment: "local", locales: ["en"], backupRef: "backup-abc" },
-			deps,
-		});
+			{ environment: "local", locales: ["en"], backupRef: "backup-abc" },
+			bag,
+		);
 
 		expect(result.ok).toBe(true);
 		expect(applyOp).toHaveBeenCalledTimes(1);
@@ -497,7 +550,7 @@ describe("runApply", () => {
 			{ check: "staging" as const, status: "n/a" as const, message: "n/a" },
 			{ check: "backup-ref" as const, status: "pass" as const, message: "ok" },
 		];
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
@@ -506,12 +559,12 @@ describe("runApply", () => {
 			randomUUID: () => "holder-ar",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: { environment: "local", locales: ["en"], backupRef: "backup-abc" },
-			deps,
-		});
+			{ environment: "local", locales: ["en"], backupRef: "backup-abc" },
+			bag,
+		);
 
 		expect(result).toMatchObject({
 			ok: false,
@@ -545,7 +598,7 @@ describe("runApply", () => {
 			{ check: "staging" as const, status: "n/a" as const, message: "n/a" },
 			{ check: "backup-ref" as const, status: "pass" as const, message: "ok" },
 		];
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
@@ -557,17 +610,17 @@ describe("runApply", () => {
 			randomUUID: () => "holder-override",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: {
+			{
 				environment: "local",
 				locales: ["en"],
 				approvedBy: "alice@123",
 				backupRef: "backup-abc",
 			},
-			deps,
-		});
+			bag,
+		);
 
 		expect(result.ok).toBe(true);
 		expect(applyOp).toHaveBeenCalledTimes(1);
@@ -603,7 +656,7 @@ describe("runApply", () => {
 			},
 			{ check: "backup-ref" as const, status: "pass" as const, message: "ok" },
 		];
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
@@ -613,17 +666,17 @@ describe("runApply", () => {
 			randomUUID: () => "holder-prod",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: {
+			{
 				environment: "production",
 				locales: ["en"],
 				approvedBy: "alice@123",
 				backupRef: "backup-abc",
 			},
-			deps,
-		});
+			bag,
+		);
 
 		expect(result).toMatchObject({ ok: false, code: "staging", exitCode: 1 });
 		expect(result.ok === false && result.message).toMatch(/staging hard gate/i);
@@ -636,7 +689,7 @@ describe("runApply", () => {
 		const mig = approvedDestructiveLegacyMigration();
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
 		const applyOp = vi.fn();
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: emptyContentClient(),
 			applyOp,
@@ -646,17 +699,17 @@ describe("runApply", () => {
 			randomUUID: () => "holder-real-null",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: {
+			{
 				environment: "production",
 				approvedBy: "alice@123",
 				backupRef: "backup-abc",
 				locales: ["en"],
 			},
-			deps,
-		});
+			bag,
+		);
 
 		expect(result).toMatchObject({ ok: false, code: "staging", exitCode: 1 });
 		expect(result.ok === false && result.message).toMatch(/staging hard gate/i);
@@ -671,7 +724,7 @@ describe("runApply", () => {
 		const mig = approvedDestructiveLegacyMigration();
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
 		const applyOp = vi.fn();
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: emptyContentClient(),
 			applyOp,
@@ -689,17 +742,17 @@ describe("runApply", () => {
 			randomUUID: () => "holder-real-mismatch",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: {
+			{
 				environment: "production",
 				approvedBy: "alice@123",
 				backupRef: "backup-abc",
 				locales: ["en"],
 			},
-			deps,
-		});
+			bag,
+		);
 
 		expect(result).toMatchObject({ ok: false, code: "staging", exitCode: 1 });
 		expect(result.ok === false && result.message).toMatch(/checksum mismatch|staging hard gate/i);
@@ -735,7 +788,7 @@ describe("runApply", () => {
 				message: "backup-ref required",
 			},
 		];
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
@@ -744,17 +797,17 @@ describe("runApply", () => {
 			randomUUID: () => "holder-no-backup",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: {
+			{
 				environment: "local",
 				locales: ["en"],
 				approvedBy: "alice@123",
 				// no backupRef
 			},
-			deps,
-		});
+			bag,
+		);
 
 		expect(result).toMatchObject({ ok: false, code: "usage", exitCode: 1 });
 		expect(result.ok === false && result.message).toMatch(/backup-ref required/i);
@@ -773,7 +826,7 @@ describe("runApply", () => {
 		);
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
 		const applyOp = vi.fn();
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
@@ -785,12 +838,12 @@ describe("runApply", () => {
 			randomUUID: () => "holder-needs-data",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: { environment: "local", locales: ["en"] },
-			deps,
-		});
+			{ environment: "local", locales: ["en"] },
+			bag,
+		);
 
 		expect(result).toMatchObject({ ok: false, code: "needs-data", exitCode: 1 });
 		expect(applyOp).not.toHaveBeenCalled();
@@ -830,7 +883,7 @@ describe("runApply", () => {
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
 		const applyOp = vi.fn();
 		const runBackfillStep = vi.fn();
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
@@ -843,12 +896,12 @@ describe("runApply", () => {
 			randomUUID: () => "holder-backed",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: { environment: "local", locales: ["en"] },
-			deps,
-		});
+			{ environment: "local", locales: ["en"] },
+			bag,
+		);
 
 		expect(result).toMatchObject({ ok: false, code: "needs-data", exitCode: 1 });
 		expect(applyOp).not.toHaveBeenCalled();
@@ -914,7 +967,7 @@ describe("runApply", () => {
 				errors: [],
 			};
 		});
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {
 				GET: vi.fn(async () => ({
@@ -951,12 +1004,12 @@ describe("runApply", () => {
 			randomUUID: () => "holder-b1-order",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: { environment: "local", locales: ["en"] },
-			deps,
-		});
+			{ environment: "local", locales: ["en"] },
+			bag,
+		);
 
 		expect(result.ok).toBe(true);
 		expect(order).toEqual([
@@ -1007,7 +1060,7 @@ describe("runApply", () => {
 				errors: [],
 			};
 		});
-		const deps: ApplyDeps = {
+		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
@@ -1039,12 +1092,12 @@ describe("runApply", () => {
 			randomUUID: () => "holder-order",
 		};
 
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: { environment: "local", locales: ["en", "fr"] },
-			deps,
-		});
+			{ environment: "local", locales: ["en", "fr"] },
+			bag,
+		);
 
 		expect(result.ok).toBe(true);
 		expect(order).toEqual(["op", "backfill"]);
@@ -1076,18 +1129,18 @@ describe("runApply", () => {
 			heldBy: null,
 			fenceToken: 0,
 		};
-		const result = await runApply({
-			migrations: [mig],
+		const result = await applySession(
+			[mig],
 			snapshot,
-			options: { environment: "local", locales: ["en"] },
-			deps: {
+			{ environment: "local", locales: ["en"] },
+			{
 				plugin: createMockPlugin(state),
 				client: {} as never,
 				applyOp: async () => ({ alreadyHeld: false, wrote: true }),
 				fetchLiveNormalized: async () => emptyLiveFromSnapshot(snapshot),
 				randomUUID: () => "holder-c",
 			},
-		});
+		);
 		expect(result).toMatchObject({ ok: false, code: "checksum", exitCode: 1 });
 		expect(state.heldBy).toBeNull();
 	});

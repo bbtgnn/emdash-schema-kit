@@ -1,5 +1,5 @@
 import type { MigrationDocument } from "@bbtgnn/emdash-schema-kit-core";
-import { runApply } from "../apply/apply-engine.js";
+import { createApplySession } from "../apply/apply-engine.js";
 import { fetchLiveNormalized } from "../apply/fetch-live.js";
 import { applyOp } from "../apply/op-apply.js";
 import { isProductionEnvironment } from "../apply/staging-rehearsal.js";
@@ -120,9 +120,7 @@ export async function runMigrate(options: RunMigrateOptions): Promise<MigrateRes
 		};
 	}
 
-	return runApply({
-		migrations,
-		snapshot,
+	const session = createApplySession({
 		options: {
 			environment: auth.environment,
 			locales,
@@ -137,7 +135,7 @@ export async function runMigrate(options: RunMigrateOptions): Promise<MigrateRes
 			...(options.approvedBy !== undefined ? { approvedBy: options.approvedBy } : {}),
 			...(backupRef !== undefined ? { backupRef } : {}),
 		},
-		deps: {
+		ports: {
 			plugin,
 			client,
 			applyOp,
@@ -145,4 +143,5 @@ export async function runMigrate(options: RunMigrateOptions): Promise<MigrateRes
 			...(stagingLedger !== undefined ? { stagingLedger } : {}),
 		},
 	});
+	return session.apply(migrations, snapshot);
 }

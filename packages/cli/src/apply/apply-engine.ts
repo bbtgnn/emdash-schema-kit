@@ -1,12 +1,7 @@
 import { randomUUID as nodeRandomUUID } from "node:crypto";
 import { resolve as resolvePath } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { MigrationDocument, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
-import { createBackfillContentClient as defaultCreateBackfillContentClient } from "../backfill/content-client.js";
-import { createBackfillExecutor } from "../backfill/executors/create.js";
-import { createPluginBackfillCheckpointStore } from "../backfill/plugin-checkpoint-store.js";
-import { assertDataPrecondition as defaultAssertDataPrecondition } from "../backfill/precondition.js";
-import { runBackfillStep as defaultRunBackfillStep } from "../backfill/runner.js";
+import type { MigrationDocument, SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
 import type { BackfillCtx } from "../backfill/types.js";
 import { resolveIdempotencyEnabled } from "../idempotency/resolve.js";
 import type { MigrationRecord, PluginClient, StepRecord } from "../plugin/plugin-client.js";
@@ -18,9 +13,16 @@ import {
 	formatApprovalRequiredStderr,
 	type P03CheckFailure,
 } from "./destructive-gate.js";
+import { runMigrationPhases } from "./phase-runner.js";
 import { isProductionEnvironment } from "./staging-rehearsal.js";
-import type { ApplyDeps, ApplyEngineOptions, ApplyResult, RunApplyInput } from "./types.js";
-import { BACKFILL_LEDGER_STEP_BASE } from "./types.js";
+import type {
+	ApplyEngineOptions,
+	ApplyResult,
+	ApplySession,
+	ApplySessionHooks,
+	ApplySessionPorts,
+	CreateApplySessionInput,
+} from "./types.js";
 
 const DEFAULT_WAIT_MS = 60_000;
 const DEFAULT_RENEW_EVERY_MS = 60_000;
@@ -54,21 +56,6 @@ function isDoneStep(status: StepRecord["status"]): boolean {
 
 function migrationHasNeedsData(migration: MigrationDocument): boolean {
 	return migration.ops.some((op) => op.class === "needs-data-migration");
-}
-
-/** Expand-phase ops must run before backfills (create-time constraints + copy into new slug). */
-function isExpandSchemaOp(op: MigrationOp): boolean {
-	return (
-		op.op === "createField" ||
-		op.op === "createCollection" ||
-		op.op === "createBlockType" ||
-		op.op === "createBlockTypeVersion"
-	);
-}
-
-/** Activate before content migrateBlocks backfills (B1 / EmDash playbook). */
-function isPreBackfillSchemaOp(op: MigrationOp): boolean {
-	return op.op === "activateBlockTypeVersion";
 }
 
 function migrationIsDestructive(migration: MigrationDocument): boolean {
@@ -157,10 +144,10 @@ async function acquireWithOptionalWait(
 	holderId: string,
 	ttlMs: number,
 	options: ApplyEngineOptions,
-	deps: ApplyDeps,
+	hooks: ApplySessionHooks,
 ): Promise<{ ok: true; fenceToken: number } | { ok: false; result: ApplyResult }> {
-	const now = deps.now ?? Date.now;
-	const sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+	const now = hooks.now ?? Date.now;
+	const sleep = hooks.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 	const deadline = now() + (options.waitMs ?? DEFAULT_WAIT_MS);
 
 	for (;;) {
@@ -201,15 +188,6 @@ async function maybeRenew(
 	return now();
 }
 
-function formatDraftPreservedLine(entry: {
-	collection: string;
-	id: string;
-	locale?: string;
-}): string {
-	const localePart = entry.locale ? ` locale=${entry.locale}` : "";
-	return `backfill-report: draft-preserved ${entry.collection}/${entry.id}${localePart}`;
-}
-
 function defaultLoadCustomModule(
 	kitRoot: string | undefined,
 ): BackfillCtx["loadCustomModule"] | undefined {
@@ -220,21 +198,19 @@ function defaultLoadCustomModule(
 	};
 }
 
-/**
- * Apply algorithm §7: lock, checksum, baseline, P-03 destructive gate,
- * backfills → dataPreconditions → schema ops, ledger, drift.
- */
-export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
-	const { migrations, snapshot, options, deps } = input;
-	const holderId = options.holderId ?? (deps.randomUUID ?? nodeRandomUUID)();
+async function applyWithSession(
+	migrations: MigrationDocument[],
+	snapshot: SnapshotDocument,
+	options: ApplyEngineOptions,
+	ports: ApplySessionPorts,
+	hooks: ApplySessionHooks,
+): Promise<ApplyResult> {
+	const holderId = options.holderId ?? (hooks.randomUUID ?? nodeRandomUUID)();
 	const ttlMs = options.lockTtlMs ?? DEFAULT_LOCK_TTL_MS;
 	const renewEveryMs = options.renewEveryMs ?? DEFAULT_RENEW_EVERY_MS;
-	const now = deps.now ?? Date.now;
+	const now = hooks.now ?? Date.now;
 	const messages: string[] = [];
-	const evaluateP03 = deps.evaluateP03 ?? defaultEvaluateP03;
-	const runBackfill = deps.runBackfillStep ?? defaultRunBackfillStep;
-	const assertPrecondition = deps.assertDataPrecondition ?? defaultAssertDataPrecondition;
-	const createContent = deps.createBackfillContentClient ?? defaultCreateBackfillContentClient;
+	const evaluateP03 = hooks.evaluateP03 ?? defaultEvaluateP03;
 	if (!options.locales || options.locales.length === 0) {
 		return fail(
 			"usage",
@@ -244,21 +220,33 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 	}
 	const locales = options.locales;
 	const isProduction = isProductionEnvironment(options.environment);
-	const loadCustomModule = deps.loadCustomModule ?? defaultLoadCustomModule(options.kitRoot);
+	const loadCustomModule = hooks.loadCustomModule ?? defaultLoadCustomModule(options.kitRoot);
 	const idempotencyEnabled = resolveIdempotencyEnabled(
 		options.idempotencyKeys !== undefined
 			? { idempotencyKeys: options.idempotencyKeys }
 			: undefined,
 	);
 
-	const lock = await acquireWithOptionalWait(deps.plugin, holderId, ttlMs, options, deps);
+	const lock = await acquireWithOptionalWait(ports.plugin, holderId, ttlMs, options, hooks);
 	if (!lock.ok) return lock.result;
 
 	const fenceToken = lock.fenceToken;
 	let lastRenewAt = now();
 
+	const renewLock = async () => {
+		lastRenewAt = await maybeRenew(
+			ports.plugin,
+			holderId,
+			fenceToken,
+			ttlMs,
+			lastRenewAt,
+			renewEveryMs,
+			now,
+		);
+	};
+
 	try {
-		const ledgerRes = await deps.plugin.ledgerGet({ environment: options.environment });
+		const ledgerRes = await ports.plugin.ledgerGet({ environment: options.environment });
 		if (!ledgerRes.ok) {
 			return fail("plugin", ledgerRes.error.message, 1, [ledgerRes.error.message]);
 		}
@@ -271,19 +259,11 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 			return fail("checksum", gate.errors[0] ?? "Checksum gate failed", 1, gate.errors);
 		}
 
-		if (shouldBaseline(ledgerMigrations, await deps.fetchLiveNormalized(), snapshot)) {
+		if (shouldBaseline(ledgerMigrations, await ports.fetchLiveNormalized(), snapshot)) {
 			const baselinedMigrationIds: string[] = [];
 			for (const migration of migrations) {
-				lastRenewAt = await maybeRenew(
-					deps.plugin,
-					holderId,
-					fenceToken,
-					ttlMs,
-					lastRenewAt,
-					renewEveryMs,
-					now,
-				);
-				const recorded = await deps.plugin.ledgerRecordMigration({
+				await renewLock();
+				const recorded = await ports.plugin.ledgerRecordMigration({
 					fenceToken,
 					id: migration.id,
 					checksum: migration.checksum,
@@ -297,7 +277,7 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 			}
 			messages.push(`Baselined ${baselinedMigrationIds.length} migration(s)`);
 
-			const live = await deps.fetchLiveNormalized();
+			const live = await ports.fetchLiveNormalized();
 			if (!schemasEqualIgnoringRelations(live, snapshot)) {
 				return fail("drift", "Live schema does not match committed snapshot after baseline", 1);
 			}
@@ -347,8 +327,8 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 					backupRef: resolveBackupRef(options) ?? null,
 					isProduction,
 					targetLedger: ledgerMigrations,
-					...(deps.stagingLedger !== undefined ? { stagingLedger: deps.stagingLedger } : {}),
-					deps: { schemaClient: deps.client },
+					...(ports.stagingLedger !== undefined ? { stagingLedger: ports.stagingLedger } : {}),
+					deps: { schemaClient: ports.client },
 				});
 
 				const decision = decideDestructiveGate(migration.id, p03, options, isProduction);
@@ -361,267 +341,27 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 				};
 			}
 
-			const contentClient = createContent(deps.client);
-			const backfillMode = options.backfillMode ?? "http";
-			const backfillExecutor = createBackfillExecutor({
-				mode: backfillMode,
-				...(options.backfillPageSize !== undefined ? { pageSize: options.backfillPageSize } : {}),
-				...(options.backfillConcurrency !== undefined
-					? { concurrency: options.backfillConcurrency }
-					: {}),
-			});
-			const checkpointStore =
-				backfillMode === "batched"
-					? createPluginBackfillCheckpointStore(deps.plugin, fenceToken)
-					: undefined;
-			const backfillCtxBase: BackfillCtx = {
+			const phaseFail = await runMigrationPhases({
+				migration,
+				fenceToken,
+				environment: options.environment,
 				locales,
-				content: contentClient,
-				executor: backfillExecutor,
+				options,
 				idempotencyEnabled,
-				...(loadCustomModule !== undefined ? { loadCustomModule } : {}),
-				...(deps.sleep !== undefined ? { sleep: deps.sleep } : {}),
-				...(options.backfillPageSize !== undefined ? { pageSize: options.backfillPageSize } : {}),
-				...(options.backfillConcurrency !== undefined
-					? { concurrency: options.backfillConcurrency }
-					: {}),
-				...(checkpointStore !== undefined ? { checkpointStore } : {}),
-				resolveBlockTypeCurrentVersion: async (slug) => {
-					const get = await deps.client.GET("/_emdash/api/schema/block-types/{slug}", {
-						params: { path: { slug } },
-					});
-					if (get.error || !get.data) return null;
-					const data = get.data as unknown as {
-						data?: { item?: { currentVersion?: number }; currentVersion?: number };
-						item?: { currentVersion?: number };
-						currentVersion?: number;
-					};
-					const payload = data.data ?? data;
-					const item = payload.item ?? payload;
-					return typeof item.currentVersion === "number" ? item.currentVersion : null;
-				},
-			};
+				doneSteps,
+				stepKey,
+				messages,
+				plugin: ports.plugin,
+				client: ports.client,
+				applyOp: ports.applyOp,
+				hooks,
+				loadCustomModule,
+				renewLock,
+				fail,
+			});
+			if (phaseFail) return phaseFail;
 
-			const applySchemaOpAt = async (i: number): Promise<ApplyResult | null> => {
-				if (doneSteps.has(stepKey(migration.id, i))) {
-					return null;
-				}
-
-				lastRenewAt = await maybeRenew(
-					deps.plugin,
-					holderId,
-					fenceToken,
-					ttlMs,
-					lastRenewAt,
-					renewEveryMs,
-					now,
-				);
-
-				const op = migration.ops[i];
-				if (!op) return null;
-				try {
-					if (op.op === "createRelation") {
-						const skipped = await deps.plugin.ledgerRecordStep({
-							fenceToken,
-							migrationId: migration.id,
-							stepIndex: i,
-							status: "skipped",
-							lastError: "createRelation has no public REST",
-						});
-						if (!skipped.ok) {
-							return fail("plugin", skipped.error.message, 1, [skipped.error.message]);
-						}
-						doneSteps.add(stepKey(migration.id, i));
-						return null;
-					}
-
-					await deps.applyOp(op, deps.client, {
-						migrationId: migration.id,
-						stepIndex: i,
-						idempotencyEnabled,
-					});
-					const recorded = await deps.plugin.ledgerRecordStep({
-						fenceToken,
-						migrationId: migration.id,
-						stepIndex: i,
-						status: "applied",
-					});
-					if (!recorded.ok) {
-						return fail("plugin", recorded.error.message, 1, [recorded.error.message]);
-					}
-					doneSteps.add(stepKey(migration.id, i));
-					return null;
-				} catch (err) {
-					const message = err instanceof Error ? err.message : String(err);
-					await deps.plugin.ledgerRecordStep({
-						fenceToken,
-						migrationId: migration.id,
-						stepIndex: i,
-						status: "failed",
-						lastError: message,
-					});
-					await deps.plugin.ledgerRecordMigration({
-						fenceToken,
-						id: migration.id,
-						checksum: migration.checksum,
-						status: "failed",
-						environment: options.environment,
-						lastError: message,
-					});
-					return fail("apply", `Migration ${migration.id} step ${i} failed: ${message}`, 1);
-				}
-			};
-
-			// Expand creates before backfills so replacement fields / inactive versions exist.
-			for (let i = 0; i < migration.ops.length; i++) {
-				const op = migration.ops[i];
-				if (!op || !isExpandSchemaOp(op)) continue;
-				const expandFail = await applySchemaOpAt(i);
-				if (expandFail) return expandFail;
-			}
-
-			// Activate before migrateBlocks backfills (renderer deploy is a separate human step).
-			for (let i = 0; i < migration.ops.length; i++) {
-				const op = migration.ops[i];
-				if (!op || !isPreBackfillSchemaOp(op)) continue;
-				const activateFail = await applySchemaOpAt(i);
-				if (activateFail) return activateFail;
-			}
-
-			const backfills = migration.backfills ?? [];
-			for (let i = 0; i < backfills.length; i++) {
-				const step = backfills[i];
-				if (!step) continue;
-				const backfillStepIndex = BACKFILL_LEDGER_STEP_BASE + i;
-				if (doneSteps.has(stepKey(migration.id, backfillStepIndex))) {
-					continue;
-				}
-
-				lastRenewAt = await maybeRenew(
-					deps.plugin,
-					holderId,
-					fenceToken,
-					ttlMs,
-					lastRenewAt,
-					renewEveryMs,
-					now,
-				);
-
-				try {
-					const backfillCtx: BackfillCtx = {
-						...backfillCtxBase,
-						checkpointKey: {
-							migrationId: migration.id,
-							stepIndex: backfillStepIndex,
-						},
-					};
-					const report = await runBackfill(step, backfillCtx);
-					for (const draft of report.preservedDrafts) {
-						messages.push(formatDraftPreservedLine(draft));
-					}
-					if (report.errors.length > 0) {
-						const message = report.errors.map((e) => `${e.id}: ${e.message}`).join("; ");
-						await deps.plugin.ledgerRecordStep({
-							fenceToken,
-							migrationId: migration.id,
-							stepIndex: backfillStepIndex,
-							status: "failed",
-							lastError: message,
-						});
-						await deps.plugin.ledgerRecordMigration({
-							fenceToken,
-							id: migration.id,
-							checksum: migration.checksum,
-							status: "failed",
-							environment: options.environment,
-							lastError: message,
-						});
-						return fail(
-							"apply",
-							`Migration ${migration.id} backfill ${step.id} failed: ${message}`,
-							1,
-						);
-					}
-
-					const recorded = await deps.plugin.ledgerRecordStep({
-						fenceToken,
-						migrationId: migration.id,
-						stepIndex: backfillStepIndex,
-						status: "applied",
-					});
-					if (!recorded.ok) {
-						return fail("plugin", recorded.error.message, 1, [recorded.error.message]);
-					}
-					doneSteps.add(stepKey(migration.id, backfillStepIndex));
-				} catch (err) {
-					const message = err instanceof Error ? err.message : String(err);
-					await deps.plugin.ledgerRecordStep({
-						fenceToken,
-						migrationId: migration.id,
-						stepIndex: backfillStepIndex,
-						status: "failed",
-						lastError: message,
-					});
-					await deps.plugin.ledgerRecordMigration({
-						fenceToken,
-						id: migration.id,
-						checksum: migration.checksum,
-						status: "failed",
-						environment: options.environment,
-						lastError: message,
-					});
-					return fail(
-						"apply",
-						`Migration ${migration.id} backfill ${step.id} failed: ${message}`,
-						1,
-					);
-				}
-			}
-
-			const dataPreconditions = migration.dataPreconditions ?? [];
-			for (const pre of dataPreconditions) {
-				lastRenewAt = await maybeRenew(
-					deps.plugin,
-					holderId,
-					fenceToken,
-					ttlMs,
-					lastRenewAt,
-					renewEveryMs,
-					now,
-				);
-				const preResult = await assertPrecondition(pre, {
-					locales,
-					content: {
-						listContent: (params) => contentClient.listContent(params),
-						getContent: (params) => contentClient.getContent(params),
-					},
-				});
-				if (!preResult.ok) {
-					const message = preResult.message;
-					await deps.plugin.ledgerRecordMigration({
-						fenceToken,
-						id: migration.id,
-						checksum: migration.checksum,
-						status: "failed",
-						environment: options.environment,
-						lastError: message,
-					});
-					return fail(
-						"apply",
-						`Migration ${migration.id} data precondition ${pre.id} failed: ${message}`,
-						1,
-					);
-				}
-			}
-
-			for (let i = 0; i < migration.ops.length; i++) {
-				const op = migration.ops[i];
-				if (!op || isExpandSchemaOp(op) || isPreBackfillSchemaOp(op)) continue;
-				const restFail = await applySchemaOpAt(i);
-				if (restFail) return restFail;
-			}
-
-			const recordedMig = await deps.plugin.ledgerRecordMigration({
+			const recordedMig = await ports.plugin.ledgerRecordMigration({
 				fenceToken,
 				id: migration.id,
 				checksum: migration.checksum,
@@ -641,7 +381,7 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 			messages.push(`Applied ${migration.id}`);
 		}
 
-		const live = await deps.fetchLiveNormalized();
+		const live = await ports.fetchLiveNormalized();
 		if (!schemasEqualIgnoringRelations(live, snapshot)) {
 			return fail("drift", "Live schema does not match committed snapshot after migrate", 1);
 		}
@@ -655,6 +395,19 @@ export async function runApply(input: RunApplyInput): Promise<ApplyResult> {
 			exitCode: 0,
 		};
 	} finally {
-		await deps.plugin.lockRelease({ holderId, fenceToken }).catch(() => undefined);
+		await ports.plugin.lockRelease({ holderId, fenceToken }).catch(() => undefined);
 	}
+}
+
+/**
+ * Deep apply module: lock, checksum, baseline, P-03, PhaseRunner, ledger, drift.
+ * Callers learn `session.apply(migrations, snapshot)` — not lock/phase/P-03 injectables.
+ */
+export function createApplySession(input: CreateApplySessionInput): ApplySession {
+	const hooks = input.hooks ?? {};
+	return {
+		apply(migrations, snapshot) {
+			return applyWithSession(migrations, snapshot, input.options, input.ports, hooks);
+		},
+	};
 }

@@ -81,7 +81,11 @@ export type ApplyEngineOptions = {
 	idempotencyKeys?: boolean;
 };
 
-export type ApplyDeps = {
+/**
+ * External ports for {@link ApplySession}. Production callers (`runMigrate`) supply only these.
+ * Lock/ledger live behind `plugin`; schema writes behind `applyOp` + `client`.
+ */
+export type ApplySessionPorts = {
 	plugin: PluginClient;
 	client: SchemaKitClient;
 	applyOp: (
@@ -92,29 +96,36 @@ export type ApplyDeps = {
 	fetchLiveNormalized: () => Promise<import("@bbtgnn/emdash-schema-kit-core").NormalizedSchema>;
 	/** Staging ledger rows for production rehearsal; null = unavailable. */
 	stagingLedger?: MigrationRecord[] | null;
-	/** Override P-03 evaluation (tests); default evaluateP03. */
+};
+
+/**
+ * Internal test/clock hooks for {@link ApplySession}. Not part of the production interface —
+ * hide P-03 / backfill / precondition wiring unless a test substitutes them.
+ */
+export type ApplySessionHooks = {
 	evaluateP03?: (ctx: EvaluateP03Context) => Promise<EvaluateP03Result>;
-	/** Override backfill runner (tests); default runBackfillStep. */
 	runBackfillStep?: (step: BackfillStep, ctx: BackfillCtx) => Promise<BackfillReport>;
-	/** Override data precondition scanner (tests); default assertDataPrecondition. */
 	assertDataPrecondition?: (
 		pre: DataPrecondition,
 		ctx: PreconditionCtx,
 	) => Promise<PreconditionResult>;
-	/** Override content client used by backfills/preconditions (tests). */
 	createBackfillContentClient?: (client: SchemaKitClient) => BackfillContentClient;
-	/** Override custom module loader for kind:"custom" backfills. */
 	loadCustomModule?: BackfillCtx["loadCustomModule"];
 	now?: () => number;
 	randomUUID?: () => string;
 	sleep?: (ms: number) => Promise<void>;
 };
 
-export type RunApplyInput = {
-	migrations: MigrationDocument[];
-	snapshot: SnapshotDocument;
+/** Deep apply module: one `apply` entry point over lock → gates → phases → drift. */
+export type ApplySession = {
+	apply(migrations: MigrationDocument[], snapshot: SnapshotDocument): Promise<ApplyResult>;
+};
+
+export type CreateApplySessionInput = {
 	options: ApplyEngineOptions;
-	deps: ApplyDeps;
+	ports: ApplySessionPorts;
+	/** @internal Prefer real gates/runners in tests when fixtures allow. */
+	hooks?: ApplySessionHooks;
 };
 
 /** Ledger stepIndex base for backfill steps (ops keep 0..n-1). */
