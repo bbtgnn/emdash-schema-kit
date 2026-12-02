@@ -92,7 +92,7 @@ packages/cli/src/
 │   ├── expand-prereq.ts             # NEW
 │   ├── definitions-absent.ts        # NEW
 │   ├── staging-rehearsal.ts         # NEW
-│   ├── op-apply.ts                  # deleteField / deleteCollection
+│   ├── idempotent-schema-writer.ts  # deleteField / deleteCollection
 │   ├── apply-engine.ts              # §7.5 gate + exit 3 + ledger evidence
 │   └── types.ts                     # exit 3, approval-required, options flags
 ├── migrate/
@@ -112,7 +112,7 @@ packages/cli/tests/
 │   ├── destructive-gate.test.ts     # matrix each P-03 fail/pass
 │   ├── expand-prereq.test.ts
 │   ├── staging-rehearsal.test.ts
-│   ├── op-apply-delete.test.ts
+│   ├── idempotent-schema-writer-delete.test.ts
 │   └── apply-engine.test.ts         # extend: auto / approval-required / approved-by / prod staging
 ├── plan/
 │   └── render-plan-markdown.test.ts # locale impact table
