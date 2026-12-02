@@ -1,6 +1,7 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import type { BackfillCheckpoint } from "../checkpoint.js";
-import { emptyReport, isRunModule, processEntry } from "../process-entry.js";
+import { tryHandlesEnumeration } from "../handles-enumeration.js";
+import { emptyReport, processEntry } from "../process-entry.js";
 import type { BackfillCtx, BackfillRunner, BackfillReport } from "../types.js";
 
 const DEFAULT_PAGE_SIZE = 100;
@@ -87,31 +88,7 @@ export class BatchedBackfillRunner implements BackfillRunner {
 		const concurrency =
 			ctx.concurrency && ctx.concurrency > 0 ? ctx.concurrency : this.#concurrency;
 
-		if (step.kind === "custom" && step.handlesEnumeration) {
-			if (!step.module || !ctx.loadCustomModule) {
-				report.errors.push({
-					id: step.id,
-					message: "custom handlesEnumeration requires module + loadCustomModule",
-				});
-				return report;
-			}
-			const mod = await ctx.loadCustomModule(step.module);
-			if (!isRunModule(mod)) {
-				report.errors.push({
-					id: step.id,
-					message: "handlesEnumeration custom module must export run(ctx)",
-				});
-				return report;
-			}
-			await mod.run({
-				content: ctx.content,
-				locales: ctx.locales,
-				collection: step.collection,
-				step,
-				report,
-			});
-			return report;
-		}
+		if (await tryHandlesEnumeration(step, ctx, report)) return report;
 
 		const store = ctx.checkpointStore;
 		const key = ctx.checkpointKey;
