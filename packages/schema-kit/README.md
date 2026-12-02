@@ -6,15 +6,4 @@ Umbrella package for EmDash schema-kit: **core** DSL, **CLI** (`schema-kit` bin)
 pnpm add @bbtgnn/emdash-schema-kit
 ```
 
-```ts
-import { buildFromDefinitions } from "@bbtgnn/emdash-schema-kit";
-import schemaKit from "@bbtgnn/emdash-schema-kit/plugin";
-
-emdash({ sandboxed: [schemaKit] });
-```
-
-```bash
-pnpm exec schema-kit check --local --root <kit-root>
-```
-
-Individual packages (`@bbtgnn/emdash-schema-kit-core`, `-cli`, `-plugin`, `-openapi`) remain available for advanced installs. See the [repo README](https://github.com/bbtgnn/emdash-schema-kit).
+Install, wire a site, and run your first migration from the [repo README](https://github.com/bbtgnn/emdash-schema-kit) and [`docs/getting-started.md`](https://github.com/bbtgnn/emdash-schema-kit/blob/main/docs/getting-started.md). Individual packages (`@bbtgnn/emdash-schema-kit-core`, `-cli`, `-plugin`, `-openapi`) remain available for advanced installs.
