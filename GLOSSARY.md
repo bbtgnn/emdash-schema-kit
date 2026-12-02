@@ -37,7 +37,6 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 |------|---------|
 | **IsoNormalize** | Pure isomorphic module (`packages/core/src/iso`, export `@bbtgnn/emdash-schema-kit-core/iso`): live→NormalizedSchema, canonical JSON, ordered snapshot body equality. No hashing, no I/O, no Node APIs. CLI imports the package export; plugin drift bundles the same sources via relative import (A-09). |
 | **ChecksumAdapter** | Environment-specific SHA-256 of canonical JSON (`sha256:` + hex). Core uses Node `crypto` (sync); plugin uses Web Crypto (async). Two adapters justify the seam; hashing stays out of IsoNormalize. |
-| **ComparableSchema** | Plugin drift alias for NormalizedSchema (collections-scoped live compare; blockTypes often empty). |
 
 ## Generate pipeline
 
