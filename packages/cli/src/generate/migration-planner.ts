@@ -50,6 +50,8 @@ export type MigrationPlannerInput = {
 	confirmedAt?: string;
 	/** Earlier local migrations for `expandsFrom` (caller loads from FS). */
 	earlierMigrations?: ExpandPrereqMigration[];
+	/** When true, emit a WIP migration (`wip: true` on the body). */
+	wip?: boolean;
 };
 
 export type MigrationPlanResult =
@@ -122,6 +124,7 @@ export function planMigrationGenerate(input: MigrationPlannerInput): MigrationPl
 			ops: [],
 			backfills: backfillsIn,
 			...(dataPreconditionsIn.length > 0 ? { dataPreconditions: dataPreconditionsIn } : {}),
+			...(input.wip === true ? { wip: true } : {}),
 		});
 		return {
 			status: "ready",
@@ -250,6 +253,7 @@ export function planMigrationGenerate(input: MigrationPlannerInput): MigrationPl
 		...(expandsFrom.length > 0 ? { expandsFrom } : {}),
 		...(backfills.length > 0 ? { backfills } : {}),
 		...(dataPreconditions.length > 0 ? { dataPreconditions } : {}),
+		...(input.wip === true ? { wip: true } : {}),
 	});
 
 	return {

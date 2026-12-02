@@ -77,6 +77,30 @@ describe("assessLocalKitIntegrity", () => {
 		expect(assessLocalKitIntegrity(kit)).toEqual({ ok: true });
 	});
 
+	it("emits a soft notice when a WIP migration is present", () => {
+		const from = emptySnapshot();
+		const to = postsSnapshot();
+		const plan = planMigration(from, to);
+		const migration = buildMigration({
+			id: "20260601121000_wip",
+			from,
+			to,
+			ops: plan.ops,
+			wip: true,
+		});
+		const kit: LocalKitState = {
+			committed: to,
+			definitions: { ok: true, snapshot: to },
+			migrations: [migration],
+			seedExtras: {},
+			seed: { ok: true, value: emitSeed(to) },
+		};
+		const result = assessLocalKitIntegrity(kit);
+		expect(result.ok).toBe(true);
+		expect(result.notices?.some((n) => n.includes("WIP migration present"))).toBe(true);
+		expect(result.notices?.some((n) => n.includes("20260601121000_wip"))).toBe(true);
+	});
+
 	it("fails when committed snapshot is missing", () => {
 		const result = assessLocalKitIntegrity({
 			committed: null,

@@ -94,14 +94,28 @@ export function assessLocalKitIntegrity(kitState: LocalKitState): CheckLocalResu
 	const notices: string[] = [];
 	const { committed, migrations } = kitState;
 
+	const wipIds = migrations.filter((m) => m.wip === true).map((m) => m.id);
+	if (wipIds.length === 1) {
+		notices.push(
+			`WIP migration present (${wipIds[0]}); run \`schema-kit finalize\` before a normal generate, or \`schema-kit generate --wip\` to rewrite.`,
+		);
+	} else if (wipIds.length > 1) {
+		notices.push(`Multiple WIP migrations present (${wipIds.join(", ")}); keep at most one.`);
+	}
+
 	if (!committed) {
 		if (!kitState.definitions.ok) {
 			return {
 				ok: false,
 				errors: [kitState.definitions.error, "Missing committed schema/snapshot.json"],
+				...(notices.length > 0 ? { notices } : {}),
 			};
 		}
-		return { ok: false, errors: ["Missing committed schema/snapshot.json"] };
+		return {
+			ok: false,
+			errors: ["Missing committed schema/snapshot.json"],
+			...(notices.length > 0 ? { notices } : {}),
+		};
 	}
 
 	if (!kitState.definitions.ok) {
