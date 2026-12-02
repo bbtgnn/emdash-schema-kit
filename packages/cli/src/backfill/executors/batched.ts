@@ -67,7 +67,7 @@ function snapshotCheckpoint(
 
 /**
  * Concurrent BackfillRunner adapter with page-granular checkpoints (large-site mode).
- * Still uses BackfillContentClient REST — not ORM (A-01/A-03).
+ * Still uses ContentPort REST — not ORM (A-01/A-03).
  */
 export class BatchedBackfillRunner implements BackfillRunner {
 	readonly mode = "batched" as const;

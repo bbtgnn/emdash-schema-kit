@@ -1,7 +1,7 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { createBackfillRunner } from "../../src/backfill/runner.js";
-import type { BackfillContentClient, BackfillCtx } from "../../src/backfill/types.js";
+import type { BackfillCtx, ContentPort } from "../../src/backfill/types.js";
 import type { ContentEntry } from "../../src/content/port.js";
 import { ContentHttpError } from "../../src/content/http-error.js";
 import type { ListContentPage } from "../../src/content/port.js";
@@ -17,7 +17,7 @@ function entry(
 	};
 }
 
-function makeContent(overrides: Partial<BackfillContentClient> = {}): BackfillContentClient {
+function makeContent(overrides: Partial<ContentPort> = {}): ContentPort {
 	return {
 		listContent: vi.fn(async () => ({ items: [] })),
 		getContent: vi.fn(async ({ id }) => entry({ id, data: {}, _rev: "r0" })),

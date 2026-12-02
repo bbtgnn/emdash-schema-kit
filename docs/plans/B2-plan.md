@@ -27,7 +27,7 @@ Do **not** reopen locked decisions. HTTP remains the **default** executor. “In
 
 - P-04 / P-05 unchanged: draft-aware publish; all locales; DB ids; always `_rev`; refs once per translation group; conflict retry; no `overrideLock` by default.
 - Support **all** `BackfillStep` kinds (`copy` \| `set` \| `map` \| `custom` \| `migrateBlocks`).
-- A-01/A-03: no direct table access; batched mode still uses documented content REST via `BackfillContentClient`.
+- A-01/A-03: no direct table access; batched mode still uses documented content REST via `ContentPort`.
 - Default executor = HTTP sequential (M7 behavior). Large-site mode is opt-in.
 - Mid-step checkpoints must survive process interrupt; resume must not skip unfinished work or violate ref-once-per-group.
 - No commit/push in this pass.

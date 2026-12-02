@@ -1,11 +1,11 @@
 import { resolve as resolvePath } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { MigrationDocument, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
-import { createBackfillContentClient as defaultCreateBackfillContentClient } from "../backfill/content-client.js";
 import { createBackfillRunner } from "../backfill/executors/create.js";
 import { createPluginBackfillCheckpointStore } from "../backfill/plugin-checkpoint-store.js";
 import { assertDataPrecondition as defaultAssertDataPrecondition } from "../backfill/precondition.js";
 import type { BackfillCtx } from "../backfill/types.js";
+import { createOpenApiContentPort } from "../content/openapi.js";
 import { resolveIdempotencyEnabled } from "../idempotency/resolve.js";
 import type { PluginClient } from "../plugin/plugin-client.js";
 import type {
@@ -134,7 +134,7 @@ export async function runPhases(
 	const loadCustomModule = hooks.loadCustomModule ?? defaultLoadCustomModule(options.kitRoot);
 
 	const assertPrecondition = hooks.assertDataPrecondition ?? defaultAssertDataPrecondition;
-	const createContent = hooks.createBackfillContentClient ?? defaultCreateBackfillContentClient;
+	const createContent = hooks.createContentPort ?? createOpenApiContentPort;
 
 	const contentClient = createContent(client);
 	const backfillMode = options.backfillMode ?? "http";

@@ -5,13 +5,9 @@ import type {
 	SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import type { PreconditionCtx, PreconditionResult } from "../backfill/precondition.js";
-import type {
-	BackfillContentClient,
-	BackfillCtx,
-	BackfillRunner,
-	BackfillRunnerMode,
-} from "../backfill/types.js";
+import type { BackfillCtx, BackfillRunner, BackfillRunnerMode } from "../backfill/types.js";
 import type { SchemaKitClient } from "../client.js";
+import type { ContentPort } from "../content/port.js";
 import type { MigrationRecord, PluginClient } from "../plugin/plugin-client.js";
 import type {
 	DestructiveGateDecision,
@@ -114,7 +110,7 @@ export type ApplySessionHooks = {
 		pre: DataPrecondition,
 		ctx: PreconditionCtx,
 	) => Promise<PreconditionResult>;
-	createBackfillContentClient?: (client: SchemaKitClient) => BackfillContentClient;
+	createContentPort?: (client: SchemaKitClient) => ContentPort;
 	loadCustomModule?: BackfillCtx["loadCustomModule"];
 	now?: () => number;
 	randomUUID?: () => string;

@@ -50,9 +50,6 @@ export type ContentPatch = {
 	migrateBlocks?: boolean;
 };
 
-/** Alias of {@link ContentPort} for backfill / ApplySession hook typing. */
-export type BackfillContentClient = ContentPort;
-
 export type CustomMapEntryModule = {
 	mapEntry: (
 		entry: ContentEntry,

@@ -2,14 +2,11 @@ import { describe, expect, it } from "vitest";
 import { createMemoryContentPort } from "../../src/content/memory.js";
 import { createOpenApiContentPort } from "../../src/content/openapi.js";
 import type { ContentPort } from "../../src/content/port.js";
-import { createBackfillContentClient } from "../../src/backfill/content-client.js";
 
 describe("ContentPort", () => {
-	it("OpenAPI factory and backfill wire-up share the ContentPort shape", () => {
+	it("OpenAPI adapter exposes the ContentPort shape", () => {
 		const fakeClient = {} as Parameters<typeof createOpenApiContentPort>[0];
 		const openApi: ContentPort = createOpenApiContentPort(fakeClient);
-		const backfill = createBackfillContentClient(fakeClient);
-		expect(Object.keys(openApi).sort()).toEqual(Object.keys(backfill).sort());
 		expect(openApi).toHaveProperty("listContent");
 		expect(openApi).toHaveProperty("getContent");
 		expect(openApi).toHaveProperty("updateContent");
