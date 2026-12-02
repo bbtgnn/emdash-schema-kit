@@ -58,7 +58,7 @@ Internally: diff → classify → rename resolution (if hints) → order.
 | `diffSnapshots(from, to)` | Structural diff of two snapshots (normalized bodies) |
 | `planMigration(from, to, options?)` | Diff + classify + order (+ optional hints) |
 | `buildMigration(input)` | Build `MigrationDocument` with checksum |
-| `serializeMigration(migration)` | Canonical JSON (same rules as snapshot) |
+| `serializeCanonical(value)` (IsoNormalize) | Canonical JSON for migrations/snapshots |
 | `checksumMigrationBody(bodyWithoutChecksum)` | `sha256:` + hex |
 | `applyOpsToSnapshot(snapshot, ops)` | Pure replay of **safe** schema ops onto a snapshot (for `check --local`) |
 | `emptySnapshot()` | Empty `SnapshotDocument` (no collections/blockTypes/relations) for replay start |

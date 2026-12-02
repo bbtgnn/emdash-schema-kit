@@ -40,7 +40,7 @@ Snapshot diff → classified ops → immutable checksummed migrations; `generate
 | `orderOps` | Deterministic ordering per M2-plan §3.3 |
 | `planMigration`, `PlanMigrationOptions`, `PlanMigrationResult` | Facade: `needsDataMigration` / `destructive` / `unsupported` / `renameCandidates` / `unresolvedRenames` separated |
 | `buildMigration`, `BuildMigrationInput`, `MigrationDocument`, `MigrationBody` | Envelope + `destructive` flag |
-| `checksumMigrationBody`, `serializeMigration` | Same canonical JSON rules as snapshot |
+| `checksumMigrationBody` | Uses IsoNormalize `serializeCanonical` (same rules as snapshot) |
 | `emptySnapshot`, `applyOpsToSnapshot` | Pure replay; rejects `needs-data-migration` / `unsupported` classes |
 | Op types: `MigrationOp`, `ClassifiedOp`, `OpClass`, `RenameHints`, `DeferredContractNote`, `UnsupportedChange`, `MigrationApproval` | |
 
