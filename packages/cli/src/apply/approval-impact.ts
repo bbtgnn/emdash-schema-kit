@@ -1,0 +1,81 @@
+import type { MigrationApproval } from "@bbtgnn/emdash-schema-kit-core";
+import type { DestructiveDeleteOp } from "./impact-counter.js";
+
+/** One row of `MigrationApproval.impact` (P-03 cover / max matching). */
+export type ApprovalImpactEntry = MigrationApproval["impact"][number];
+
+export type BindDeletesResult =
+	| {
+			ok: true;
+			bindings: Array<{
+				deleteIndex: number;
+				entryIndex: number;
+				entry: ApprovalImpactEntry;
+			}>;
+	  }
+	| { ok: false; unbound: { op: DestructiveDeleteOp; index: number } };
+
+/**
+ * Whether an approval.impact entry covers a destructive delete op (op + target).
+ * Shared by plan (display max) and DestructiveGate (P-03 approval bind).
+ */
+export function covers(entry: ApprovalImpactEntry, op: DestructiveDeleteOp): boolean {
+	if (entry.op !== op.op) return false;
+	if (op.op === "deleteField") {
+		return entry.target.collection === op.collectionSlug && entry.target.field === op.fieldSlug;
+	}
+	return entry.target.collection === op.collectionSlug && entry.target.field === undefined;
+}
+
+/**
+ * Approved max for a delete: prefer opIndex+cover, then cover-only. Non-exclusive
+ * (plan display); gate uses {@link bindDeletes} for exclusive assignment.
+ */
+export function resolveMax(
+	impact: ApprovalImpactEntry[] | undefined,
+	op: DestructiveDeleteOp,
+	opIndex: number,
+): number | undefined {
+	if (!impact?.length) return undefined;
+
+	const byIndex = impact.find((entry) => entry.opIndex === opIndex && covers(entry, op));
+	if (byIndex) return byIndex.maxNonEmptyValues;
+	const byTarget = impact.find((entry) => covers(entry, op));
+	return byTarget?.maxNonEmptyValues;
+}
+
+/**
+ * Exclusively bind each destructive delete to one unused approval.impact entry
+ * (opIndex+cover, then cover-only). Used by DestructiveGate P-03 approval check.
+ */
+export function bindDeletes(
+	deletes: Array<{ op: DestructiveDeleteOp; index: number }>,
+	impact: ApprovalImpactEntry[],
+): BindDeletesResult {
+	const used = new Set<number>();
+	const bindings: Array<{
+		deleteIndex: number;
+		entryIndex: number;
+		entry: ApprovalImpactEntry;
+	}> = [];
+
+	for (const { op, index } of deletes) {
+		let entryIndex = impact.findIndex(
+			(entry, i) => !used.has(i) && entry.opIndex === index && covers(entry, op),
+		);
+		if (entryIndex < 0) {
+			entryIndex = impact.findIndex((entry, i) => !used.has(i) && covers(entry, op));
+		}
+		if (entryIndex < 0) {
+			return { ok: false, unbound: { op, index } };
+		}
+		const entry = impact[entryIndex];
+		if (entry === undefined) {
+			return { ok: false, unbound: { op, index } };
+		}
+		used.add(entryIndex);
+		bindings.push({ deleteIndex: index, entryIndex, entry });
+	}
+
+	return { ok: true, bindings };
+}

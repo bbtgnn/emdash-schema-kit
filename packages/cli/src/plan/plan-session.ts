@@ -1,10 +1,10 @@
 import type {
-	MigrationApproval,
 	MigrationDocument,
 	MigrationOp,
 	OpClass,
 	SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
+import { resolveMax } from "../apply/approval-impact.js";
 import { countDestructiveImpact, type DestructiveDeleteOp } from "../apply/impact-counter.js";
 import type { ListContentClient } from "../content/port.js";
 import {
@@ -137,28 +137,6 @@ function impactTarget(op: DestructiveDeleteOp): string {
 	return op.op === "deleteField" ? `${op.collectionSlug}.${op.fieldSlug}` : op.collectionSlug;
 }
 
-function approvedMaxForOp(
-	approval: MigrationApproval | undefined,
-	op: DestructiveDeleteOp,
-	opIndex: number,
-): number | undefined {
-	const impact = approval?.impact;
-	if (!impact?.length) return undefined;
-
-	const covers = (entry: MigrationApproval["impact"][number]): boolean => {
-		if (entry.op !== op.op) return false;
-		if (op.op === "deleteField") {
-			return entry.target.collection === op.collectionSlug && entry.target.field === op.fieldSlug;
-		}
-		return entry.target.collection === op.collectionSlug && entry.target.field === undefined;
-	};
-
-	const byIndex = impact.find((entry) => entry.opIndex === opIndex && covers(entry));
-	if (byIndex) return byIndex.maxNonEmptyValues;
-	const byTarget = impact.find(covers);
-	return byTarget?.maxNonEmptyValues;
-}
-
 function summarizePending(migrations: MigrationDocument[]): PlanPendingMigration[] {
 	return migrations.map((m) => ({
 		id: m.id,
@@ -194,7 +172,7 @@ async function attachDestructiveImpacts(
 			if (!op || !isDestructiveDeleteOp(op)) continue;
 
 			const target = impactTarget(op);
-			const approvedMax = approvedMaxForOp(doc.approval, op, i);
+			const approvedMax = resolveMax(doc.approval?.impact, op, i);
 			try {
 				const counted = await countDestructiveImpact(op, locales, { content });
 				impacts.push({

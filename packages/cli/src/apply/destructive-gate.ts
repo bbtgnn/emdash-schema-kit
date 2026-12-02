@@ -1,5 +1,4 @@
 import type {
-	MigrationApproval,
 	MigrationDocument,
 	MigrationOp,
 	SnapshotDocument,
@@ -7,6 +6,7 @@ import type {
 import type { SchemaKitClient } from "../client.js";
 import type { ListContentClient } from "../content/port.js";
 import type { MigrationRecord } from "../plugin/plugin-client.js";
+import { bindDeletes } from "./approval-impact.js";
 import { assertDestructiveDeletesAbsentFromSnapshot } from "./definitions-absent.js";
 import { resolveExpandPrerequisites } from "./expand-prereq.js";
 import {
@@ -94,23 +94,13 @@ function destructiveOps(ops: MigrationOp[]): DestructiveDeleteOp[] {
 	);
 }
 
-function impactCoversOp(
-	impact: MigrationApproval["impact"][number],
-	op: DestructiveDeleteOp,
-): boolean {
-	if (impact.op !== op.op) return false;
-	if (op.op === "deleteField") {
-		return impact.target.collection === op.collectionSlug && impact.target.field === op.fieldSlug;
-	}
-	return impact.target.collection === op.collectionSlug && impact.target.field === undefined;
-}
-
 function checkApproval(migration: MigrationDocument): P03CheckResult {
 	const deletes = migration.ops
 		.map((op, index) => ({ op, index }))
 		.filter(
-			({ op }) =>
-				op.class === "destructive" && (op.op === "deleteField" || op.op === "deleteCollection"),
+			(row): row is { op: DestructiveDeleteOp; index: number } =>
+				row.op.class === "destructive" &&
+				(row.op.op === "deleteField" || row.op.op === "deleteCollection"),
 		);
 
 	if (deletes.length === 0) {
@@ -126,29 +116,18 @@ function checkApproval(migration: MigrationDocument): P03CheckResult {
 		};
 	}
 
-	const used = new Set<number>();
-	for (const { op, index } of deletes) {
-		const deleteOp = op as DestructiveDeleteOp;
-		let entryIndex = approval.impact.findIndex(
-			(entry, i) => !used.has(i) && entry.opIndex === index && impactCoversOp(entry, deleteOp),
-		);
-		if (entryIndex < 0) {
-			entryIndex = approval.impact.findIndex(
-				(entry, i) => !used.has(i) && impactCoversOp(entry, deleteOp),
-			);
-		}
-		if (entryIndex < 0) {
-			const target =
-				deleteOp.op === "deleteField"
-					? `${deleteOp.collectionSlug}.${deleteOp.fieldSlug}`
-					: deleteOp.collectionSlug;
-			return {
-				check: "approval",
-				status: "fail",
-				message: `approval.impact missing entry for ${deleteOp.op} ${target}`,
-			};
-		}
-		used.add(entryIndex);
+	const bound = bindDeletes(deletes, approval.impact);
+	if (!bound.ok) {
+		const deleteOp = bound.unbound.op;
+		const target =
+			deleteOp.op === "deleteField"
+				? `${deleteOp.collectionSlug}.${deleteOp.fieldSlug}`
+				: deleteOp.collectionSlug;
+		return {
+			check: "approval",
+			status: "fail",
+			message: `approval.impact missing entry for ${deleteOp.op} ${target}`,
+		};
 	}
 
 	return {
