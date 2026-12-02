@@ -1,265 +1,21 @@
-import type {
-	MigrationApproval,
-	MigrationDocument,
-	MigrationOp,
-	OpClass,
-} from "@bbtgnn/emdash-schema-kit-core";
 import { fetchLiveNormalized } from "../apply/fetch-live.js";
-import { countDestructiveImpact, type DestructiveDeleteOp } from "../apply/impact-counter.js";
 import { createSchemaKitClient } from "../client.js";
 import { createOpenApiContentPort } from "../content/openapi.js";
-import type { ListContentClient } from "../content/port.js";
 import { resolveAuth } from "../env/resolve-auth.js";
-import { type ResolvedLocales, resolveLocales } from "../env/resolve-locales.js";
+import { resolveLocales } from "../env/resolve-locales.js";
 import { resolvePaths } from "../fs/paths.js";
 import { readSnapshot } from "../fs/read-write.js";
-import {
-	type ChecksumGateResult,
-	createMigrationInventory,
-	loadLocalMigrations,
-} from "../inventory/migration-inventory.js";
-import type { MigrationRecord, PluginClient } from "../plugin/plugin-client.js";
+import { loadLocalMigrations } from "../inventory/migration-inventory.js";
 import { createPluginClient } from "../plugin/plugin-client.js";
-import type {
-	PlanOpImpact,
-	PlanOpSummary,
-	PlanPendingMigration,
-	PlanReport,
-	PlanResult,
-	RunPlanOptions,
-} from "./plan-report.js";
-import { renderPlanMarkdown } from "./render-plan-markdown.js";
+import type { PlanResult, RunPlanOptions } from "./plan-report.js";
+import { createPlanSession } from "./plan-session.js";
 
 const DEFAULT_KIT_VERSION = "0.0.0";
 
-function summarizeOp(op: MigrationOp): PlanOpSummary {
-	const classification: OpClass = op.class;
-	switch (op.op) {
-		case "createCollection":
-			return {
-				kind: op.op,
-				classification,
-				summary: `create collection \`${op.collection.slug}\``,
-			};
-		case "deleteCollection":
-			return {
-				kind: op.op,
-				classification,
-				summary: `delete collection \`${op.collectionSlug}\``,
-			};
-		case "updateCollection":
-			return {
-				kind: op.op,
-				classification,
-				summary: `update collection \`${op.collectionSlug}\``,
-			};
-		case "reorderCollections":
-			return { kind: op.op, classification, summary: "reorder collections" };
-		case "createField":
-			return {
-				kind: op.op,
-				classification,
-				summary: `create field \`${op.collectionSlug}.${op.field.slug}\``,
-			};
-		case "deleteField":
-			return {
-				kind: op.op,
-				classification,
-				summary: `delete field \`${op.collectionSlug}.${op.fieldSlug}\``,
-			};
-		case "updateField":
-			return {
-				kind: op.op,
-				classification,
-				summary: `update field \`${op.collectionSlug}.${op.fieldSlug}\``,
-			};
-		case "retypeField":
-			return {
-				kind: op.op,
-				classification,
-				summary: `retype field \`${op.collectionSlug}.${op.fieldSlug}\` ${op.fromType} → ${op.toType}`,
-			};
-		case "reorderFields":
-			return {
-				kind: op.op,
-				classification,
-				summary: `reorder fields on \`${op.collectionSlug}\``,
-			};
-		case "createBlockType":
-			return {
-				kind: op.op,
-				classification,
-				summary: `create block type \`${op.blockType.slug}\``,
-			};
-		case "deleteBlockType":
-			return {
-				kind: op.op,
-				classification,
-				summary: `delete block type \`${op.blockTypeSlug}\``,
-			};
-		case "compatibleUpdateBlockType":
-			return {
-				kind: op.op,
-				classification,
-				summary: `update block type \`${op.blockTypeSlug}\``,
-			};
-		case "createBlockTypeVersion":
-			return {
-				kind: op.op,
-				classification,
-				summary: `create block type version \`${op.blockTypeSlug}@${op.version}\``,
-			};
-		case "activateBlockTypeVersion":
-			return {
-				kind: op.op,
-				classification,
-				summary: `activate block type version \`${op.blockTypeSlug}@${op.version}\``,
-			};
-		case "createRelation":
-			return {
-				kind: op.op,
-				classification,
-				summary: `create relation \`${op.relation.slug}\``,
-			};
-		case "deleteRelation":
-			return {
-				kind: op.op,
-				classification,
-				summary: `delete relation \`${op.relationSlug}\``,
-			};
-		case "updateRelation":
-			return {
-				kind: op.op,
-				classification,
-				summary: `update relation \`${op.relationSlug}\``,
-			};
-	}
-}
-
-function isDestructiveDeleteOp(op: MigrationOp): op is DestructiveDeleteOp {
-	return op.op === "deleteField" || op.op === "deleteCollection";
-}
-
-function impactTarget(op: DestructiveDeleteOp): string {
-	return op.op === "deleteField" ? `${op.collectionSlug}.${op.fieldSlug}` : op.collectionSlug;
-}
-
-function approvedMaxForOp(
-	approval: MigrationApproval | undefined,
-	op: DestructiveDeleteOp,
-	opIndex: number,
-): number | undefined {
-	const impact = approval?.impact;
-	if (!impact?.length) return undefined;
-
-	const covers = (entry: MigrationApproval["impact"][number]): boolean => {
-		if (entry.op !== op.op) return false;
-		if (op.op === "deleteField") {
-			return entry.target.collection === op.collectionSlug && entry.target.field === op.fieldSlug;
-		}
-		return entry.target.collection === op.collectionSlug && entry.target.field === undefined;
-	};
-
-	const byIndex = impact.find((entry) => entry.opIndex === opIndex && covers(entry));
-	if (byIndex) return byIndex.maxNonEmptyValues;
-	const byTarget = impact.find(covers);
-	return byTarget?.maxNonEmptyValues;
-}
-
-function summarizePending(migrations: MigrationDocument[]): PlanPendingMigration[] {
-	return migrations.map((m) => ({
-		id: m.id,
-		destructive: m.destructive || m.ops.some((op) => op.class === "destructive"),
-		opCount: m.ops.length,
-		ops: m.ops.map(summarizeOp),
-	}));
-}
-
-async function attachDestructiveImpacts(
-	pending: PlanPendingMigration[],
-	migrations: MigrationDocument[],
-	locales: string[],
-	content: ListContentClient,
-): Promise<PlanPendingMigration[]> {
-	const byId = new Map(migrations.map((m) => [m.id, m]));
-	const out: PlanPendingMigration[] = [];
-
-	for (const row of pending) {
-		if (!row.destructive) {
-			out.push(row);
-			continue;
-		}
-		const doc = byId.get(row.id);
-		if (!doc) {
-			out.push(row);
-			continue;
-		}
-
-		const impacts: PlanOpImpact[] = [];
-		for (let i = 0; i < doc.ops.length; i += 1) {
-			const op = doc.ops[i];
-			if (!op || !isDestructiveDeleteOp(op)) continue;
-
-			const target = impactTarget(op);
-			const approvedMax = approvedMaxForOp(doc.approval, op, i);
-			try {
-				const counted = await countDestructiveImpact(op, locales, { content });
-				impacts.push({
-					op: op.op,
-					target,
-					perLocale: counted.perLocale,
-					total: counted.total,
-					...(approvedMax !== undefined ? { approvedMax } : {}),
-				});
-			} catch (err) {
-				impacts.push({
-					op: op.op,
-					target,
-					perLocale: {},
-					total: 0,
-					...(approvedMax !== undefined ? { approvedMax } : {}),
-					error: err instanceof Error ? err.message : String(err),
-				});
-			}
-		}
-
-		out.push(impacts.length > 0 ? { ...row, impacts } : row);
-	}
-
-	return out;
-}
-
-function ledgerSummary(
-	ledger: MigrationRecord[],
-	gate: ChecksumGateResult,
-): PlanReport["ledger"] {
-	return {
-		applied: ledger.filter((m) => m.status === "applied").length,
-		baselined: ledger.filter((m) => m.status === "baselined").length,
-		failed: ledger.filter((m) => m.status === "failed").length,
-		checksumOk: gate.ok,
-		checksumErrors: gate.ok ? [] : gate.errors,
-	};
-}
-
-export type RunPlanDeps = {
-	createPlugin?: (auth: { baseUrl: string; token: string }) => PluginClient;
-	fetchLive?: (auth: {
-		baseUrl: string;
-		token: string;
-	}) => Promise<Awaited<ReturnType<typeof fetchLiveNormalized>>>;
-	/** Inject content client for destructive impact counts (tests). */
-	createContentClient?: (auth: { baseUrl: string; token: string }) => ListContentClient;
-	resolveLocales?: (root: string) => Promise<ResolvedLocales>;
-};
-
 /**
- * Read-only plan: ledger pending + classifications + checksum + drift (no lock).
+ * Facade: resolve auth + local migrations → PlanSession.
  */
-export async function runPlan(
-	options: RunPlanOptions,
-	deps: RunPlanDeps = {},
-): Promise<PlanResult> {
+export async function runPlan(options: RunPlanOptions): Promise<PlanResult> {
 	const root = options.root ?? process.cwd();
 	const kitVersion = options.kitVersion ?? DEFAULT_KIT_VERSION;
 
@@ -292,7 +48,7 @@ export async function runPlan(
 		return { ok: false, errors: ["Missing committed schema/snapshot.json"], exitCode: 1 };
 	}
 
-	let migrations: MigrationDocument[];
+	let migrations: Awaited<ReturnType<typeof loadLocalMigrations>>;
 	try {
 		migrations = await loadLocalMigrations(root);
 	} catch (err) {
@@ -303,60 +59,23 @@ export async function runPlan(
 		};
 	}
 
-	const plugin =
-		deps.createPlugin?.({ baseUrl: auth.baseUrl, token: auth.token }) ??
-		createPluginClient({ baseUrl: auth.baseUrl, token: auth.token });
+	const client = createSchemaKitClient({ baseUrl: auth.baseUrl, token: auth.token });
+	const plugin = createPluginClient({ baseUrl: auth.baseUrl, token: auth.token });
+	const content = createOpenApiContentPort(client);
+	const { locales } = await resolveLocales(root);
 
-	const ledger = await plugin.ledgerGet({ environment: auth.environment });
-	if (!ledger.ok) {
-		return { ok: false, errors: [ledger.error.message], exitCode: 1 };
-	}
-
-	const inventory = createMigrationInventory(migrations, ledger.migrations);
-	let pending = summarizePending(inventory.pending);
-
-	if (pending.some((p) => p.destructive)) {
-		const localesResolved = (await deps.resolveLocales?.(root)) ?? (await resolveLocales(root));
-		const content =
-			deps.createContentClient?.({ baseUrl: auth.baseUrl, token: auth.token }) ??
-			createOpenApiContentPort(
-				createSchemaKitClient({ baseUrl: auth.baseUrl, token: auth.token }),
-			);
-		pending = await attachDestructiveImpacts(pending, migrations, localesResolved.locales, content);
-	}
-
-	let driftOk = true;
-	let driftLines: string[] = [];
-	try {
-		const live =
-			(await deps.fetchLive?.({ baseUrl: auth.baseUrl, token: auth.token })) ??
-			(await fetchLiveNormalized(
-				createSchemaKitClient({ baseUrl: auth.baseUrl, token: auth.token }),
-			));
-		const drift = inventory.assessDrift(live, snapshot);
-		driftOk = drift.ok;
-		if (!drift.ok) {
-			driftLines = drift.lines;
-		}
-	} catch (err) {
-		return {
-			ok: false,
-			errors: [err instanceof Error ? err.message : String(err)],
-			exitCode: 1,
-		};
-	}
-
-	const report: PlanReport = {
-		environment: auth.environment,
-		siteUrl: auth.baseUrl,
-		kitVersion,
-		drift: { ok: driftOk, lines: driftLines },
-		ledger: ledgerSummary(ledger.migrations, inventory.checksum),
-		pending,
-		localMigrationIds: migrations.map((m) => m.id),
-	};
-
-	const markdown = renderPlanMarkdown(report);
-	const json = `${JSON.stringify(report, null, 2)}\n`;
-	return { ok: true, report, markdown, json };
+	const session = createPlanSession({
+		options: {
+			environment: auth.environment,
+			siteUrl: auth.baseUrl,
+			kitVersion,
+			locales,
+		},
+		ports: {
+			plugin,
+			fetchLiveNormalized: () => fetchLiveNormalized(client),
+			content,
+		},
+	});
+	return session.plan(migrations, snapshot);
 }
