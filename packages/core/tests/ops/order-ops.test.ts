@@ -45,6 +45,51 @@ describe("orderOps", () => {
 		expect(ordered.map((o) => o.op)).toEqual(["createCollection", "createField", "deleteField"]);
 	});
 
+	it("orders createBlockType before createCollection (blocks allowedTypes prereq)", () => {
+		const collection = buildSnapshot(
+			normalizeSchema(
+				defineSchema({
+					collections: [defineCollection({ slug: "pages", label: "Pages", fields: [] })],
+				}),
+			),
+		).collections[0];
+		if (collection === undefined) {
+			throw new Error("expected collection");
+		}
+		const blockField = {
+			slug: "heading",
+			label: "Heading",
+			type: "string" as const,
+			required: true,
+			unique: false,
+			searchable: false,
+			indexed: false,
+			translatable: false,
+			sortOrder: 0,
+			defaultValue: null,
+			validation: null,
+			options: null,
+			widget: null,
+		};
+		const blockType = {
+			slug: "hero",
+			label: "Hero",
+			description: null,
+			icon: null,
+			category: null,
+			currentVersion: 1,
+			versions: [{ version: 1, fields: [blockField] }],
+		};
+
+		const ops: MigrationOp[] = [
+			{ op: "createCollection", class: "safe", collection },
+			{ op: "createBlockType", class: "safe", blockType },
+		];
+
+		const ordered = orderOps(ops);
+		expect(ordered.map((o) => o.op)).toEqual(["createBlockType", "createCollection"]);
+	});
+
 	it("orders createBlockTypeVersion before activateBlockTypeVersion", () => {
 		const field = {
 			slug: "heading",

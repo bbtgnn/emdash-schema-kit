@@ -58,8 +58,9 @@ function nullableNumber(value: unknown): number | null {
 	return typeof value === "number" ? value : null;
 }
 
-function mapField(live: LiveField): NormalizedField {
+function mapField(live: LiveField, options?: { defaultTranslatable?: boolean }): NormalizedField {
 	const sortOrder = typeof live.sortOrder === "number" ? live.sortOrder : 0;
+	const defaultTranslatable = options?.defaultTranslatable ?? true;
 	return {
 		slug: live.slug,
 		label: live.label,
@@ -68,7 +69,8 @@ function mapField(live: LiveField): NormalizedField {
 		unique: Boolean(live.unique),
 		searchable: Boolean(live.searchable),
 		indexed: Boolean(live.indexed),
-		translatable: live.translatable === undefined ? true : Boolean(live.translatable),
+		translatable:
+			live.translatable === undefined ? defaultTranslatable : Boolean(live.translatable),
 		sortOrder,
 		defaultValue: live.defaultValue === undefined ? null : live.defaultValue,
 		validation:
@@ -103,7 +105,7 @@ function mapCommentsEnabled(live: LiveCollection): boolean | null {
 }
 
 function mapCollection(live: LiveCollection): NormalizedCollection {
-	const fields = Array.isArray(live.fields) ? live.fields.map(mapField) : [];
+	const fields = Array.isArray(live.fields) ? live.fields.map((field) => mapField(field)) : [];
 	return {
 		slug: live.slug,
 		label: live.label,
@@ -131,9 +133,21 @@ function mapBlockType(live: LiveBlockType): NormalizedBlockType {
 		.map((version) => {
 			const record = version as Record<string, unknown>;
 			const fieldsRaw = Array.isArray(record.fields) ? record.fields : [];
+			// Block fields forbid localization — coerce to false even when EmDash echoes true.
+			// EmDash omits sortOrder on block fields; use declaration index like normalizeSchema.
 			return {
 				version: typeof record.version === "number" ? record.version : 0,
-				fields: sortFields(fieldsRaw.map((field) => mapField(field as LiveField))),
+				fields: sortFields(
+					fieldsRaw.map((field, index) => {
+						const liveField = field as LiveField;
+						return {
+							...mapField(liveField, { defaultTranslatable: false }),
+							translatable: false,
+							sortOrder:
+								typeof liveField.sortOrder === "number" ? liveField.sortOrder : index,
+						};
+					}),
+				),
 			};
 		})
 		.sort((a, b) => a.version - b.version);
