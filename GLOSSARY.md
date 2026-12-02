@@ -1,0 +1,21 @@
+# Glossary
+
+Domain and architecture language for emdash-schema-kit. Prefer these names in code and docs.
+
+## Apply pipeline
+
+| Term | Meaning |
+|------|---------|
+| **ApplySession** | Deep module that applies pending migrations under a lease lock. Callers learn `createApplySession(…).apply(migrations, snapshot) → ApplyResult`. Owns checksum gate, baseline, P-03 destructive gate, phase ordering, ledger writes, and post-apply drift. |
+| **ApplySessionPorts** | External substitution points for an ApplySession: plugin (lock/ledger), schema client, `applyOp`, `fetchLiveNormalized`, optional staging ledger. Production callers supply only these. |
+| **ApplySessionHooks** | Internal seam for tests (and clock/id): override P-03, backfill runner, preconditions, content-client factory, `now` / `randomUUID` / `sleep`. Not part of the production interface. |
+| **PhaseRunner** | Internal ApplySession seam that runs one migration’s expand → activate → backfill → dataPreconditions → remaining ops order and records step ledger rows. |
+| **ApplyResult** | Observable outcome of an apply: success (`applied` / `baselined` / `noop`) or failure code + exit code. |
+
+## Related (existing)
+
+| Term | Meaning |
+|------|---------|
+| **P-03** | Destructive auto-approval checks (approval, impact, expand, definitions, staging, backup-ref). See `docs/decisions.md`. |
+| **Ledger** | Plugin-stored migration and step records for an environment. |
+| **Fence token** | Lock CAS token required on ledger writes while the apply lease is held. |
