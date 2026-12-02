@@ -18,6 +18,7 @@ import type {
 	ApplySessionPorts,
 } from "../../src/apply/types.js";
 import { BACKFILL_LEDGER_STEP_BASE } from "../../src/apply/types.js";
+import { createMemoryPluginClient } from "../../src/plugin/memory.js";
 import type { MigrationRecord, PluginClient, StepRecord } from "../../src/plugin/plugin-client.js";
 
 function postsSnapshot(): SnapshotDocument {
@@ -165,111 +166,21 @@ function createFieldOp(): MigrationOp {
 	};
 }
 
-type MockState = {
-	migrations: MigrationRecord[];
-	steps: StepRecord[];
-	heldBy: string | null;
-	fenceToken: number;
-};
+async function readLedger(
+	plugin: PluginClient,
+	environment = "local",
+): Promise<{ migrations: MigrationRecord[]; steps: StepRecord[] }> {
+	const res = await plugin.ledgerGet({ environment });
+	expect(res.ok).toBe(true);
+	if (!res.ok) {
+		throw new Error(res.error.message);
+	}
+	return { migrations: res.migrations, steps: res.steps };
+}
 
-function createMockPlugin(state: MockState): PluginClient {
-	return {
-		lockAcquire: async ({ holderId }) => {
-			if (state.heldBy && state.heldBy !== holderId) {
-				return {
-					ok: true,
-					acquired: false,
-					lock: {
-						holderId: state.heldBy,
-						fenceToken: state.fenceToken,
-						expiresAt: "2099-01-01T00:00:00.000Z",
-						acquiredAt: "2026-01-01T00:00:00.000Z",
-					},
-				};
-			}
-			state.heldBy = holderId;
-			state.fenceToken += 1;
-			return {
-				ok: true,
-				acquired: true,
-				fenceToken: state.fenceToken,
-				lock: {
-					holderId,
-					fenceToken: state.fenceToken,
-					expiresAt: "2099-01-01T00:00:00.000Z",
-					acquiredAt: "2026-01-01T00:00:00.000Z",
-				},
-			};
-		},
-		lockRenew: async ({ holderId, fenceToken }) => {
-			if (state.heldBy !== holderId || state.fenceToken !== fenceToken) {
-				return { ok: false, error: { code: "STALE_FENCE", message: "stale" } };
-			}
-			return {
-				ok: true,
-				renewed: true,
-				lock: {
-					holderId,
-					fenceToken,
-					expiresAt: "2099-01-01T00:00:00.000Z",
-					acquiredAt: "2026-01-01T00:00:00.000Z",
-				},
-			};
-		},
-		lockRelease: async ({ holderId, fenceToken }) => {
-			if (state.heldBy === holderId && state.fenceToken === fenceToken) {
-				state.heldBy = null;
-				return { ok: true, released: true, lock: null };
-			}
-			return { ok: true, released: false, lock: null };
-		},
-		lockStatus: async () => ({
-			ok: true,
-			held: state.heldBy !== null,
-			lock: null,
-			heldByCaller: false,
-		}),
-		ledgerGet: async ({ environment } = {}) => ({
-			ok: true,
-			migrations: environment
-				? state.migrations.filter((m) => m.environment === environment)
-				: state.migrations,
-			steps: state.steps,
-		}),
-		ledgerRecordMigration: async (input) => {
-			const migration: MigrationRecord = {
-				id: input.id,
-				checksum: input.checksum,
-				status: input.status,
-				appliedAt: input.appliedAt ?? "2026-01-01T00:00:00.000Z",
-				environment: input.environment,
-				lastError: input.lastError ?? null,
-				...(input.approvedBy !== undefined ? { approvedBy: input.approvedBy } : {}),
-				...(input.backupRef !== undefined ? { backupRef: input.backupRef } : {}),
-			};
-			const idx = state.migrations.findIndex((m) => m.id === input.id);
-			if (idx >= 0) state.migrations[idx] = migration;
-			else state.migrations.push(migration);
-			return { ok: true, migration };
-		},
-		ledgerRecordStep: async (input) => {
-			const step: StepRecord = {
-				migrationId: input.migrationId,
-				stepIndex: input.stepIndex,
-				status: input.status,
-				attemptCount: 1,
-				lastError: input.lastError ?? null,
-				updatedAt: "2026-01-01T00:00:00.000Z",
-			};
-			const idx = state.steps.findIndex(
-				(s) => s.migrationId === input.migrationId && s.stepIndex === input.stepIndex,
-			);
-			if (idx >= 0) state.steps[idx] = step;
-			else state.steps.push(step);
-			return { ok: true, step };
-		},
-		drift: async () => ({ ok: true, equal: true }),
-	};
+async function expectUnlocked(plugin: PluginClient): Promise<void> {
+	const status = await plugin.lockStatus();
+	expect(status).toMatchObject({ ok: true, held: false });
 }
 
 function emptyLiveFromSnapshot(snapshot: SnapshotDocument) {
@@ -338,10 +249,10 @@ describe("ApplySession.apply", () => {
 			emptyChecksum,
 			snapshot.checksum,
 		);
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const applyOp = vi.fn(async () => ({ alreadyHeld: false as const, wrote: true as const }));
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: {} as never,
 			applyOp,
 			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
@@ -366,11 +277,14 @@ describe("ApplySession.apply", () => {
 			expect(result.appliedMigrationIds).toEqual([mig.id]);
 		}
 		expect(applyOp).toHaveBeenCalledTimes(2);
-		expect(state.migrations).toEqual([
-			expect.objectContaining({ id: mig.id, status: "applied", checksum: mig.checksum }),
-		]);
-		expect(state.steps).toHaveLength(2);
-		expect(state.heldBy).toBeNull();
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations).toEqual([
+				expect.objectContaining({ id: mig.id, status: "applied", checksum: mig.checksum }),
+			]);
+			expect(ledger.steps).toHaveLength(2);
+		}
+		await expectUnlocked(plugin);
 	});
 
 	it("baselines when ledger empty and live equals snapshot", async () => {
@@ -381,10 +295,10 @@ describe("ApplySession.apply", () => {
 			"sha256:empty",
 			snapshot.checksum,
 		);
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const applyOp = vi.fn();
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: {} as never,
 			applyOp,
 			fetchLiveNormalized: async () => emptyLiveFromSnapshot(snapshot),
@@ -404,7 +318,10 @@ describe("ApplySession.apply", () => {
 			expect(result.baselinedMigrationIds).toEqual([mig.id]);
 		}
 		expect(applyOp).not.toHaveBeenCalled();
-		expect(state.migrations[0]).toMatchObject({ status: "baselined", id: mig.id });
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations[0]).toMatchObject({ status: "baselined", id: mig.id });
+		}
 	});
 
 	it("resumes mid-migration without re-applying done steps", async () => {
@@ -415,8 +332,7 @@ describe("ApplySession.apply", () => {
 			"sha256:empty",
 			snapshot.checksum,
 		);
-		const state: MockState = {
-			migrations: [],
+		const plugin = createMemoryPluginClient({
 			steps: [
 				{
 					migrationId: mig.id,
@@ -427,12 +343,10 @@ describe("ApplySession.apply", () => {
 					updatedAt: "2026-01-01T00:00:00.000Z",
 				},
 			],
-			heldBy: null,
-			fenceToken: 0,
-		};
+		});
 		const applyOp = vi.fn(async () => ({ alreadyHeld: false as const, wrote: true as const }));
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: {} as never,
 			applyOp,
 			fetchLiveNormalized: vi
@@ -452,23 +366,28 @@ describe("ApplySession.apply", () => {
 		expect(result.ok).toBe(true);
 		expect(applyOp).toHaveBeenCalledTimes(1);
 		expect(applyOp.mock.calls[0]?.[0]).toMatchObject({ op: "createField" });
-		expect(state.steps).toHaveLength(2);
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.steps).toHaveLength(2);
+		}
 	});
 
 	it("exits locked when acquire fails", async () => {
 		const snapshot = postsSnapshot();
-		const state: MockState = {
-			migrations: [],
-			steps: [],
-			heldBy: "other",
-			fenceToken: 9,
-		};
+		const plugin = createMemoryPluginClient({
+			lock: {
+				holderId: "other",
+				fenceToken: 9,
+				acquiredAt: "2026-01-01T00:00:00.000Z",
+				expiresAt: "2099-01-01T00:00:00.000Z",
+			},
+		});
 		const result = await applySession(
 			[],
 			snapshot,
 			{ environment: "local", locales: ["en"], holderId: "me" },
 			{
-				plugin: createMockPlugin(state),
+				plugin,
 				client: {} as never,
 				applyOp: async () => ({ alreadyHeld: false, wrote: true }),
 				fetchLiveNormalized: async () => emptyLiveFromSnapshot(snapshot),
@@ -486,7 +405,7 @@ describe("ApplySession.apply", () => {
 			snapshot.checksum,
 		);
 		(mig as { destructive: boolean }).destructive = true;
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const applyOp = vi.fn(async () => ({ alreadyHeld: false as const, wrote: true as const }));
 		const runDestructiveGate = vi.fn(async () => ({
 			proceed: true as const,
@@ -494,7 +413,7 @@ describe("ApplySession.apply", () => {
 			backupRef: "backup-abc",
 		}));
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: {} as never,
 			applyOp,
 			runDestructiveGate,
@@ -515,13 +434,16 @@ describe("ApplySession.apply", () => {
 		expect(result.ok).toBe(true);
 		expect(applyOp).toHaveBeenCalledTimes(1);
 		expect(runDestructiveGate).toHaveBeenCalled();
-		expect(state.migrations[0]).toMatchObject({
-			id: mig.id,
-			status: "applied",
-			approvedBy: "p03-auto",
-			backupRef: "backup-abc",
-		});
-		expect(state.heldBy).toBeNull();
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations[0]).toMatchObject({
+				id: mig.id,
+				status: "applied",
+				approvedBy: "p03-auto",
+				backupRef: "backup-abc",
+			});
+		}
+		await expectUnlocked(plugin);
 	});
 
 	it("maps DestructiveGate approval-required refuse to exit 3", async () => {
@@ -533,11 +455,11 @@ describe("ApplySession.apply", () => {
 			snapshot.checksum,
 		);
 		(mig as { destructive: boolean }).destructive = true;
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const applyOp = vi.fn();
 		const failed = [{ check: "impact" as const, message: "total=12 > max=0" }];
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: {} as never,
 			applyOp,
 			runDestructiveGate: async () => ({
@@ -568,8 +490,11 @@ describe("ApplySession.apply", () => {
 		});
 		expect(result.ok === false && result.messages[0]).toMatch(/approval-required: migration/);
 		expect(applyOp).not.toHaveBeenCalled();
-		expect(state.migrations).toHaveLength(0);
-		expect(state.heldBy).toBeNull();
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations).toHaveLength(0);
+		}
+		await expectUnlocked(plugin);
 	});
 
 	it("applies with gate proceed using --approved-by evidence", async () => {
@@ -581,10 +506,10 @@ describe("ApplySession.apply", () => {
 			snapshot.checksum,
 		);
 		(mig as { destructive: boolean }).destructive = true;
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const applyOp = vi.fn(async () => ({ alreadyHeld: false as const, wrote: true as const }));
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: {} as never,
 			applyOp,
 			runDestructiveGate: async () => ({
@@ -613,10 +538,13 @@ describe("ApplySession.apply", () => {
 
 		expect(result.ok).toBe(true);
 		expect(applyOp).toHaveBeenCalledTimes(1);
-		expect(state.migrations[0]).toMatchObject({
-			approvedBy: "alice@123",
-			backupRef: "backup-abc",
-		});
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations[0]).toMatchObject({
+				approvedBy: "alice@123",
+				backupRef: "backup-abc",
+			});
+		}
 	});
 
 	it("maps DestructiveGate staging refuse to exit 1", async () => {
@@ -628,10 +556,10 @@ describe("ApplySession.apply", () => {
 			snapshot.checksum,
 		);
 		(mig as { destructive: boolean }).destructive = true;
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const applyOp = vi.fn();
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: {} as never,
 			applyOp,
 			runDestructiveGate: async () => ({
@@ -661,16 +589,16 @@ describe("ApplySession.apply", () => {
 		expect(result).toMatchObject({ ok: false, code: "staging", exitCode: 1 });
 		expect(result.ok === false && result.message).toMatch(/staging hard gate/i);
 		expect(applyOp).not.toHaveBeenCalled();
-		expect(state.heldBy).toBeNull();
+		await expectUnlocked(plugin);
 	});
 
 	it("production staging hard refuse with real DestructiveGate when stagingLedger is null", async () => {
 		const snapshot = tipWithoutLegacy();
 		const mig = approvedDestructiveLegacyMigration();
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const applyOp = vi.fn();
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: emptyContentClient(),
 			applyOp,
 			// Real runDestructiveGate — do not mock.
@@ -695,17 +623,20 @@ describe("ApplySession.apply", () => {
 		expect(result.ok === false && result.message).toMatch(/staging hard gate/i);
 		expect(result.ok === false && result.code).not.toBe("approval-required");
 		expect(applyOp).not.toHaveBeenCalled();
-		expect(state.migrations).toHaveLength(0);
-		expect(state.heldBy).toBeNull();
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations).toHaveLength(0);
+		}
+		await expectUnlocked(plugin);
 	});
 
 	it("production staging hard refuse with real DestructiveGate on staging checksum mismatch", async () => {
 		const snapshot = tipWithoutLegacy();
 		const mig = approvedDestructiveLegacyMigration();
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const applyOp = vi.fn();
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: emptyContentClient(),
 			applyOp,
 			stagingLedger: [
@@ -737,8 +668,11 @@ describe("ApplySession.apply", () => {
 		expect(result).toMatchObject({ ok: false, code: "staging", exitCode: 1 });
 		expect(result.ok === false && result.message).toMatch(/checksum mismatch|staging hard gate/i);
 		expect(applyOp).not.toHaveBeenCalled();
-		expect(state.migrations).toHaveLength(0);
-		expect(state.heldBy).toBeNull();
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations).toHaveLength(0);
+		}
+		await expectUnlocked(plugin);
 	});
 
 	it("maps DestructiveGate usage refuse when backup-ref missing", async () => {
@@ -750,10 +684,10 @@ describe("ApplySession.apply", () => {
 			snapshot.checksum,
 		);
 		(mig as { destructive: boolean }).destructive = true;
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const applyOp = vi.fn();
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: {} as never,
 			applyOp,
 			runDestructiveGate: async () => ({
@@ -782,8 +716,11 @@ describe("ApplySession.apply", () => {
 		expect(result).toMatchObject({ ok: false, code: "usage", exitCode: 1 });
 		expect(result.ok === false && result.message).toMatch(/backup-ref required/i);
 		expect(applyOp).not.toHaveBeenCalled();
-		expect(state.migrations).toHaveLength(0);
-		expect(state.heldBy).toBeNull();
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations).toHaveLength(0);
+		}
+		await expectUnlocked(plugin);
 	});
 
 	it("refuses needs-data-migration ops (exit 1)", async () => {
@@ -794,10 +731,10 @@ describe("ApplySession.apply", () => {
 			"sha256:empty",
 			snapshot.checksum,
 		);
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const applyOp = vi.fn();
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: {} as never,
 			applyOp,
 			fetchLiveNormalized: async () => ({
@@ -817,8 +754,11 @@ describe("ApplySession.apply", () => {
 
 		expect(result).toMatchObject({ ok: false, code: "needs-data", exitCode: 1 });
 		expect(applyOp).not.toHaveBeenCalled();
-		expect(state.migrations).toHaveLength(0);
-		expect(state.heldBy).toBeNull();
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations).toHaveLength(0);
+		}
+		await expectUnlocked(plugin);
 	});
 
 	it("refuses needs-data-migration even when structurally backed (no in-place PUT)", async () => {
@@ -850,11 +790,11 @@ describe("ApplySession.apply", () => {
 			],
 		};
 		const mig: MigrationDocument = { ...body, checksum: checksumMigrationBody(body) };
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const applyOp = vi.fn();
 		const backfillRun = vi.fn();
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: {} as never,
 			applyOp,
 			backfillRunner: { mode: "http", run: backfillRun },
@@ -918,7 +858,7 @@ describe("ApplySession.apply", () => {
 			],
 		};
 		const mig: MigrationDocument = { ...body, checksum: checksumMigrationBody(body) };
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const order: string[] = [];
 		const applyOp = vi.fn(async (op: MigrationOp) => {
 			order.push(op.op);
@@ -938,7 +878,7 @@ describe("ApplySession.apply", () => {
 			};
 		});
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: {
 				GET: vi.fn(async () => ({
 					data: { data: { item: { currentVersion: 2 } } },
@@ -1011,7 +951,7 @@ describe("ApplySession.apply", () => {
 			],
 		};
 		const mig: MigrationDocument = { ...body, checksum: checksumMigrationBody(body) };
-		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
+		const plugin = createMemoryPluginClient();
 		const order: string[] = [];
 		const applyOp = vi.fn(async () => {
 			order.push("op");
@@ -1031,7 +971,7 @@ describe("ApplySession.apply", () => {
 			};
 		});
 		const bag: TestApplyBag = {
-			plugin: createMockPlugin(state),
+			plugin,
 			client: {} as never,
 			applyOp,
 			backfillRunner: { mode: "http", run: backfillRun },
@@ -1072,8 +1012,11 @@ describe("ApplySession.apply", () => {
 		expect(result.ok).toBe(true);
 		expect(order).toEqual(["op", "backfill"]);
 		expect(result.ok && result.messages.some((m) => m.startsWith("backfill-report:"))).toBe(true);
-		expect(state.steps[0]?.stepIndex).toBe(0);
-		expect(state.steps[1]?.stepIndex).toBe(BACKFILL_LEDGER_STEP_BASE);
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.steps[0]?.stepIndex).toBe(0);
+			expect(ledger.steps[1]?.stepIndex).toBe(BACKFILL_LEDGER_STEP_BASE);
+		}
 	});
 
 	it("fails checksum gate when ledger checksum mismatches local", async () => {
@@ -1084,7 +1027,7 @@ describe("ApplySession.apply", () => {
 			"sha256:empty",
 			snapshot.checksum,
 		);
-		const state: MockState = {
+		const plugin = createMemoryPluginClient({
 			migrations: [
 				{
 					id: mig.id,
@@ -1095,16 +1038,13 @@ describe("ApplySession.apply", () => {
 					lastError: null,
 				},
 			],
-			steps: [],
-			heldBy: null,
-			fenceToken: 0,
-		};
+		});
 		const result = await applySession(
 			[mig],
 			snapshot,
 			{ environment: "local", locales: ["en"] },
 			{
-				plugin: createMockPlugin(state),
+				plugin,
 				client: {} as never,
 				applyOp: async () => ({ alreadyHeld: false, wrote: true }),
 				fetchLiveNormalized: async () => emptyLiveFromSnapshot(snapshot),
@@ -1112,6 +1052,6 @@ describe("ApplySession.apply", () => {
 			},
 		);
 		expect(result).toMatchObject({ ok: false, code: "checksum", exitCode: 1 });
-		expect(state.heldBy).toBeNull();
+		await expectUnlocked(plugin);
 	});
 });

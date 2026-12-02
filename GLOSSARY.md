@@ -27,6 +27,14 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 | **OpenApiContentPort** | Production ContentPort adapter over the typed OpenAPI `SchemaKitClient`. |
 | **MemoryContentPort** | In-memory ContentPort adapter for tests (seedable store, no HTTP). |
 
+## Plugin lock / ledger
+
+| Term | Meaning |
+|------|---------|
+| **PluginClient** | Deep module interface for schema-kit plugin routes (lock / ledger / drift / backfill checkpoints). Callers learn one client; transport and store stay behind adapters. Two adapters justify the seam. |
+| **HttpPluginClient** | Production PluginClient adapter (`createPluginClient`): POST JSON + Bearer over EmDash plugin routes. |
+| **MemoryPluginClient** | In-memory PluginClient adapter for tests (`createMemoryPluginClient`): seedable ledger/lock/drift, fence-gated writes, no HTTP. |
+
 ## Schema op apply
 
 | Term | Meaning |
