@@ -40,7 +40,7 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 
 | Term | Meaning |
 |------|---------|
-| **OpBodyMapper** | Pure module that maps normalized MigrationOp payloads to schema REST bodies and decides live-vs-desired equivalence (`alreadyHeld`). No I/O. |
+| **OpBodyMapper** | Pure module that maps normalized MigrationOp payloads to schema REST bodies and decides live-vs-desired equivalence (`alreadyHeld`). Uses EmDashAbsence for null→absent keys. No I/O. |
 | **OpWritePolicy** | Internal IdempotentSchemaWriter seam: shared GET-before-write strategies (`createIfAbsent`, `updateIfChanged`, `deleteIfPresent`, `writeAlways`) plus HTTP result helpers. Handlers bind paths/bodies; policies own probe/compare/write control flow. |
 | **IdempotentSchemaWriter** | Deep module that applies a MigrationOp over `SchemaKitClient` with GET-before-write / conflict-probe idempotency and optional Idempotency-Key headers. Dispatches an exhaustive op→handler table over OpWritePolicy + OpBodyMapper. Callers still use `applyOp` (stable ApplySession port). |
 | **applyOp** | Thin stable entry used by ApplySession / PhaseRunner: `(op, client, idempotency?) → ApplyOpResult`. Implemented by IdempotentSchemaWriter. |
@@ -50,6 +50,7 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 | Term | Meaning |
 |------|---------|
 | **IsoNormalize** | Pure isomorphic module (`packages/core/src/iso`, export `@bbtgnn/emdash-schema-kit-core/iso`): live→NormalizedSchema, canonical JSON, ordered snapshot body equality. No hashing, no I/O, no Node APIs. CLI imports the package export; plugin drift bundles the same sources via relative import (A-09). |
+| **EmDashAbsence** | Pure isomorphic twin of IsoNormalize concerns (`omitNullAbsences` in the same iso slice): kit snapshot/normalized optional absences are JSON `null` for checksums; EmDash seed and schema REST expect those keys **absent**. Deep-omits object nulls (arrays recurse but keep null slots; `undefined` kept). Seed emit and OpBodyMapper share one rule so it does not fork. |
 | **ChecksumAdapter** | Environment-specific SHA-256 of canonical JSON (`sha256:` + hex). Core uses Node `crypto` (sync); plugin uses Web Crypto (async). Two adapters justify the seam; hashing stays out of IsoNormalize. |
 
 ## Generate pipeline

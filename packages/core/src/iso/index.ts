@@ -1,5 +1,5 @@
 /**
- * Isomorphic pure live→normalized + canonical JSON (Node-free).
+ * Isomorphic pure live→normalized + canonical JSON + EmDashAbsence (Node-free).
  * Plugin may import only this subpath (`@bbtgnn/emdash-schema-kit-core/iso`)
  * and must keep checksum adapters local (Web Crypto). Core uses Node crypto.
  */
@@ -16,6 +16,7 @@ export type {
 	NormalizedRelation,
 } from "../dsl/types.js";
 
+export { omitNullAbsences } from "./emdash-absence.js";
 export { liveSchemaToNormalized } from "./live-to-normalized.js";
 export { orderNormalizedSchema } from "./order-normalized.js";
 export { serializeCanonical, sortKeysDeep } from "./serialize.js";
