@@ -77,12 +77,14 @@ Full walkthrough: **[docs/getting-started.md](docs/getting-started.md)**.
 | Doc | When to read |
 |-----|----------------|
 | [Getting started](docs/getting-started.md) | Install, wire site, first migration |
-| [Architecture & plan](docs/architecture-and-plan.md) | System shape, CLI, gates, milestones |
+| [Architecture](docs/architecture-and-plan.md) | System overview, op classes, apply/destructive gating |
 | [Locked decisions](docs/decisions.md) | Product/ops constraints |
+| [Glossary](GLOSSARY.md) | Domain / architecture terms |
 | [Backfills playbook](docs/backfills-playbook.md) | Renames, block versions, custom transforms |
 | [CI staging](docs/ci-staging.md) | PR/deploy workflows |
+| [npm trusted publishing](docs/npm-trusted-publishing.md) | OIDC publish setup (no `NPM_TOKEN`) |
 | [Relation DELETE spike](docs/spikes/relation-field-delete-cascade.md) | Removing references vs orphan relations |
-| [Roadmap](docs/roadmap.md) | MVP + backlog status |
+| [Deferred backlog](docs/issues/backlog.md) | Gaps not yet in the kit |
 
 ## Develop this repo
 
