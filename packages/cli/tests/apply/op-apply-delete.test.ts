@@ -1,6 +1,6 @@
 import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
-import { applyOp } from "../../src/apply/op-apply.js";
+import { applyOp } from "../../src/apply/idempotent-schema-writer.js";
 
 type Call = { method: string; path: string; body?: unknown };
 

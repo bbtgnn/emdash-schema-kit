@@ -23,7 +23,7 @@ import {
 	type SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
-import { applyOp } from "../../src/apply/op-apply.js";
+import { applyOp } from "../../src/apply/idempotent-schema-writer.js";
 import { createSchemaKitClient } from "../../src/client.js";
 import { getContent, publishContent, updateContent } from "../../src/content/openapi.js";
 import { runMigrate } from "../../src/migrate/run-migrate.js";

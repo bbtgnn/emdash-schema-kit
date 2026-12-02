@@ -1,6 +1,6 @@
 import type { BackfillStep, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import { applyOp } from "../../src/apply/op-apply.js";
+import { applyOp } from "../../src/apply/idempotent-schema-writer.js";
 import { emptyReport, processEntry } from "../../src/backfill/process-entry.js";
 import type { BackfillCtx } from "../../src/backfill/types.js";
 import type { ContentEntry } from "../../src/content/port.js";

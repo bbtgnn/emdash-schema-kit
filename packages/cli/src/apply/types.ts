@@ -14,7 +14,7 @@ import type {
 	P03CheckFailure,
 	RunDestructiveGateContext,
 } from "./destructive-gate.js";
-import type { ApplyOpIdempotencyContext, ApplyOpResult } from "./op-apply.js";
+import type { ApplyOpIdempotencyContext, ApplyOpResult } from "./idempotent-schema-writer.js";
 
 export type ApplyExitCode = 0 | 1 | 2 | 3;
 
