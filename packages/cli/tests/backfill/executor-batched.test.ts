@@ -5,8 +5,8 @@ import { BatchedBackfillExecutor } from "../../src/backfill/executors/batched.js
 import { createBackfillExecutor } from "../../src/backfill/executors/create.js";
 import { runBackfillStep } from "../../src/backfill/runner.js";
 import type { BackfillContentClient, BackfillCtx } from "../../src/backfill/types.js";
-import type { ContentEntry } from "../../src/content/get-content.js";
-import type { ListContentPage } from "../../src/content/list-content.js";
+import type { ContentEntry } from "../../src/content/port.js";
+import type { ListContentPage } from "../../src/content/port.js";
 
 function entry(
 	partial: Partial<ContentEntry> & Pick<ContentEntry, "id" | "data" | "_rev">,

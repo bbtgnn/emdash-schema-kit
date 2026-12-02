@@ -1,11 +1,12 @@
 import type { DataPrecondition } from "@bbtgnn/emdash-schema-kit-core";
 import { isNonEmptyFieldValue } from "../apply/impact-counter.js";
-import type { ContentEntry, GetContentParams } from "../content/get-content.js";
 import type {
+	ContentEntry,
+	GetContentParams,
 	ListContentClient,
 	ListContentPage,
 	ListContentParams,
-} from "../content/list-content.js";
+} from "../content/port.js";
 
 export type PreconditionContentClient = ListContentClient & {
 	getContent?: (params: GetContentParams) => Promise<ContentEntry>;

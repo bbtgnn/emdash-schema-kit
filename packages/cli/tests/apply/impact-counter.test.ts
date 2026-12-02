@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { countDestructiveImpact, isNonEmptyFieldValue } from "../../src/apply/impact-counter.js";
-import type { ListContentClient, ListContentPage } from "../../src/content/list-content.js";
+import type { ListContentClient, ListContentPage } from "../../src/content/port.js";
 
 function page(
 	partial: Partial<ListContentPage> & { items: ListContentPage["items"] },

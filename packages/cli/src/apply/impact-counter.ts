@@ -1,10 +1,7 @@
 import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitClient } from "../client.js";
-import {
-	createListContentClient,
-	type ListContentClient,
-	type ListContentItem,
-} from "../content/list-content.js";
+import { createOpenApiContentPort } from "../content/openapi.js";
+import type { ListContentClient, ListContentItem } from "../content/port.js";
 
 export type DestructiveDeleteOp = Extract<MigrationOp, { op: "deleteField" | "deleteCollection" }>;
 
@@ -115,7 +112,7 @@ export async function countDestructiveImpact(
 	const content: ListContentClient =
 		"content" in clientOrDeps
 			? clientOrDeps.content
-			: createListContentClient(clientOrDeps as SchemaKitClient);
+			: createOpenApiContentPort(clientOrDeps as SchemaKitClient);
 
 	const perLocale: Record<string, number> = {};
 	let total = 0;

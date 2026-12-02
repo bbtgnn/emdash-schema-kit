@@ -10,7 +10,8 @@ import { fetchLiveNormalized } from "../apply/fetch-live.js";
 import { countDestructiveImpact, type DestructiveDeleteOp } from "../apply/impact-counter.js";
 import { driftDiffLines } from "../check/run-check-env.js";
 import { createSchemaKitClient } from "../client.js";
-import { createListContentClient, type ListContentClient } from "../content/list-content.js";
+import { createOpenApiContentPort } from "../content/openapi.js";
+import type { ListContentClient } from "../content/port.js";
 import { resolveAuth } from "../env/resolve-auth.js";
 import { type ResolvedLocales, resolveLocales } from "../env/resolve-locales.js";
 import { resolvePaths } from "../fs/paths.js";
@@ -338,7 +339,9 @@ export async function runPlan(
 		const localesResolved = (await deps.resolveLocales?.(root)) ?? (await resolveLocales(root));
 		const content =
 			deps.createContentClient?.({ baseUrl: auth.baseUrl, token: auth.token }) ??
-			createListContentClient(createSchemaKitClient({ baseUrl: auth.baseUrl, token: auth.token }));
+			createOpenApiContentPort(
+				createSchemaKitClient({ baseUrl: auth.baseUrl, token: auth.token }),
+			);
 		pending = await attachDestructiveImpacts(pending, migrations, localesResolved.locales, content);
 	}
 

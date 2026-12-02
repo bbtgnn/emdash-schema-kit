@@ -1,5 +1,5 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
-import type { ContentEntry } from "../content/get-content.js";
+import type { ContentEntry } from "../content/port.js";
 import type { ContentPatch } from "./types.js";
 
 function readReferenceIds(entry: ContentEntry, field: string): string[] {
