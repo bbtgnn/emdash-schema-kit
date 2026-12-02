@@ -382,4 +382,135 @@ describe("BackfillRunner", () => {
 			expect.objectContaining({ data: { new_title: "HELLO" } }),
 		);
 	});
+
+	it("renews lock mid-step across many pages while respecting renew interval", async () => {
+		let now = 0;
+		let lastRenewAt = 0;
+		const renewEveryMs = 60_000;
+		const pluginRenews: number[] = [];
+		const renewLock = vi.fn(async () => {
+			if (now - lastRenewAt < renewEveryMs) return;
+			pluginRenews.push(now);
+			lastRenewAt = now;
+		});
+
+		const ids = Array.from({ length: 12 }, (_, i) => `p-${i}`);
+		const listContent = vi.fn(async (params: { cursor?: string; limit?: number }) => {
+			const start = params.cursor ? Number.parseInt(params.cursor, 10) : 0;
+			const limit = params.limit ?? 3;
+			const slice = ids.slice(start, start + limit);
+			const next = start + limit;
+			now += 15_000;
+			return {
+				items: slice.map((id) => ({ id, data: { old_title: id } })),
+				...(next < ids.length ? { nextCursor: String(next) } : {}),
+			} satisfies ListContentPage;
+		});
+		const getContent = vi.fn(async ({ id }: { id: string }) => {
+			now += 25_000;
+			return entry({ id, data: { old_title: id }, _rev: `r-${id}` });
+		});
+		const content = createContentPortSpy({ listContent, getContent });
+
+		const report = await createBackfillRunner({ pageSize: 3 }).run(copyStep, {
+			locales: ["en"],
+			content,
+			pageSize: 3,
+			renewLock,
+		});
+
+		expect(report.visited).toBe(12);
+		expect(report.updated).toBe(12);
+		// Total elapsed: 4 pages * 15s + 12 entries * 25s = 360s (> 300s TTL)
+		expect(now).toBe(360_000);
+		// Throttled: renewed multiple times mid-step, far fewer than total pages+entries (16)
+		expect(pluginRenews.length).toBeGreaterThanOrEqual(4);
+		expect(pluginRenews.length).toBeLessThanOrEqual(6);
+		for (let i = 1; i < pluginRenews.length; i++) {
+			expect((pluginRenews[i] ?? 0) - (pluginRenews[i - 1] ?? 0)).toBeGreaterThanOrEqual(
+				renewEveryMs,
+			);
+		}
+	});
+
+	it("aborts promptly when renewLock rejects mid-step without writing remaining entries", async () => {
+		const ids = Array.from({ length: 6 }, (_, i) => `e-${i}`);
+		const listContent = vi.fn(async (params: { cursor?: string; limit?: number }) => {
+			const start = params.cursor ? Number.parseInt(params.cursor, 10) : 0;
+			const limit = params.limit ?? 2;
+			const slice = ids.slice(start, start + limit);
+			const next = start + limit;
+			return {
+				items: slice.map((id) => ({ id, data: { old_title: id } })),
+				...(next < ids.length ? { nextCursor: String(next) } : {}),
+			} satisfies ListContentPage;
+		});
+		const getContent = vi.fn(async ({ id }: { id: string }) =>
+			entry({ id, data: { old_title: id }, _rev: `r-${id}` }),
+		);
+		const updateContent = vi.fn(async ({ id, _rev }: { id: string; _rev: string }) =>
+			entry({ id, data: { old_title: id, new_title: id }, _rev: `${_rev}-u` }),
+		);
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
+
+		let updatesSeen = 0;
+		const renewLock = vi.fn(async () => {
+			if (updatesSeen >= 2) {
+				throw new Error("Stale fence token rejected");
+			}
+		});
+		updateContent.mockImplementation(async ({ id, _rev }: { id: string; _rev: string }) => {
+			updatesSeen += 1;
+			return entry({ id, data: { old_title: id, new_title: id }, _rev: `${_rev}-u` });
+		});
+
+		await expect(
+			createBackfillRunner({ pageSize: 2 }).run(copyStep, {
+				locales: ["en"],
+				content,
+				pageSize: 2,
+				renewLock,
+			}),
+		).rejects.toThrow("Stale fence token rejected");
+
+		expect(updateContent).toHaveBeenCalledTimes(2);
+		expect(listContent).toHaveBeenCalledTimes(1);
+	});
+
+	it("passes renewLock to custom handlesEnumeration run(ctx) and aborts on failure", async () => {
+		const step: BackfillStep = {
+			id: "custom-enum",
+			collection: "posts",
+			kind: "custom",
+			module: "./custom-enum.js",
+			handlesEnumeration: true,
+		};
+		const content = createContentPortSpy();
+		let calls = 0;
+		const renewLock = vi.fn(async () => {
+			calls += 1;
+			if (calls >= 2) {
+				throw new Error("No active lock to renew");
+			}
+		});
+		let afterFailureRan = false;
+		const loadCustomModule = vi.fn(async () => ({
+			run: async (customCtx: { renewLock?: () => Promise<void> }) => {
+				expect(customCtx.renewLock).toBeTypeOf("function");
+				await customCtx.renewLock?.();
+				await customCtx.renewLock?.();
+				afterFailureRan = true;
+			},
+		}));
+
+		await expect(
+			createBackfillRunner().run(step, {
+				locales: ["en"],
+				content,
+				loadCustomModule,
+				renewLock,
+			}),
+		).rejects.toThrow("No active lock to renew");
+		expect(afterFailureRan).toBe(false);
+	});
 });

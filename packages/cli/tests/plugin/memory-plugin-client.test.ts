@@ -162,4 +162,140 @@ describe("MemoryPluginClient", () => {
 		});
 		expect(empty).toEqual({ ok: true, checkpoint: null });
 	});
+	describe("environment scoping", () => {
+		const cp = (cursor: string) => ({
+			migrationId: "m1",
+			stepIndex: 1_000_000,
+			stepId: "bf",
+			locale: "en",
+			cursor,
+			completedLocales: [],
+			writtenGroups: [],
+			counters: { visited: 0, updated: 0, published: 0, skippedNoop: 0, conflictsRetried: 0 },
+			preservedDrafts: [],
+			updatedAt: "2026-01-01T00:00:00.000Z",
+		});
+
+		async function locked() {
+			const client = createMemoryPluginClient();
+			const acquired = await client.lockAcquire({ holderId: "h" });
+			if (!acquired.ok || acquired.fenceToken === undefined) throw new Error("lock");
+			return { client, fenceToken: acquired.fenceToken };
+		}
+
+		it("keeps steps and migrations of two environments separate", async () => {
+			const { client, fenceToken } = await locked();
+			for (const environment of ["staging", "prod"]) {
+				await client.ledgerRecordMigration({
+					fenceToken,
+					id: "m1",
+					checksum: "sha256:a",
+					status: "applied",
+					environment,
+				});
+			}
+			await client.ledgerRecordStep({
+				fenceToken,
+				environment: "staging",
+				migrationId: "m1",
+				stepIndex: 0,
+				status: "applied",
+			});
+
+			const staging = await client.ledgerGet({ environment: "staging" });
+			const prod = await client.ledgerGet({ environment: "prod" });
+			expect(staging.ok && staging.steps).toHaveLength(1);
+			expect(prod.ok && prod.steps).toHaveLength(0);
+			expect(staging.ok && staging.migrations.map((m) => m.environment)).toEqual(["staging"]);
+			expect(prod.ok && prod.migrations.map((m) => m.environment)).toEqual(["prod"]);
+
+			await client.ledgerRecordStep({
+				fenceToken,
+				environment: "prod",
+				migrationId: "m1",
+				stepIndex: 0,
+				status: "failed",
+				lastError: "boom",
+			});
+			const stagingAfter = await client.ledgerGet({ environment: "staging" });
+			const prodAfter = await client.ledgerGet({ environment: "prod" });
+			expect(stagingAfter.ok && stagingAfter.steps.map((s) => s.status)).toEqual(["applied"]);
+			expect(prodAfter.ok && prodAfter.steps.map((s) => s.status)).toEqual(["failed"]);
+			expect(stagingAfter.ok && stagingAfter.steps[0]?.attemptCount).toBe(1);
+		});
+
+		it("keeps backfill checkpoints of two environments separate", async () => {
+			const { client, fenceToken } = await locked();
+			await client.ledgerPutBackfillCheckpoint({
+				fenceToken,
+				environment: "staging",
+				checkpoint: cp("s"),
+			});
+			await client.ledgerPutBackfillCheckpoint({
+				fenceToken,
+				environment: "prod",
+				checkpoint: cp("p"),
+			});
+			const get = async (environment: string) => {
+				const res = await client.ledgerGetBackfillCheckpoint({
+					environment,
+					migrationId: "m1",
+					stepIndex: 1_000_000,
+				});
+				return res.ok ? res.checkpoint?.cursor : "ERR";
+			};
+			expect(await get("staging")).toBe("s");
+			expect(await get("prod")).toBe("p");
+
+			await client.ledgerClearBackfillCheckpoint({
+				fenceToken,
+				environment: "staging",
+				migrationId: "m1",
+				stepIndex: 1_000_000,
+			});
+			expect(await get("staging")).toBeUndefined();
+			expect(await get("prod")).toBe("p");
+		});
+
+		it("attributes seeded legacy steps/checkpoints to the owning environment only", async () => {
+			const client = createMemoryPluginClient({
+				migrations: [
+					{
+						id: "m1",
+						checksum: "sha256:a",
+						status: "applied",
+						appliedAt: "2026-01-01T00:00:00.000Z",
+						environment: "staging",
+						lastError: null,
+					},
+				],
+				steps: [
+					{
+						migrationId: "m1",
+						stepIndex: 0,
+						status: "applied",
+						attemptCount: 1,
+						lastError: null,
+						updatedAt: "2026-01-01T00:00:00.000Z",
+					},
+				],
+				checkpoints: [cp("legacy")],
+			});
+			const staging = await client.ledgerGet({ environment: "staging" });
+			const prod = await client.ledgerGet({ environment: "prod" });
+			expect(staging.ok && staging.steps).toHaveLength(1);
+			expect(prod.ok && prod.steps).toHaveLength(0);
+
+			const read = async (environment: string) => {
+				const res = await client.ledgerGetBackfillCheckpoint({
+					environment,
+					migrationId: "m1",
+					stepIndex: 1_000_000,
+				});
+				return res.ok ? res.checkpoint?.cursor : "ERR";
+			};
+			expect(await read("staging")).toBe("legacy");
+			expect(await read("prod")).toBeUndefined();
+		});
+	});
 });

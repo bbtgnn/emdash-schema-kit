@@ -157,6 +157,9 @@ async function main() {
 
 	if (args[0] === "check" && hasFlag(args, "--local")) {
 		const result = await runCheckLocal(root !== undefined ? { root } : {});
+		for (const line of result.notices ?? []) {
+			console.log(line);
+		}
 		if (!result.ok) {
 			for (const line of result.errors) {
 				console.error(line);

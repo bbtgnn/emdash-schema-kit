@@ -1,4 +1,5 @@
 import type { NormalizedSchema, SnapshotDocument } from "../dsl/types.js";
+import { serializeCanonical } from "../iso/serialize.js";
 import { schemasEqualCanonical, snapshotBody } from "../iso/snapshot-body.js";
 import type { DiffChange, DiffResult } from "./types.js";
 
@@ -30,7 +31,7 @@ function shallowChangedKeys<T extends Record<string, unknown>>(
 	for (const key of keys) {
 		const b = before[key];
 		const a = after[key];
-		if (JSON.stringify(b) !== JSON.stringify(a)) {
+		if (serializeCanonical(b) !== serializeCanonical(a)) {
 			changed.push(key);
 		}
 	}
@@ -52,33 +53,6 @@ function fieldContentKeys(): string[] {
 		"widget",
 		"sortOrder",
 	];
-}
-
-function fieldsOrderEqual(
-	a: { slug: string; sortOrder: number }[],
-	b: { slug: string; sortOrder: number }[],
-): boolean {
-	if (a.length !== b.length) return false;
-	for (let i = 0; i < a.length; i++) {
-		if (a[i]?.slug !== b[i]?.slug || a[i]?.sortOrder !== b[i]?.sortOrder) {
-			return false;
-		}
-	}
-	return true;
-}
-
-function collectionsSortOrderEqual(
-	a: { slug: string; sortOrder: number | null }[],
-	b: { slug: string; sortOrder: number | null }[],
-): boolean {
-	if (a.length !== b.length) return false;
-	const bySlug = (list: typeof a) => new Map(list.map((c) => [c.slug, c.sortOrder]));
-	const mapA = bySlug(a);
-	const mapB = bySlug(b);
-	for (const [slug, orderA] of mapA) {
-		if (mapB.get(slug) !== orderA) return false;
-	}
-	return true;
 }
 
 function relationKeys(): string[] {
@@ -141,26 +115,21 @@ function diffCollections(
 			}
 		}
 
-		const onlyReorder =
-			fieldSlugsBefore.size === fieldSlugsAfter.size &&
-			[...fieldSlugsBefore].every((s) => fieldSlugsAfter.has(s));
-		if (onlyReorder && !fieldsOrderEqual(before.fields, after.fields)) {
-			const contentSame = before.fields.every((bf) => {
-				const af = after.fields.find((f) => f.slug === bf.slug);
-				if (!af) return false;
-				const { sortOrder: _so1, ...restB } = bf;
-				const { sortOrder: _so2, ...restA } = af;
-				return JSON.stringify(restB) === JSON.stringify(restA);
+		// Server semantics: createField keeps the sortOrder it is sent, deleteField
+		// never renumbers, so after the create/delete/update ops a surviving field
+		// still has its old sortOrder. Emit one reorder whenever that differs from
+		// the target (pure moves, but also delete/insert in the middle).
+		const beforeBySlug = new Map(before.fields.map((f) => [f.slug, f]));
+		const needsReorder = after.fields.some(
+			(f) => (beforeBySlug.get(f.slug)?.sortOrder ?? f.sortOrder) !== f.sortOrder,
+		);
+		if (needsReorder) {
+			changes.push({
+				kind: "fieldsReordered",
+				collectionSlug: slug,
+				before: before.fields,
+				after: after.fields,
 			});
-			if (contentSame) {
-				changes.push({
-					kind: "fieldsReordered",
-					collectionSlug: slug,
-					before: before.fields,
-					after: after.fields,
-				});
-				continue;
-			}
 		}
 
 		for (const fieldAfter of after.fields) {
@@ -170,7 +139,7 @@ function diffCollections(
 				fieldBefore as Record<string, unknown>,
 				fieldAfter as Record<string, unknown>,
 				fieldContentKeys(),
-			).filter((k) => k !== "sortOrder" || !onlyReorder);
+			).filter((k) => k !== "sortOrder");
 			if (changedKeys.length > 0) {
 				changes.push({
 					kind: "fieldUpdated",
@@ -189,40 +158,17 @@ function diffCollections(
 			after as Record<string, unknown>,
 			collKeys,
 		).filter((k) => k !== "fields");
-		const nonSortColl = collChanged.filter((k) => k !== "sortOrder");
-		if (nonSortColl.length > 0) {
+		// sortOrder is an exact value on the server (PUT /collections/{slug}
+		// accepts it; reorderCollections would renumber to 0..n-1 and null the
+		// rest), so it travels in updateCollection like any other scalar.
+		if (collChanged.length > 0) {
 			changes.push({
 				kind: "collectionUpdated",
 				collectionSlug: slug,
 				before,
 				after,
-				changedKeys: nonSortColl,
+				changedKeys: collChanged,
 			});
-		}
-	}
-
-	if (
-		from.collections.length === to.collections.length &&
-		!collectionsSortOrderEqual(from.collections, to.collections)
-	) {
-		const sameSlugs =
-			from.collections.length === to.collections.length &&
-			new Set(from.collections.map((c) => c.slug)).size === from.collections.length &&
-			from.collections.every((c) => to.collections.some((t) => t.slug === c.slug));
-		if (sameSlugs) {
-			const nonSortChanges = changes.some(
-				(c) =>
-					c.kind === "collectionCreated" ||
-					c.kind === "collectionDeleted" ||
-					(c.kind === "collectionUpdated" && c.changedKeys.some((k) => k !== "sortOrder")),
-			);
-			if (!nonSortChanges) {
-				changes.push({
-					kind: "collectionsReordered",
-					before: from.collections,
-					after: to.collections,
-				});
-			}
 		}
 	}
 }

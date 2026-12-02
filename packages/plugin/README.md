@@ -1,6 +1,6 @@
 # `@bbtgnn/emdash-schema-kit-plugin`
 
-Sandboxed EmDash plugin for the schema-kit **ledger**, **lease lock**, and **drift** reporting. It never writes the CMS schema.
+EmDash plugin (id `schema-kit`) for the schema-kit **ledger**, **lease lock**, and **drift** reporting. It never writes the CMS schema. It runs **sandboxed** (default) or **trusted in-process**; both modes share the same handlers, storage collections, KV keys and routes.
 
 ## Install
 
@@ -8,11 +8,27 @@ Sandboxed EmDash plugin for the schema-kit **ledger**, **lease lock**, and **dri
 pnpm add @bbtgnn/emdash-schema-kit-plugin
 ```
 
+### Sandboxed (default)
+
 ```js
 import schemaKit from "@bbtgnn/emdash-schema-kit-plugin";
 
-emdash({ sandboxed: [schemaKit] });
+emdash({ sandboxRunner: "...", sandboxed: [schemaKit] });
 ```
+
+Needs a sandbox runner. On Cloudflare that means a `worker_loaders` binding (`LOADER`), i.e. the Workers **Paid** plan, and sandboxed routes are capped at 50 ms CPU / 30 bridge subrequests per invocation.
+
+### Trusted, in-process
+
+```js
+import { schemaKitPlugin } from "@bbtgnn/emdash-schema-kit-plugin/trusted";
+
+emdash({ plugins: [schemaKitPlugin()] });
+```
+
+No sandbox runner or `LOADER` binding; works on Node dev and Cloudflare Workers **Free**. The descriptor is the same `format: "standard"` descriptor `emdash-plugin build` generates; EmDash wraps `dist/plugin.mjs` with its in-process adapter when it is listed in `plugins`. Trade-off: **no isolation**. The plugin runs with the site's full worker privileges (EmDash still gates `ctx.*` by the declared `schema:read` capability). Pin the version and review upgrades.
+
+Register in exactly one of `sandboxed` / `plugins`. Switching later keeps the ledger and lock, since plugin id, storage and KV keys are identical. When using the umbrella package, import `schemaKitPlugin` from `@bbtgnn/emdash-schema-kit/plugin` instead (it points the runtime entrypoint at the umbrella so strict pnpm layouts resolve it).
 
 Published on **npmjs.org** (no `.npmrc` / PAT). See the repo root README.
 
@@ -26,9 +42,9 @@ pnpm run test
 pnpm run build
 ```
 
-To test against a running EmDash site, run `pnpm run dev` in this directory (rebuilds on save) and depend on the workspace package (or `file:`) from the site. Pass the default export into `emdash({ sandboxed: [schemaKit] })`.
+To test against a running EmDash site, run `pnpm run dev` in this directory (rebuilds on save) and depend on the workspace package (or `file:`) from the site. Pass the default export into `emdash({ sandboxed: [schemaKit] })`, or `schemaKitPlugin()` from `./trusted` into `emdash({ plugins: [...] })`.
 
-`pnpm run test` builds the plugin and runs its tests through Worker Loader using EmDash's production sandbox wrapper and host bridge.
+`pnpm run test` validates, builds, and runs the tests through Worker Loader using EmDash's production sandbox wrapper and host bridge. `tests/trusted.test.ts` checks the trusted descriptor against the sandboxed one and serves routes through EmDash's in-process adapter (`trusted.mjs` is hand-written and lives outside `dist/`, so rebuilds never overwrite it).
 
 ## Publish (maintainers)
 

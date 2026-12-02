@@ -16,10 +16,28 @@ import type {
  * Optional object props are written as `null` when absent so omission vs
  * default cannot drift in the snapshot (plan §3.2 / §5).
  */
-function normalizeValidation(field: FieldDefinition): NormalizedField["validation"] {
+function normalizeValidation(
+	field: FieldDefinition,
+	collectionSlug: string,
+	relations: Map<string, RelationDefinition>,
+): NormalizedField["validation"] {
 	if (field.validation === undefined) return null;
 	if (field.type === "reference") {
 		const validation = { ...field.validation };
+		// EmDash always resolves and returns `relationSide` for a relation-bound
+		// field (the end matching this collection; `parent` for self-relations),
+		// so fill the same default here to keep live ≡ snapshot.
+		const relation =
+			typeof validation.relation === "string" ? relations.get(validation.relation) : undefined;
+		if (relation !== undefined && validation.relationSide === undefined) {
+			validation.relationSide =
+				relation.parentCollection === collectionSlug
+					? "parent"
+					: relation.childCollection === collectionSlug
+						? "child"
+						: undefined;
+			if (validation.relationSide === undefined) delete validation.relationSide;
+		}
 		if (typeof validation.targetCollection === "string" && validation.multiple === undefined) {
 			validation.multiple = false;
 		}
@@ -36,7 +54,14 @@ function normalizeValidation(field: FieldDefinition): NormalizedField["validatio
 	return field.validation;
 }
 
-function normalizeField(field: FieldDefinition, sortOrder: number): NormalizedField {
+type ReferenceContext = { collectionSlug: string; relations: Map<string, RelationDefinition> };
+const NO_REFERENCE_CONTEXT: ReferenceContext = { collectionSlug: "", relations: new Map() };
+
+function normalizeField(
+	field: FieldDefinition,
+	sortOrder: number,
+	context: ReferenceContext = NO_REFERENCE_CONTEXT,
+): NormalizedField {
 	return {
 		slug: field.slug,
 		label: field.label,
@@ -48,17 +73,20 @@ function normalizeField(field: FieldDefinition, sortOrder: number): NormalizedFi
 		translatable: field.translatable ?? true,
 		sortOrder,
 		defaultValue: field.defaultValue === undefined ? null : field.defaultValue,
-		validation: normalizeValidation(field),
+		validation: normalizeValidation(field, context.collectionSlug, context.relations),
 		options: field.options === undefined ? null : field.options,
 		widget: field.widget === undefined ? null : field.widget,
 	};
 }
 
-function normalizeFields(fields: FieldDefinition[]): NormalizedField[] {
-	return fields.map((field, index) => normalizeField(field, index));
+function normalizeFields(fields: FieldDefinition[], context: ReferenceContext): NormalizedField[] {
+	return fields.map((field, index) => normalizeField(field, index, context));
 }
 
-function normalizeCollection(collection: CollectionDefinition): NormalizedCollection {
+function normalizeCollection(
+	collection: CollectionDefinition,
+	relations: Map<string, RelationDefinition>,
+): NormalizedCollection {
 	const supports = (collection.supports ?? []) as SupportToken[];
 	let admin: NormalizedCollection["admin"] = null;
 	if (collection.admin !== undefined) {
@@ -92,7 +120,7 @@ function normalizeCollection(collection: CollectionDefinition): NormalizedCollec
 				: true,
 		editLocking: collection.editLocking ?? true,
 		admin,
-		fields: normalizeFields(collection.fields),
+		fields: normalizeFields(collection.fields, { collectionSlug: collection.slug, relations }),
 	};
 }
 
@@ -146,8 +174,9 @@ function normalizeRelation(relation: RelationDefinition): NormalizedRelation {
  * snapshot build sorts those by slug.
  */
 export function normalizeSchema(defs: SchemaDefinitions): NormalizedSchema {
+	const relations = new Map((defs.relations ?? []).map((r) => [r.slug, r]));
 	return {
-		collections: defs.collections.map(normalizeCollection),
+		collections: defs.collections.map((c) => normalizeCollection(c, relations)),
 		blockTypes: (defs.blockTypes ?? []).map(normalizeBlockType),
 		relations: (defs.relations ?? []).map(normalizeRelation),
 	};

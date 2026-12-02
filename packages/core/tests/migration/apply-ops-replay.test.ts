@@ -3,7 +3,10 @@ import { defineBlockType } from "../../src/dsl/define-block-type.js";
 import { defineCollection } from "../../src/dsl/define-collection.js";
 import { defineField } from "../../src/dsl/define-field.js";
 import { defineSchema } from "../../src/dsl/define-schema.js";
-import { schemasEqualCanonical } from "../../src/iso/snapshot-body.js";
+import {
+	schemasEqualCanonical,
+	snapshotBody as snapshotBodyOf,
+} from "../../src/iso/snapshot-body.js";
 import { applyOpsToSnapshot } from "../../src/migration/apply-ops.js";
 import { emptySnapshot } from "../../src/migration/empty-snapshot.js";
 import { normalizeSchema } from "../../src/normalize/normalize-schema.js";
@@ -143,5 +146,50 @@ describe("applyOpsToSnapshot", () => {
 		const { checksum: _a, ...bodyA } = current;
 		const { checksum: _b, ...bodyB } = target;
 		expect(schemasEqualCanonical(bodyA, bodyB)).toBe(true);
+	});
+	it("plans reference targets first and replays cyclic references to the target snapshot", () => {
+		const ref = (slug: string, target: string) =>
+			defineField({
+				slug,
+				label: slug,
+				type: "reference",
+				validation: { targetCollection: target },
+			});
+		const target = snap(
+			defineSchema({
+				collections: [
+					defineCollection({
+						slug: "homepage",
+						label: "homepage",
+						fields: [
+							defineField({ slug: "title", label: "Title", type: "string" }),
+							ref("tours", "tours"),
+						],
+					}),
+					defineCollection({
+						slug: "tours",
+						label: "tours",
+						fields: [
+							defineField({ slug: "title", label: "Title", type: "string" }),
+							ref("home", "homepage"),
+						],
+					}),
+					defineCollection({
+						slug: "guides",
+						label: "guides",
+						fields: [ref("tour", "tours")],
+					}),
+				],
+			}),
+		);
+		const plan = planMigration(emptySnapshot(), target);
+		const created = plan.ops.flatMap((o) =>
+			o.op === "createCollection" ? [o.collection.slug] : [],
+		);
+		expect(created).toEqual(["homepage", "tours", "guides"]);
+		expect(plan.ops.filter((o) => o.op === "createField")).toHaveLength(1);
+
+		const replayed = applyOpsToSnapshot(emptySnapshot(), plan.ops);
+		expect(schemasEqualCanonical(snapshotBodyOf(replayed), snapshotBodyOf(target))).toBe(true);
 	});
 });

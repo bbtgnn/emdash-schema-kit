@@ -1,4 +1,5 @@
 import type { NormalizedSchema } from "../dsl/types.js";
+import { compareBlockFieldVersions } from "./block-compat.js";
 import {
 	isAllowedDateField,
 	validateBlocksField,
@@ -53,6 +54,25 @@ export function validateSchema(normalized: NormalizedSchema): ValidateSchemaResu
 					`currentVersion ${blockType.currentVersion} is not in versions`,
 				),
 			);
+		}
+
+		// EmDash edits the active version in place when the new fields are
+		// compatible with it, so a separate version N+1 can only exist on the
+		// server if it is breaking relative to N.
+		for (let i = 1; i < versions.length; i++) {
+			const previous = versions[i - 1];
+			const next = versions[i];
+			if (previous === undefined || next === undefined) continue;
+			if (next.version !== previous.version + 1) continue;
+			if (compareBlockFieldVersions(previous.fields, next.fields).compatible) {
+				errors.push(
+					error(
+						`${path}.versions[${next.version}]`,
+						"BLOCK_VERSION_COMPATIBLE",
+						`version ${next.version} is compatible with version ${previous.version}: EmDash edits the current version in place for compatible changes and only creates a new version for a breaking one (required field added, field removed, type changed, constraint added or tightened, allowed values removed). Amend version ${previous.version} in place instead of adding version ${next.version}.`,
+					),
+				);
+			}
 		}
 
 		for (const version of versions) {

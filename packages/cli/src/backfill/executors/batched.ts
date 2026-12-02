@@ -2,6 +2,7 @@ import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import type { BackfillCheckpoint } from "../checkpoint.js";
 import { tryHandlesEnumeration } from "../handles-enumeration.js";
 import { createClaimGroup, emptyReport, foldEntryOutcome, processEntry } from "../process-entry.js";
+import { coalesceRenew } from "../renew-lock.js";
 import type { BackfillCtx, BackfillReport, BackfillRunner } from "../types.js";
 
 const DEFAULT_PAGE_SIZE = 100;
@@ -15,17 +16,28 @@ async function mapPool<T>(
 	if (items.length === 0) return;
 	const limit = Math.max(1, concurrency);
 	let next = 0;
+	let aborted = false;
+	let firstError: unknown;
 	const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-		while (true) {
+		while (!aborted) {
 			const index = next;
 			next += 1;
 			if (index >= items.length) return;
 			const item = items[index];
 			if (item === undefined) return;
-			await worker(item);
+			try {
+				await worker(item);
+			} catch (err) {
+				if (!aborted) {
+					aborted = true;
+					firstError = err;
+				}
+				return;
+			}
 		}
 	});
 	await Promise.all(runners);
+	if (aborted) throw firstError;
 }
 
 function applyCheckpointToReport(report: BackfillReport, checkpoint: BackfillCheckpoint): void {
@@ -87,8 +99,10 @@ export class BatchedBackfillRunner implements BackfillRunner {
 		const pageSize = ctx.pageSize && ctx.pageSize > 0 ? ctx.pageSize : this.#pageSize;
 		const concurrency =
 			ctx.concurrency && ctx.concurrency > 0 ? ctx.concurrency : this.#concurrency;
+		const renewLock = ctx.renewLock ? coalesceRenew(ctx.renewLock) : undefined;
+		const effectiveCtx = renewLock !== undefined ? { ...ctx, renewLock } : ctx;
 
-		if (await tryHandlesEnumeration(step, ctx, report)) return report;
+		if (await tryHandlesEnumeration(step, effectiveCtx, report)) return report;
 
 		const store = ctx.checkpointStore;
 		const key = ctx.checkpointKey;
@@ -128,6 +142,7 @@ export class BatchedBackfillRunner implements BackfillRunner {
 			}
 
 			do {
+				await renewLock?.();
 				const page = await ctx.content.listContent({
 					collection: step.collection,
 					locale,
@@ -138,13 +153,15 @@ export class BatchedBackfillRunner implements BackfillRunner {
 
 				const ids = page.items.map((item) => item.id).filter((id): id is string => Boolean(id));
 				await mapPool(ids, concurrency, async (id) => {
-					const outcome = await processEntry(step, id, locale, ctx, tryClaimGroup);
+					await renewLock?.();
+					const outcome = await processEntry(step, id, locale, effectiveCtx, tryClaimGroup);
 					foldEntryOutcome(report, outcome);
 				});
 
 				cursor = page.nextCursor;
 
 				if (store && key) {
+					await renewLock?.();
 					if (cursor) {
 						await store.save(
 							snapshotCheckpoint(
@@ -177,6 +194,7 @@ export class BatchedBackfillRunner implements BackfillRunner {
 		}
 
 		if (store && key && report.errors.length === 0) {
+			await renewLock?.();
 			await store.clear(key.migrationId, key.stepIndex);
 		}
 

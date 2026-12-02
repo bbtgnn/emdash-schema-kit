@@ -1,7 +1,7 @@
 {
 	"name": "@bbtgnn/emdash-schema-kit",
 	"version": "0.1.2",
-	"description": "EmDash schema-kit umbrella — core DSL, CLI, and sandboxed plugin",
+	"description": "EmDash schema-kit umbrella — core DSL, CLI, and plugin (sandboxed or trusted in-process)",
 	"type": "module",
 	"bin": {
 		"schema-kit": "./bin/schema-kit.mjs"
@@ -14,6 +14,10 @@
 		"./plugin": {
 			"types": "./plugin.d.ts",
 			"import": "./plugin.js"
+		},
+		"./plugin-runtime": {
+			"types": "./plugin-runtime.d.ts",
+			"import": "./plugin-runtime.js"
 		}
 	},
 	"files": [
@@ -22,6 +26,8 @@
 		"index.d.ts",
 		"plugin.js",
 		"plugin.d.ts",
+		"plugin-runtime.js",
+		"plugin-runtime.d.ts",
 		"README.md"
 	],
 	"repository": {

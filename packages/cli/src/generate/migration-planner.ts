@@ -1,4 +1,5 @@
 import {
+	applyOpsToSnapshot,
 	type BackfillStep,
 	buildMigration,
 	type DataPrecondition,
@@ -13,8 +14,11 @@ import {
 	snapshotsEquivalent,
 } from "@bbtgnn/emdash-schema-kit-core";
 import {
+	describeDeferredTarget,
 	type ExpandPrereqMigration,
 	findExpandPrerequisitesForDeletes,
+	findOutstandingDeferredContracts,
+	noteMatchesDelete,
 } from "../apply/expand-prereq.js";
 import { isNeedsDataBacked } from "../backfill/needs-data-backed.js";
 import { derivePreconditionsForNeedsData } from "./backfill-flags.js";
@@ -194,6 +198,24 @@ export function planMigrationGenerate(input: MigrationPlannerInput): MigrationPl
 		}
 	}
 
+	// The committed tip must describe what the emitted ops actually produce. Rename hints
+	// (dropped deleteField → deferredContract) and the needs-data rewrite both diverge from the
+	// raw definitions snapshot (`input.to`); the old field stays live until the contract
+	// migration. Always replay, and refuse if an unaltered plan fails to reproduce `input.to`.
+	const replayedTip = applyOpsToSnapshot(input.from, ops);
+	const opsAltered = needsDataRewritable || plan.deferredContract.length > 0;
+	if (!opsAltered && !snapshotsEquivalent(replayedTip, input.to)) {
+		return {
+			status: "blocked",
+			messages: [
+				"Internal error: replaying planned ops onto the committed snapshot does not reproduce the definitions snapshot.",
+			],
+		};
+	}
+	tipSnapshot = replayedTip;
+
+	const expandsFrom = findExpandPrerequisitesForDeletes(ops, input.earlierMigrations ?? []);
+
 	const destructiveConfirm = validateDestructiveConfirmation(ops, {
 		yesDestructive: input.yesDestructive === true,
 		...(input.approvedImpact !== undefined ? { approvedImpact: input.approvedImpact } : {}),
@@ -201,10 +223,21 @@ export function planMigrationGenerate(input: MigrationPlannerInput): MigrationPl
 		...(input.confirmedAt !== undefined ? { confirmedAt: input.confirmedAt } : {}),
 	});
 	if (!destructiveConfirm.ok) {
-		return { status: "blocked", messages: [destructiveConfirm.error] };
+		const pendingContracts = findOutstandingDeferredContracts(input.earlierMigrations ?? [])
+			.filter(({ note }) => ops.some((op) => noteMatchesDelete(note, op)))
+			.map(({ migrationId, note }) => `${describeDeferredTarget(note)} (from ${migrationId})`);
+		return {
+			status: "blocked",
+			messages: [
+				...(pendingContracts.length > 0
+					? [
+							`Pending contract: definitions no longer declare ${pendingContracts.join(", ")}, which an earlier expand migration kept live. This generate would emit the destructive contract (deleteField) in the same migration as any other change; run it only once backfill is complete, or restore the field in schema/index.ts to defer.`,
+						]
+					: []),
+				destructiveConfirm.error,
+			],
+		};
 	}
-
-	const expandsFrom = findExpandPrerequisitesForDeletes(ops, input.earlierMigrations ?? []);
 
 	const migration = buildMigration({
 		id: input.migrationId,

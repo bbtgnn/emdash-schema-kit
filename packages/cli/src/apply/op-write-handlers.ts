@@ -10,13 +10,17 @@ import {
 	withSchemaIdempotency,
 } from "../idempotency/schema-mutate.js";
 import {
+	collectionUpdateExpectation,
 	fieldsEquivalent,
 	liveValueMatches,
 	mapBlockCreate,
 	mapBlockField,
 	mapCollectionCreate,
+	mapCollectionCreateFollowUp,
 	mapCollectionUpdate,
 	mapField,
+	mapFieldUpdate,
+	sortedBlockVersions,
 } from "./op-body-mapper.js";
 import {
 	type ApplyOpResult,
@@ -61,6 +65,18 @@ function unwrapBlockType(result: { data?: unknown }): LiveBlockType {
 
 function activeBlockVersion(live: LiveBlockType): LiveBlockVersion | undefined {
 	return live.versions?.find((version) => version.active) ?? live.versions?.[0];
+}
+
+/**
+ * EmDash collection/field GET wraps the resource as `data.item` (handler truth; the
+ * pinned spec's flat Collection schema disagrees). Accept both so comparisons see the
+ * resource itself.
+ */
+function unwrapItem(live: unknown): unknown {
+	if (live && typeof live === "object" && "item" in live) {
+		return (live as { item: unknown }).item;
+	}
+	return live;
 }
 
 function unsupported(opName: string): ApplyOpResult {
@@ -113,7 +129,27 @@ const createCollection: OpHandler<Extract<MigrationOp, { op: "createCollection" 
 		}
 	}
 
-	if ("alreadyHeld" in collectionResult && collectionResult.alreadyHeld && !wroteNested) {
+	// EmDash 1.6.0 CreateCollectionBody lacks titleField/dateField/commentsEnabled
+	// (UpdateCollectionBody has them). titleField/dateField must reference an existing
+	// field, so apply them via the (probe-and-compare) update handler after fields exist.
+	let wroteFollowUp = false;
+	const followUp = mapCollectionCreateFollowUp(op.collection);
+	if (Object.keys(followUp).length > 0) {
+		const followUpResult = await applyOp({
+			op: "updateCollection",
+			class: "safe",
+			collectionSlug: op.collection.slug,
+			patch: followUp,
+		});
+		wroteFollowUp = "wrote" in followUpResult && followUpResult.wrote;
+	}
+
+	if (
+		"alreadyHeld" in collectionResult &&
+		collectionResult.alreadyHeld &&
+		!wroteNested &&
+		!wroteFollowUp
+	) {
 		return { alreadyHeld: true, wrote: false };
 	}
 	return { alreadyHeld: false, wrote: true };
@@ -131,7 +167,7 @@ const updateCollection: OpHandler<Extract<MigrationOp, { op: "updateCollection" 
 				params: { path: { slug: op.collectionSlug } },
 			}),
 		missingMessage: `Collection ${op.collectionSlug} not found for update`,
-		isHeld: (live) => liveValueMatches(live, desired),
+		isHeld: (live) => liveValueMatches(unwrapItem(live), collectionUpdateExpectation(desired)),
 		write: () =>
 			client.PUT(
 				"/_emdash/api/schema/collections/{slug}",
@@ -177,14 +213,14 @@ const createField: OpHandler<Extract<MigrationOp, { op: "createField" }>> = asyn
 
 const updateField: OpHandler<Extract<MigrationOp, { op: "updateField" }>> = async (op, ctx) => {
 	const { client, idempotency } = ctx;
-	const desired = mapField(op.patch);
+	const desired = mapFieldUpdate(op.patch);
 	return updateIfChanged({
 		probe: () =>
 			client.GET("/_emdash/api/schema/collections/{slug}/fields/{fieldSlug}", {
 				params: { path: { slug: op.collectionSlug, fieldSlug: op.fieldSlug } },
 			}),
 		missingMessage: `Field ${op.collectionSlug}.${op.fieldSlug} not found for update`,
-		isHeld: (live) => liveValueMatches(live, desired),
+		isHeld: (live) => liveValueMatches(unwrapItem(live), desired),
 		write: () =>
 			client.PUT(
 				"/_emdash/api/schema/collections/{slug}/fields/{fieldSlug}",
@@ -209,7 +245,7 @@ const retypeField: OpHandler<Extract<MigrationOp, { op: "retypeField" }>> = asyn
 				params: { path: { slug: op.collectionSlug, fieldSlug: op.fieldSlug } },
 			}),
 		missingMessage: `Field ${op.collectionSlug}.${op.fieldSlug} not found for retype`,
-		isHeld: (live) => (live as { type?: string } | null)?.type === op.toType,
+		isHeld: (live) => (unwrapItem(live) as { type?: string } | null)?.type === op.toType,
 		write: () =>
 			client.PUT(
 				"/_emdash/api/schema/collections/{slug}/fields/{fieldSlug}",
@@ -268,18 +304,21 @@ const createBlockType: OpHandler<Extract<MigrationOp, { op: "createBlockType" }>
 	op,
 	ctx,
 ) => {
-	const { client, idempotency } = ctx;
+	const { client, idempotency, applyOp } = ctx;
+	const { blockType } = op;
 	const probe = () =>
 		client.GET("/_emdash/api/schema/block-types/{slug}", {
-			params: { path: { slug: op.blockType.slug } },
+			params: { path: { slug: blockType.slug } },
 		});
-	return createIfAbsent({
+	// EmDash creates a block type as version 1 holding the posted fields (first version
+	// only). Later versions + the active pointer are separate server operations.
+	const created = await createIfAbsent({
 		probe,
 		write: () =>
 			client.POST(
 				"/_emdash/api/schema/block-types",
 				withSchemaIdempotency(
-					{ body: mapBlockCreate(op.blockType) as never },
+					{ body: mapBlockCreate(blockType) as never },
 					op,
 					idempotency,
 				) as never,
@@ -289,6 +328,35 @@ const createBlockType: OpHandler<Extract<MigrationOp, { op: "createBlockType" }>
 			return !isNotFound(again) && isSuccess(again);
 		},
 	});
+
+	// Resume-safe: createBlockTypeVersion is alreadyHeld per existing version, and
+	// activateBlockTypeVersion is alreadyHeld when currentVersion already matches.
+	const [first, ...later] = sortedBlockVersions(blockType);
+	let wroteFollowUp = false;
+	for (const version of later) {
+		const result = await applyOp({
+			op: "createBlockTypeVersion",
+			class: "safe",
+			blockTypeSlug: blockType.slug,
+			version: version.version,
+			fields: version.fields,
+		});
+		if ("wrote" in result && result.wrote) wroteFollowUp = true;
+	}
+	if (first && blockType.currentVersion !== first.version) {
+		const result = await applyOp({
+			op: "activateBlockTypeVersion",
+			class: "safe",
+			blockTypeSlug: blockType.slug,
+			version: blockType.currentVersion,
+		});
+		if ("wrote" in result && result.wrote) wroteFollowUp = true;
+	}
+
+	if ("alreadyHeld" in created && created.alreadyHeld && !wroteFollowUp) {
+		return { alreadyHeld: true, wrote: false };
+	}
+	return { alreadyHeld: false, wrote: true };
 };
 
 const compatibleUpdateBlockType: OpHandler<

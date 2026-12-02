@@ -333,7 +333,6 @@ export function classifyChange(change: DiffChange): ClassifyResult {
 		case "collectionUpdated": {
 			const patch: Partial<NormalizedCollection> = {};
 			for (const key of change.changedKeys) {
-				if (key === "sortOrder") continue;
 				(patch as Record<string, unknown>)[key] = change.after[key as keyof NormalizedCollection];
 			}
 			if (Object.keys(patch).length === 0) return { ops: [] };
@@ -354,7 +353,11 @@ export function classifyChange(change: DiffChange): ClassifyResult {
 					{
 						op: "reorderCollections",
 						class: "safe",
-						order: change.after.map((c) => ({ slug: c.slug, sortOrder: c.sortOrder })),
+						// Server semantics: listed collections get their index, collections left
+						// out are cleared to null — so null-sortOrder targets are simply omitted.
+						order: change.after
+							.filter((c) => c.sortOrder !== null)
+							.map((c) => ({ slug: c.slug, sortOrder: c.sortOrder })),
 					},
 				],
 			};

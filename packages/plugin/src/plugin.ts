@@ -53,7 +53,10 @@ const recordMigrationInput = z.object({
 	appliedAt: z.string().datetime().optional(),
 });
 
+const environmentSchema = z.string().min(1).max(128).optional();
+
 const recordStepInput = z.object({
+	environment: environmentSchema,
 	fenceToken: fenceTokenSchema,
 	migrationId: z.string().min(1).max(256),
 	stepIndex: z.number().int().nonnegative(),
@@ -89,16 +92,19 @@ const backfillCheckpointSchema = z.object({
 });
 
 const putBackfillCheckpointInput = z.object({
+	environment: environmentSchema,
 	fenceToken: fenceTokenSchema,
 	checkpoint: backfillCheckpointSchema,
 });
 
 const getBackfillCheckpointInput = z.object({
+	environment: environmentSchema,
 	migrationId: z.string().min(1).max(256),
 	stepIndex: z.number().int().nonnegative(),
 });
 
 const clearBackfillCheckpointInput = z.object({
+	environment: environmentSchema,
 	fenceToken: fenceTokenSchema,
 	migrationId: z.string().min(1).max(256),
 	stepIndex: z.number().int().nonnegative(),
@@ -210,6 +216,7 @@ const plugin: SandboxedPlugin = {
 					migrationId: data.migrationId,
 					stepIndex: data.stepIndex,
 					status: data.status,
+					...(data.environment !== undefined ? { environment: data.environment } : {}),
 					...(data.lastError !== undefined ? { lastError: data.lastError } : {}),
 				});
 			},
@@ -225,6 +232,7 @@ const plugin: SandboxedPlugin = {
 				const cp = data.checkpoint;
 				return putBackfillCheckpoint(ctx, {
 					fenceToken: data.fenceToken,
+					...(data.environment !== undefined ? { environment: data.environment } : {}),
 					checkpoint: {
 						migrationId: cp.migrationId,
 						stepIndex: cp.stepIndex,
@@ -251,7 +259,12 @@ const plugin: SandboxedPlugin = {
 				if (!parsed.success) {
 					return fail("VALIDATION_ERROR", "Invalid get-backfill-checkpoint input");
 				}
-				return getBackfillCheckpoint(ctx, parsed.data.migrationId, parsed.data.stepIndex);
+				return getBackfillCheckpoint(
+					ctx,
+					parsed.data.migrationId,
+					parsed.data.stepIndex,
+					parsed.data.environment,
+				);
 			},
 		},
 
@@ -265,6 +278,9 @@ const plugin: SandboxedPlugin = {
 					fenceToken: parsed.data.fenceToken,
 					migrationId: parsed.data.migrationId,
 					stepIndex: parsed.data.stepIndex,
+					...(parsed.data.environment !== undefined
+						? { environment: parsed.data.environment }
+						: {}),
 				});
 			},
 		},

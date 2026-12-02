@@ -284,4 +284,97 @@ describe("BatchedBackfillRunner", () => {
 		expect(peak).toBeLessThanOrEqual(16);
 		expect(await store.load("large", 1_000_000)).toBeNull();
 	});
+
+	it("renews lock mid-step across pages and coalesces concurrent renewals", async () => {
+		let now = 0;
+		let lastRenewAt = 0;
+		const renewEveryMs = 60_000;
+		let inFlightRenews = 0;
+		let peakConcurrentRenews = 0;
+		const renewTimestamps: number[] = [];
+
+		// Deliberately mirrors apply-engine's non-reentrant maybeRenew to prove
+		// BatchedBackfillRunner coalesces concurrent worker heartbeats.
+		const renewLock = vi.fn(async () => {
+			if (now - lastRenewAt < renewEveryMs) return;
+			inFlightRenews += 1;
+			peakConcurrentRenews = Math.max(peakConcurrentRenews, inFlightRenews);
+			await new Promise((r) => setTimeout(r, 5));
+			renewTimestamps.push(now);
+			lastRenewAt = now;
+			inFlightRenews -= 1;
+		});
+
+		const ids = Array.from({ length: 24 }, (_, i) => `b-${i}`);
+		const listContent = vi.fn(async (params: { cursor?: string; limit?: number }) =>
+			paginateIds(ids, params.limit ?? 6, params.cursor),
+		);
+		const getContent = vi.fn(async ({ id }: { id: string }) => {
+			now += 15_000;
+			await new Promise((r) => setTimeout(r, 2));
+			return entry({ id, data: { old_title: id }, _rev: `r-${id}` });
+		});
+		const content = createContentPortSpy({ listContent, getContent });
+
+		const report = await new BatchedBackfillRunner({ pageSize: 6, concurrency: 4 }).run(copyStep, {
+			locales: ["en"],
+			content,
+			pageSize: 6,
+			concurrency: 4,
+			renewLock,
+		});
+
+		expect(report.visited).toBe(24);
+		expect(report.updated).toBe(24);
+		// Total elapsed: 24 * 15s = 360s (> 300s TTL)
+		expect(renewTimestamps.length).toBeGreaterThanOrEqual(4);
+		expect(peakConcurrentRenews).toBe(1);
+	});
+
+	it("aborts promptly on renewLock failure without processing remaining pages or clearing checkpoint", async () => {
+		const ids = Array.from({ length: 20 }, (_, i) => `c-${i}`);
+		const store = new MemoryBackfillCheckpointStore();
+		const listContent = vi.fn(async (params: { cursor?: string; limit?: number }) =>
+			paginateIds(ids, params.limit ?? 5, params.cursor),
+		);
+		const getContent = vi.fn(async ({ id }: { id: string }) =>
+			entry({ id, data: { old_title: id }, _rev: `r-${id}` }),
+		);
+		let updatedCount = 0;
+		const updateContent = vi.fn(async ({ id, _rev }: { id: string; _rev: string }) => {
+			updatedCount += 1;
+			return entry({ id, data: { old_title: id, new_title: id }, _rev: `${_rev}-u` });
+		});
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
+
+		const renewLock = vi.fn(async () => {
+			// Succeed for page 1 (5 entries + checkpoint save); fail before page 2 starts.
+			if (listContent.mock.calls.length >= 1 && updatedCount >= 5) {
+				// Let page 1's checkpoint save run once, then fail on the next check (before page 2 list)
+				const cp = await store.load("mig-1", 1_000_000);
+				if (cp !== null) {
+					throw new Error("Lock renew failed: STALE_FENCE");
+				}
+			}
+		});
+
+		await expect(
+			new BatchedBackfillRunner({ pageSize: 5, concurrency: 3 }).run(copyStep, {
+				locales: ["en"],
+				content,
+				checkpointStore: store,
+				checkpointKey: { migrationId: "mig-1", stepIndex: 1_000_000 },
+				pageSize: 5,
+				concurrency: 3,
+				renewLock,
+			}),
+		).rejects.toThrow("Lock renew failed: STALE_FENCE");
+
+		expect(updateContent).toHaveBeenCalledTimes(5);
+		expect(listContent).toHaveBeenCalledTimes(1);
+		const saved = await store.load("mig-1", 1_000_000);
+		expect(saved).not.toBeNull();
+		expect(saved?.cursor).toBe("5");
+		expect(saved?.counters.visited).toBe(5);
+	});
 });
