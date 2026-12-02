@@ -1,7 +1,7 @@
 import type { DataPrecondition } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { assertDataPrecondition } from "../../src/backfill/precondition.js";
-import type { ListContentClient, ListContentPage } from "../../src/content/list-content.js";
+import type { ListContentClient, ListContentPage } from "../../src/content/port.js";
 
 function page(
 	partial: Partial<ListContentPage> & { items: ListContentPage["items"] },

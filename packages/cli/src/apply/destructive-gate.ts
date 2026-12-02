@@ -5,7 +5,7 @@ import type {
 	SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitClient } from "../client.js";
-import type { ListContentClient } from "../content/list-content.js";
+import type { ListContentClient } from "../content/port.js";
 import type { MigrationRecord } from "../plugin/plugin-client.js";
 import { assertDestructiveDeletesAbsentFromSnapshot } from "./definitions-absent.js";
 import { resolveExpandPrerequisites } from "./expand-prereq.js";

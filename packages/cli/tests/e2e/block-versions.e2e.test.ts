@@ -25,9 +25,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { applyOp } from "../../src/apply/op-apply.js";
 import { createSchemaKitClient } from "../../src/client.js";
-import { getContent } from "../../src/content/get-content.js";
-import { publishContent } from "../../src/content/publish-content.js";
-import { updateContent } from "../../src/content/update-content.js";
+import { getContent, publishContent, updateContent } from "../../src/content/openapi.js";
 import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,

@@ -1,7 +1,7 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { applyTransform } from "../../src/backfill/transforms.js";
-import type { ContentEntry } from "../../src/content/get-content.js";
+import type { ContentEntry } from "../../src/content/port.js";
 
 function entry(partial: Partial<ContentEntry> & Pick<ContentEntry, "id" | "data">): ContentEntry {
 	return {

@@ -12,6 +12,14 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 | **PhaseRunner** | Internal ApplySession seam that runs one migration’s expand → activate → backfill → dataPreconditions → remaining ops order and records step ledger rows. |
 | **ApplyResult** | Observable outcome of an apply: success (`applied` / `baselined` / `noop`) or failure code + exit code. |
 
+## Content REST
+
+| Term | Meaning |
+|------|---------|
+| **ContentPort** | Deep module interface for EmDash content REST (list/get/update/publish/compare/translations). Callers learn one port; envelope unwrap and entry shaping stay behind adapters. |
+| **OpenApiContentPort** | Production ContentPort adapter over the typed OpenAPI `SchemaKitClient`. |
+| **MemoryContentPort** | In-memory ContentPort adapter for tests (seedable store, no HTTP). |
+
 ## Related (existing)
 
 | Term | Meaning |

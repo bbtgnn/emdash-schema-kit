@@ -8,7 +8,7 @@ import {
 	normalizeSchema,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import type { ListContentClient } from "../../src/content/list-content.js";
+import type { ListContentClient } from "../../src/content/port.js";
 import { resolvePaths } from "../../src/fs/paths.js";
 import { writeMigration } from "../../src/fs/read-write.js";
 import { runPlan } from "../../src/plan/run-plan.js";

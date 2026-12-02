@@ -1,10 +1,17 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
-import type { CompareContentParams, CompareContentResult } from "../content/compare-content.js";
-import type { ContentEntry, GetContentParams } from "../content/get-content.js";
-import type { ListContentPage, ListContentParams } from "../content/list-content.js";
-import type { PublishContentParams } from "../content/publish-content.js";
-import type { ListTranslationsParams, ListTranslationsResult } from "../content/translations.js";
-import type { UpdateContentParams } from "../content/update-content.js";
+import type {
+	CompareContentParams,
+	CompareContentResult,
+	ContentEntry,
+	ContentPort,
+	GetContentParams,
+	ListContentPage,
+	ListContentParams,
+	ListTranslationsParams,
+	ListTranslationsResult,
+	PublishContentParams,
+	UpdateContentParams,
+} from "../content/port.js";
 import type { BackfillCheckpointStore } from "./checkpoint.js";
 
 export type {
@@ -39,14 +46,8 @@ export type ContentPatch = {
 	migrateBlocks?: boolean;
 };
 
-export type BackfillContentClient = {
-	listContent: (params: ListContentParams) => Promise<ListContentPage>;
-	getContent: (params: GetContentParams) => Promise<ContentEntry>;
-	updateContent: (params: UpdateContentParams) => Promise<ContentEntry>;
-	publishContent: (params: PublishContentParams) => Promise<ContentEntry>;
-	compareContent: (params: CompareContentParams) => Promise<CompareContentResult>;
-	listTranslations: (params: ListTranslationsParams) => Promise<ListTranslationsResult>;
-};
+/** Alias of {@link ContentPort} for backfill / ApplySession hook typing. */
+export type BackfillContentClient = ContentPort;
 
 export type CustomMapEntryModule = {
 	mapEntry: (
@@ -60,7 +61,7 @@ export type CustomRunModule = {
 };
 
 export type CustomBackfillContext = {
-	content: BackfillContentClient;
+	content: ContentPort;
 	locales: string[];
 	collection: string;
 	step: BackfillStep;
@@ -70,7 +71,7 @@ export type CustomBackfillContext = {
 export type BackfillCtx = {
 	/** Injected locales (tests); production uses resolveLocales. */
 	locales: string[];
-	content: BackfillContentClient;
+	content: ContentPort;
 	/** Resolve custom module for kind:"custom" / migrateBlocks mapEntry (relative to kit root). */
 	loadCustomModule?: (modulePath: string) => Promise<CustomMapEntryModule | CustomRunModule>;
 	/**
@@ -110,4 +111,17 @@ export type BackfillReport = {
 	errors: { id: string; message: string }[];
 };
 
-export type { BackfillStep, ContentEntry };
+export type {
+	CompareContentParams,
+	CompareContentResult,
+	ContentEntry,
+	ContentPort,
+	GetContentParams,
+	ListContentPage,
+	ListContentParams,
+	ListTranslationsParams,
+	ListTranslationsResult,
+	PublishContentParams,
+	UpdateContentParams,
+};
+export type { BackfillStep };
