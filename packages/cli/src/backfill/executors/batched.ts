@@ -1,4 +1,5 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
+import pMap from "p-map";
 import type { BackfillCheckpoint } from "../checkpoint.js";
 import { tryHandlesEnumeration } from "../handles-enumeration.js";
 import { createClaimGroup, emptyReport, foldEntryOutcome, processEntry } from "../process-entry.js";
@@ -7,38 +8,6 @@ import type { BackfillCtx, BackfillReport, BackfillRunner } from "../types.js";
 
 const DEFAULT_PAGE_SIZE = 100;
 const DEFAULT_CONCURRENCY = 8;
-
-async function mapPool<T>(
-	items: T[],
-	concurrency: number,
-	worker: (item: T) => Promise<void>,
-): Promise<void> {
-	if (items.length === 0) return;
-	const limit = Math.max(1, concurrency);
-	let next = 0;
-	let aborted = false;
-	let firstError: unknown;
-	const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-		while (!aborted) {
-			const index = next;
-			next += 1;
-			if (index >= items.length) return;
-			const item = items[index];
-			if (item === undefined) return;
-			try {
-				await worker(item);
-			} catch (err) {
-				if (!aborted) {
-					aborted = true;
-					firstError = err;
-				}
-				return;
-			}
-		}
-	});
-	await Promise.all(runners);
-	if (aborted) throw firstError;
-}
 
 function applyCheckpointToReport(report: BackfillReport, checkpoint: BackfillCheckpoint): void {
 	report.visited = checkpoint.counters.visited;
@@ -152,11 +121,15 @@ export class BatchedBackfillRunner implements BackfillRunner {
 				});
 
 				const ids = page.items.map((item) => item.id).filter((id): id is string => Boolean(id));
-				await mapPool(ids, concurrency, async (id) => {
-					await renewLock?.();
-					const outcome = await processEntry(step, id, locale, effectiveCtx, tryClaimGroup);
-					foldEntryOutcome(report, outcome);
-				});
+				await pMap(
+					ids,
+					async (id) => {
+						await renewLock?.();
+						const outcome = await processEntry(step, id, locale, effectiveCtx, tryClaimGroup);
+						foldEntryOutcome(report, outcome);
+					},
+					{ concurrency: Math.max(1, concurrency), stopOnError: true },
+				);
 
 				cursor = page.nextCursor;
 

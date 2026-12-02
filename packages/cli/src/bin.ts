@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createRequire } from "node:module";
 import { getPackageName, type SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
+import { cac } from "cac";
 import { runCheckEnv } from "./check/run-check-env.js";
 import { runCheckLocal } from "./check/run-check-local.js";
 import { runFinalize } from "./finalize/run-finalize.js";
@@ -13,26 +14,7 @@ import { runPlan } from "./plan/run-plan.js";
 
 const VERSION = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 
-const help = `schema-kit ${VERSION}
-
-Usage:
-  schema-kit --help
-  schema-kit --version
-  schema-kit generate [--wip] [--name <slug>] [--hints <json|path>] [--yes-destructive]
-                 [--approved-impact <json|path>] [--root <path>]
-                 [--backfill-copy <coll>:<from>:<to>]…
-                 [--backfill-set <coll>:<field>=<json>]…
-                 [--backfill-migrate-blocks <coll>[:blockTypeSlug]]…
-                 [--replace-field <coll>:<old>:<new>]…
-  schema-kit finalize [--name <slug>] [--root <path>]
-  schema-kit check --local [--root <path>]
-  schema-kit check --env <label> [--root <path>]
-  schema-kit migrate --env <label> [--root <path>] [--wait] [--holder-id <id>]
-                 [--approved-by <who>] [--backup-ref <ref>] [--staging-env <label>]
-                 [--backfill-mode http|batched] [--backfill-concurrency <n>]
-                 [--backfill-page-size <n>]
-  schema-kit plan --env <label> [--root <path>] [--format markdown|json]
-
+const NOTES = `
 Auth for migrate / check --env / plan --env: EMDASH_URL + EMDASH_TOKEN.
 --env is the ledger environment label (e.g. local, staging, production), not the URL.
 plan is read-only and exits 0 when a report is rendered (even with drift).
@@ -72,225 +54,270 @@ Exit codes: 0 ok, 1 failure, 2 lock held, 3 approval-required (destructive gate)
 Core package: ${getPackageName()}
 `;
 
-function readFlag(args: string[], name: string): string | undefined {
-	const idx = args.indexOf(name);
-	if (idx >= 0 && args[idx + 1]) return args[idx + 1];
-	return undefined;
+function asStringList(value: string | string[] | undefined): string[] {
+	if (value === undefined) return [];
+	return Array.isArray(value) ? value : [value];
 }
 
-function readRepeatableFlag(args: string[], name: string): string[] {
-	const values: string[] = [];
-	for (let i = 0; i < args.length; i++) {
-		const next = args[i + 1];
-		if (args[i] === name && next) {
-			values.push(next);
-			i += 1;
-		}
-	}
-	return values;
-}
+async function main(): Promise<void> {
+	const cli = cac("schema-kit");
 
-function hasFlag(args: string[], name: string): boolean {
-	return args.includes(name);
-}
+	cli
+		.command("generate", "Diff definitions vs snapshot and write a migration")
+		.option("--root <path>", "Kit root directory")
+		.option("--name <slug>", "Migration name slug")
+		.option("--hints <json|path>", "Hints JSON or path")
+		.option("--yes-destructive", "Confirm destructive ops at generate time")
+		.option("--wip", "Create or rewrite the single WIP migration")
+		.option("--approved-impact <json|path>", "Approved impact JSON or path")
+		.option("--backfill-copy <coll:from:to>", "Copy backfill (repeatable)", {
+			type: [],
+		})
+		.option("--backfill-set <coll:field=json>", "Set backfill (repeatable)", {
+			type: [],
+		})
+		.option("--backfill-migrate-blocks <coll[:blockTypeSlug]>", "migrateBlocks backfill (repeatable)", {
+			type: [],
+		})
+		.option("--replace-field <coll:old:new>", "Needs-data replacement slug (repeatable)", {
+			type: [],
+		})
+		.action(async (options) => {
+			const root = options.root as string | undefined;
+			const name = options.name as string | undefined;
+			const hints = options.hints as string | undefined;
+			const yesDestructive = Boolean(options.yesDestructive);
+			const wip = Boolean(options.wip);
+			const approvedImpactRaw = options.approvedImpact as string | undefined;
+			const backfillCopy = asStringList(options.backfillCopy as string | string[] | undefined);
+			const backfillSet = asStringList(options.backfillSet as string | string[] | undefined);
+			const backfillMigrateBlocks = asStringList(
+				options.backfillMigrateBlocks as string | string[] | undefined,
+			);
+			const replaceField = asStringList(options.replaceField as string | string[] | undefined);
 
-async function main() {
-	const args = process.argv.slice(2);
+			let targetSnapshot: SnapshotDocument;
+			try {
+				targetSnapshot = await loadSnapshotFromDefinitions(root ?? process.cwd());
+			} catch (err) {
+				console.error(err instanceof Error ? err.message : String(err));
+				process.exit(1);
+			}
 
-	if (args.length === 0 || hasFlag(args, "--help") || hasFlag(args, "-h")) {
-		console.log(help);
-		process.exit(0);
-	}
+			let approvedImpact: ApprovedImpactInput[] | undefined;
+			if (approvedImpactRaw) {
+				approvedImpact = await parseApprovedImpact(approvedImpactRaw, root ?? process.cwd());
+			}
 
-	if (hasFlag(args, "--version") || hasFlag(args, "-v")) {
-		console.log(VERSION);
-		process.exit(0);
-	}
+			const result = await runGenerate({
+				...(root !== undefined ? { root } : {}),
+				...(name !== undefined ? { name } : {}),
+				...(hints !== undefined ? { hints } : {}),
+				yesDestructive,
+				wip,
+				...(approvedImpact !== undefined ? { approvedImpact } : {}),
+				...(backfillCopy.length > 0 ? { backfillCopy } : {}),
+				...(backfillSet.length > 0 ? { backfillSet } : {}),
+				...(backfillMigrateBlocks.length > 0 ? { backfillMigrateBlocks } : {}),
+				...(replaceField.length > 0 ? { replaceField } : {}),
+				targetSnapshot,
+			});
 
-	const root = readFlag(args, "--root");
-
-	if (args[0] === "generate") {
-		const name = readFlag(args, "--name");
-		const hints = readFlag(args, "--hints");
-		const yesDestructive = hasFlag(args, "--yes-destructive");
-		const wip = hasFlag(args, "--wip");
-		const approvedImpactRaw = readFlag(args, "--approved-impact");
-		const backfillCopy = readRepeatableFlag(args, "--backfill-copy");
-		const backfillSet = readRepeatableFlag(args, "--backfill-set");
-		const backfillMigrateBlocks = readRepeatableFlag(args, "--backfill-migrate-blocks");
-		const replaceField = readRepeatableFlag(args, "--replace-field");
-
-		let targetSnapshot: SnapshotDocument;
-		try {
-			targetSnapshot = await loadSnapshotFromDefinitions(root ?? process.cwd());
-		} catch (err) {
-			console.error(err instanceof Error ? err.message : String(err));
-			process.exit(1);
-		}
-
-		let approvedImpact: ApprovedImpactInput[] | undefined;
-		if (approvedImpactRaw) {
-			approvedImpact = await parseApprovedImpact(approvedImpactRaw, root ?? process.cwd());
-		}
-
-		const result = await runGenerate({
-			...(root !== undefined ? { root } : {}),
-			...(name !== undefined ? { name } : {}),
-			...(hints !== undefined ? { hints } : {}),
-			yesDestructive,
-			wip,
-			...(approvedImpact !== undefined ? { approvedImpact } : {}),
-			...(backfillCopy.length > 0 ? { backfillCopy } : {}),
-			...(backfillSet.length > 0 ? { backfillSet } : {}),
-			...(backfillMigrateBlocks.length > 0 ? { backfillMigrateBlocks } : {}),
-			...(replaceField.length > 0 ? { replaceField } : {}),
-			targetSnapshot,
+			if (!result.ok) {
+				for (const line of result.messages) {
+					console.error(line);
+				}
+				process.exit(1);
+			}
+			if (result.message) {
+				console.log(result.message);
+			} else if (result.status === "written" && result.migrationId) {
+				console.log(`Wrote migration ${result.migrationId}`);
+			}
+			if (result.ok && result.deferredMigrateBlocks?.length) {
+				for (const note of result.deferredMigrateBlocks) {
+					console.log(`deferred-migrate-blocks ${note.blockTypeSlug}: ${note.message}`);
+				}
+			}
+			process.exit(0);
 		});
 
-		if (!result.ok) {
+	cli
+		.command("finalize", "Finalize the WIP migration into a normal checksummed migration")
+		.option("--root <path>", "Kit root directory")
+		.option("--name <slug>", "Final migration name slug")
+		.action(async (options) => {
+			const root = options.root as string | undefined;
+			const name = options.name as string | undefined;
+			const result = await runFinalize({
+				...(root !== undefined ? { root } : {}),
+				...(name !== undefined ? { name } : {}),
+			});
+			if (!result.ok) {
+				for (const line of result.messages) {
+					console.error(line);
+				}
+				process.exit(1);
+			}
+			if (result.previousId === result.migrationId) {
+				console.log(`Finalized migration ${result.migrationId}`);
+			} else {
+				console.log(`Finalized migration ${result.previousId} → ${result.migrationId}`);
+			}
+			process.exit(0);
+		});
+
+	cli
+		.command("check", "Verify local snapshot integrity or remote drift")
+		.option("--root <path>", "Kit root directory")
+		.option("--local", "Compare definitions to committed snapshot")
+		.option("--env <label>", "Compare live schema + ledger for an environment")
+		.action(async (options) => {
+			const root = options.root as string | undefined;
+			const local = Boolean(options.local);
+			const environment = options.env as string | undefined;
+
+			if (local === Boolean(environment)) {
+				console.error("check requires exactly one of --local or --env <label>");
+				process.exit(1);
+			}
+
+			if (local) {
+				const result = await runCheckLocal(root !== undefined ? { root } : {});
+				for (const line of result.notices ?? []) {
+					console.log(line);
+				}
+				if (!result.ok) {
+					for (const line of result.errors) {
+						console.error(line);
+					}
+					process.exit(1);
+				}
+				console.log("check --local: ok");
+				process.exit(0);
+			}
+
+			if (!environment) {
+				console.error("check --env requires an environment label");
+				process.exit(1);
+			}
+			const result = await runCheckEnv({
+				environment,
+				...(root !== undefined ? { root } : {}),
+			});
+			if (!result.ok) {
+				for (const line of result.errors) {
+					console.error(line);
+				}
+				process.exit(1);
+			}
+			console.log(`check --env ${environment}: ok`);
+			process.exit(0);
+		});
+
+	cli
+		.command("migrate", "Apply pending migrations to an environment")
+		.option("--root <path>", "Kit root directory")
+		.option("--env <label>", "Ledger environment label")
+		.option("--wait", "Wait for the lease lock")
+		.option("--holder-id <id>", "Lock holder id")
+		.option("--approved-by <who>", "Human override after Environment gate")
+		.option("--backup-ref <ref>", "Backup reference for destructive apply")
+		.option("--staging-env <label>", "Staging ledger label (default: staging)")
+		.option("--backfill-mode <http|batched>", "Backfill executor mode")
+		.option("--backfill-concurrency <n>", "Batched backfill concurrency")
+		.option("--backfill-page-size <n>", "Backfill list page size")
+		.action(async (options) => {
+			const environment = options.env as string | undefined;
+			if (!environment) {
+				console.error("migrate requires --env <label>");
+				process.exit(1);
+			}
+			const root = options.root as string | undefined;
+			const holderId = options.holderId as string | undefined;
+			const approvedBy = options.approvedBy as string | undefined;
+			const backupRef = options.backupRef as string | undefined;
+			const stagingEnv = options.stagingEnv as string | undefined;
+			const backfillMode = options.backfillMode as string | undefined;
+			const backfillConcurrency = options.backfillConcurrency as string | undefined;
+			const backfillPageSize = options.backfillPageSize as string | undefined;
+			const wait = Boolean(options.wait);
+
+			const result = await runMigrate({
+				environment,
+				...(root !== undefined ? { root } : {}),
+				...(holderId !== undefined ? { holderId } : {}),
+				...(approvedBy !== undefined ? { approvedBy } : {}),
+				...(backupRef !== undefined ? { backupRef } : {}),
+				...(stagingEnv !== undefined ? { stagingEnv } : {}),
+				...(backfillMode !== undefined ? { backfillMode } : {}),
+				...(backfillConcurrency !== undefined ? { backfillConcurrency } : {}),
+				...(backfillPageSize !== undefined ? { backfillPageSize } : {}),
+				wait,
+			});
+			if (!result.ok) {
+				for (const line of result.messages) {
+					console.error(line);
+				}
+				process.exit(result.exitCode);
+			}
 			for (const line of result.messages) {
-				console.error(line);
+				console.log(line);
 			}
-			process.exit(1);
-		}
-		if (result.message) {
-			console.log(result.message);
-		} else if (result.status === "written" && result.migrationId) {
-			console.log(`Wrote migration ${result.migrationId}`);
-		}
-		if (result.ok && result.deferredMigrateBlocks?.length) {
-			for (const note of result.deferredMigrateBlocks) {
-				console.log(`deferred-migrate-blocks ${note.blockTypeSlug}: ${note.message}`);
+			if (result.messages.length === 0) {
+				console.log(`migrate --env ${environment}: ${result.status}`);
 			}
-		}
-		process.exit(0);
-	}
-
-	if (args[0] === "finalize") {
-		const name = readFlag(args, "--name");
-		const result = await runFinalize({
-			...(root !== undefined ? { root } : {}),
-			...(name !== undefined ? { name } : {}),
+			process.exit(0);
 		});
-		if (!result.ok) {
-			for (const line of result.messages) {
-				console.error(line);
-			}
-			process.exit(1);
-		}
-		if (result.previousId === result.migrationId) {
-			console.log(`Finalized migration ${result.migrationId}`);
-		} else {
-			console.log(`Finalized migration ${result.previousId} → ${result.migrationId}`);
-		}
-		process.exit(0);
-	}
 
-	if (args[0] === "check" && hasFlag(args, "--local")) {
-		const result = await runCheckLocal(root !== undefined ? { root } : {});
-		for (const line of result.notices ?? []) {
-			console.log(line);
-		}
-		if (!result.ok) {
-			for (const line of result.errors) {
-				console.error(line);
+	cli
+		.command("plan", "Read-only migration plan / drift report")
+		.option("--root <path>", "Kit root directory")
+		.option("--env <label>", "Ledger environment label")
+		.option("--format <markdown|json>", "Output format", { default: "markdown" })
+		.action(async (options) => {
+			const environment = options.env as string | undefined;
+			if (!environment) {
+				console.error("plan requires --env <label>");
+				process.exit(1);
 			}
-			process.exit(1);
-		}
-		console.log("check --local: ok");
-		process.exit(0);
-	}
-
-	if (args[0] === "check" && hasFlag(args, "--env")) {
-		const environment = readFlag(args, "--env");
-		if (!environment) {
-			console.error("check --env requires an environment label");
-			process.exit(1);
-		}
-		const result = await runCheckEnv({
-			environment,
-			...(root !== undefined ? { root } : {}),
+			const root = options.root as string | undefined;
+			const formatRaw = (options.format as string | undefined) ?? "markdown";
+			if (formatRaw !== "markdown" && formatRaw !== "json") {
+				console.error("plan --format must be markdown or json");
+				process.exit(1);
+			}
+			const result = await runPlan({
+				environment,
+				...(root !== undefined ? { root } : {}),
+				format: formatRaw,
+				kitVersion: VERSION,
+			});
+			if (!result.ok) {
+				for (const line of result.errors) {
+					console.error(line);
+				}
+				process.exit(result.exitCode);
+			}
+			process.stdout.write(formatRaw === "json" ? result.json : result.markdown);
+			process.exit(0);
 		});
-		if (!result.ok) {
-			for (const line of result.errors) {
-				console.error(line);
-			}
-			process.exit(1);
-		}
-		console.log(`check --env ${environment}: ok`);
-		process.exit(0);
-	}
 
-	if (args[0] === "migrate") {
-		const environment = readFlag(args, "--env");
-		if (!environment) {
-			console.error("migrate requires --env <label>");
-			process.exit(1);
+	cli.help((sections) => {
+		const isRoot = sections.some((section) => section.body.includes("$ schema-kit <command>"));
+		if (isRoot) {
+			sections.push({ body: NOTES.trimEnd() });
 		}
-		const holderId = readFlag(args, "--holder-id");
-		const approvedBy = readFlag(args, "--approved-by");
-		const backupRef = readFlag(args, "--backup-ref");
-		const stagingEnv = readFlag(args, "--staging-env");
-		const backfillMode = readFlag(args, "--backfill-mode");
-		const backfillConcurrency = readFlag(args, "--backfill-concurrency");
-		const backfillPageSize = readFlag(args, "--backfill-page-size");
-		const wait = hasFlag(args, "--wait");
-		const result = await runMigrate({
-			environment,
-			...(root !== undefined ? { root } : {}),
-			...(holderId !== undefined ? { holderId } : {}),
-			...(approvedBy !== undefined ? { approvedBy } : {}),
-			...(backupRef !== undefined ? { backupRef } : {}),
-			...(stagingEnv !== undefined ? { stagingEnv } : {}),
-			...(backfillMode !== undefined ? { backfillMode } : {}),
-			...(backfillConcurrency !== undefined ? { backfillConcurrency } : {}),
-			...(backfillPageSize !== undefined ? { backfillPageSize } : {}),
-			wait,
-		});
-		if (!result.ok) {
-			for (const line of result.messages) {
-				console.error(line);
-			}
-			process.exit(result.exitCode);
-		}
-		for (const line of result.messages) {
-			console.log(line);
-		}
-		if (result.messages.length === 0) {
-			console.log(`migrate --env ${environment}: ${result.status}`);
-		}
-		process.exit(0);
-	}
+	});
+	cli.version(VERSION);
 
-	if (args[0] === "plan") {
-		const environment = readFlag(args, "--env");
-		if (!environment) {
-			console.error("plan requires --env <label>");
-			process.exit(1);
-		}
-		const formatRaw = readFlag(args, "--format") ?? "markdown";
-		if (formatRaw !== "markdown" && formatRaw !== "json") {
-			console.error("plan --format must be markdown or json");
-			process.exit(1);
-		}
-		const result = await runPlan({
-			environment,
-			...(root !== undefined ? { root } : {}),
-			format: formatRaw,
-			kitVersion: VERSION,
-		});
-		if (!result.ok) {
-			for (const line of result.errors) {
-				console.error(line);
-			}
-			process.exit(result.exitCode);
-		}
-		process.stdout.write(formatRaw === "json" ? result.json : result.markdown);
-		process.exit(0);
+	try {
+		cli.parse(process.argv, { run: false });
+		await cli.runMatchedCommand();
+	} catch (err) {
+		console.error(err instanceof Error ? err.message : String(err));
+		process.exit(1);
 	}
-
-	console.log(help);
-	process.exit(0);
 }
 
 main().catch((err) => {
