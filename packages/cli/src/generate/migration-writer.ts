@@ -11,7 +11,7 @@ export type MigrationWriteInput = {
 };
 
 /**
- * Thin FS adapter for a ready {@link MigrationPlanResult}.
+ * Thin FS adapter behind {@link createGenerateSession} for a ready {@link MigrationPlanResult}.
  * No rewrite/block/destructive rules — only persistence + seed emit.
  */
 export async function writeMigrationArtifacts(input: MigrationWriteInput): Promise<void> {
