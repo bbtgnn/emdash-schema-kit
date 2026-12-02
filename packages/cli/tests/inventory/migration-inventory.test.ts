@@ -1,7 +1,17 @@
-import type { MigrationDocument } from "@bbtgnn/emdash-schema-kit-core";
-import { checksumMigrationBody } from "@bbtgnn/emdash-schema-kit-core";
+import {
+	buildSnapshot,
+	checksumMigrationBody,
+	defineCollection,
+	defineField,
+	defineSchema,
+	type MigrationDocument,
+	normalizeSchema,
+} from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
-import { checksumGate } from "../../src/apply/checksum-gate.js";
+import {
+	checksumGate,
+	createMigrationInventory,
+} from "../../src/inventory/migration-inventory.js";
 import type { MigrationRecord } from "../../src/plugin/plugin-client.js";
 
 function migration(id: string, ops: MigrationDocument["ops"] = []): MigrationDocument {
@@ -17,7 +27,87 @@ function migration(id: string, ops: MigrationDocument["ops"] = []): MigrationDoc
 	return { ...body, checksum: checksumMigrationBody(body) };
 }
 
-describe("checksumGate", () => {
+function postsSnapshot() {
+	return buildSnapshot(
+		normalizeSchema(
+			defineSchema({
+				collections: [
+					defineCollection({
+						slug: "posts",
+						label: "Posts",
+						fields: [defineField({ slug: "title", label: "Title", type: "string" })],
+					}),
+				],
+			}),
+		),
+	);
+}
+
+describe("createMigrationInventory", () => {
+	it("exposes checksum ok, pending locals, and drift assessment", () => {
+		const applied = migration("20260101000000_a");
+		const pending = migration("20260102000000_b");
+		const ledger: MigrationRecord[] = [
+			{
+				id: applied.id,
+				checksum: applied.checksum,
+				status: "applied",
+				appliedAt: "2026-01-01T00:00:00.000Z",
+				environment: "local",
+				lastError: null,
+			},
+		];
+
+		const inventory = createMigrationInventory([applied, pending], ledger);
+		expect(inventory.checksum).toEqual({ ok: true });
+		expect(inventory.pending.map((m) => m.id)).toEqual([pending.id]);
+
+		const snapshot = postsSnapshot();
+		const liveMatch = {
+			collections: snapshot.collections,
+			blockTypes: snapshot.blockTypes,
+			relations: [],
+		};
+		expect(inventory.assessDrift(liveMatch, snapshot)).toEqual({ ok: true });
+
+		const liveDrift = normalizeSchema(
+			defineSchema({
+				collections: [
+					defineCollection({
+						slug: "posts",
+						label: "Posts",
+						fields: [
+							defineField({ slug: "title", label: "Title", type: "string", required: true }),
+						],
+					}),
+				],
+			}),
+		);
+		const drift = inventory.assessDrift(liveDrift, snapshot);
+		expect(drift.ok).toBe(false);
+		if (!drift.ok) {
+			expect(drift.lines.some((l) => /posts\.title|required/i.test(l))).toBe(true);
+		}
+	});
+
+	it("treats baselined as terminal for pending", () => {
+		const baselined = migration("20260101000000_a");
+		const next = migration("20260102000000_b");
+		const inventory = createMigrationInventory([baselined, next], [
+			{
+				id: baselined.id,
+				checksum: baselined.checksum,
+				status: "baselined",
+				appliedAt: "2026-01-01T00:00:00.000Z",
+				environment: "local",
+				lastError: null,
+			},
+		]);
+		expect(inventory.pending.map((m) => m.id)).toEqual([next.id]);
+	});
+});
+
+describe("checksumGate (via inventory)", () => {
 	it("passes when ledger checksums match local files", () => {
 		const doc = migration("20260101000000_a");
 		const local = [doc];

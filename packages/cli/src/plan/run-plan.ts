@@ -4,18 +4,20 @@ import type {
 	MigrationOp,
 	OpClass,
 } from "@bbtgnn/emdash-schema-kit-core";
-import { schemasEqualIgnoringRelations } from "../apply/baseline.js";
-import { checksumGate } from "../apply/checksum-gate.js";
 import { fetchLiveNormalized } from "../apply/fetch-live.js";
 import { countDestructiveImpact, type DestructiveDeleteOp } from "../apply/impact-counter.js";
-import { driftDiffLines } from "../check/run-check-env.js";
 import { createSchemaKitClient } from "../client.js";
 import { createOpenApiContentPort } from "../content/openapi.js";
 import type { ListContentClient } from "../content/port.js";
 import { resolveAuth } from "../env/resolve-auth.js";
 import { type ResolvedLocales, resolveLocales } from "../env/resolve-locales.js";
 import { resolvePaths } from "../fs/paths.js";
-import { listMigrationIds, readMigration, readSnapshot } from "../fs/read-write.js";
+import { readSnapshot } from "../fs/read-write.js";
+import {
+	type ChecksumGateResult,
+	createMigrationInventory,
+	loadLocalMigrations,
+} from "../inventory/migration-inventory.js";
 import type { MigrationRecord, PluginClient } from "../plugin/plugin-client.js";
 import { createPluginClient } from "../plugin/plugin-client.js";
 import type {
@@ -29,10 +31,6 @@ import type {
 import { renderPlanMarkdown } from "./render-plan-markdown.js";
 
 const DEFAULT_KIT_VERSION = "0.0.0";
-
-function isTerminalMigrationStatus(status: MigrationRecord["status"]): boolean {
-	return status === "applied" || status === "baselined";
-}
 
 function summarizeOp(op: MigrationOp): PlanOpSummary {
 	const classification: OpClass = op.class;
@@ -168,21 +166,13 @@ function approvedMaxForOp(
 	return byTarget?.maxNonEmptyValues;
 }
 
-function pendingFromLedger(
-	migrations: MigrationDocument[],
-	ledger: MigrationRecord[],
-): PlanPendingMigration[] {
-	const doneIds = new Set(
-		ledger.filter((m) => isTerminalMigrationStatus(m.status)).map((m) => m.id),
-	);
-	return migrations
-		.filter((m) => !doneIds.has(m.id))
-		.map((m) => ({
-			id: m.id,
-			destructive: m.destructive || m.ops.some((op) => op.class === "destructive"),
-			opCount: m.ops.length,
-			ops: m.ops.map(summarizeOp),
-		}));
+function summarizePending(migrations: MigrationDocument[]): PlanPendingMigration[] {
+	return migrations.map((m) => ({
+		id: m.id,
+		destructive: m.destructive || m.ops.some((op) => op.class === "destructive"),
+		opCount: m.ops.length,
+		ops: m.ops.map(summarizeOp),
+	}));
 }
 
 async function attachDestructiveImpacts(
@@ -241,7 +231,7 @@ async function attachDestructiveImpacts(
 
 function ledgerSummary(
 	ledger: MigrationRecord[],
-	gate: ReturnType<typeof checksumGate>,
+	gate: ChecksumGateResult,
 ): PlanReport["ledger"] {
 	return {
 		applied: ledger.filter((m) => m.status === "applied").length,
@@ -250,16 +240,6 @@ function ledgerSummary(
 		checksumOk: gate.ok,
 		checksumErrors: gate.ok ? [] : gate.errors,
 	};
-}
-
-async function loadLocalMigrations(root: string): Promise<MigrationDocument[]> {
-	const paths = resolvePaths(root);
-	const ids = await listMigrationIds(paths);
-	const docs: MigrationDocument[] = [];
-	for (const id of ids) {
-		docs.push(await readMigration(paths, id));
-	}
-	return docs;
 }
 
 export type RunPlanDeps = {
@@ -332,8 +312,8 @@ export async function runPlan(
 		return { ok: false, errors: [ledger.error.message], exitCode: 1 };
 	}
 
-	const gate = checksumGate(migrations, ledger.migrations);
-	let pending = pendingFromLedger(migrations, ledger.migrations);
+	const inventory = createMigrationInventory(migrations, ledger.migrations);
+	let pending = summarizePending(inventory.pending);
 
 	if (pending.some((p) => p.destructive)) {
 		const localesResolved = (await deps.resolveLocales?.(root)) ?? (await resolveLocales(root));
@@ -353,9 +333,10 @@ export async function runPlan(
 			(await fetchLiveNormalized(
 				createSchemaKitClient({ baseUrl: auth.baseUrl, token: auth.token }),
 			));
-		driftOk = schemasEqualIgnoringRelations(live, snapshot);
-		if (!driftOk) {
-			driftLines = driftDiffLines(live, snapshot);
+		const drift = inventory.assessDrift(live, snapshot);
+		driftOk = drift.ok;
+		if (!drift.ok) {
+			driftLines = drift.lines;
 		}
 	} catch (err) {
 		return {
@@ -370,7 +351,7 @@ export async function runPlan(
 		siteUrl: auth.baseUrl,
 		kitVersion,
 		drift: { ok: driftOk, lines: driftLines },
-		ledger: ledgerSummary(ledger.migrations, gate),
+		ledger: ledgerSummary(ledger.migrations, inventory.checksum),
 		pending,
 		localMigrationIds: migrations.map((m) => m.id),
 	};
