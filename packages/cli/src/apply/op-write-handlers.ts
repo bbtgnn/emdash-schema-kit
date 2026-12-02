@@ -13,6 +13,7 @@ import {
 	fieldsEquivalent,
 	liveValueMatches,
 	mapBlockCreate,
+	mapBlockField,
 	mapCollectionCreate,
 	mapCollectionUpdate,
 	mapField,
@@ -341,7 +342,7 @@ const compatibleUpdateBlockType: OpHandler<
 					expectedFingerprint,
 					...desiredMeta,
 					...(patchActiveFields !== undefined
-						? { fields: patchActiveFields.map((f) => mapField(f)) }
+						? { fields: patchActiveFields.map((f) => mapBlockField(f)) }
 						: {}),
 				} as never,
 			},
@@ -387,7 +388,7 @@ const createBlockTypeVersion: OpHandler<
 				params: { path: { slug: op.blockTypeSlug } },
 				body: {
 					expectedFingerprint,
-					fields: op.fields.map((f) => mapField(f)),
+					fields: op.fields.map((f) => mapBlockField(f)),
 					breaking: true,
 				} as never,
 			},

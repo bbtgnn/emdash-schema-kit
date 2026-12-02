@@ -46,7 +46,7 @@ const describeLive = auth ? describe : describe.skip;
 
 function collectionWithFields(
 	slug: string,
-	fields: Array<{ slug: string; label: string }>,
+	fields: Array<{ slug: string; label: string; sortOrder?: number }>,
 ): ReturnType<typeof normalizeSchema>["collections"][number] {
 	const normalized = normalizeSchema(
 		defineSchema({
@@ -63,6 +63,7 @@ function collectionWithFields(
 							type: "string",
 							required: false,
 							translatable: true,
+							...(f.sortOrder !== undefined ? { sortOrder: f.sortOrder } : {}),
 						}),
 					),
 				}),
