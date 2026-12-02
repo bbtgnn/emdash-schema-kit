@@ -48,6 +48,10 @@ export type PlanMigrationResult = {
 	unresolvedRenames: RenameCandidate[];
 };
 
+/**
+ * Core diff→classify→order facade. Generate CLI composes this inside MigrationPlanner
+ * (`planMigrationGenerate`); rewrite / block / destructive confirmation live there, not here.
+ */
 export function planMigration(
 	from: SnapshotDocument,
 	to: SnapshotDocument,
