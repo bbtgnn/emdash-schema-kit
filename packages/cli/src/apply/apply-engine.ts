@@ -1,8 +1,8 @@
 import { randomUUID as nodeRandomUUID } from "node:crypto";
 import type { MigrationDocument, SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
-import type { MigrationRecord, PluginClient, StepRecord } from "../plugin/plugin-client.js";
-import { schemasEqualIgnoringRelations, shouldBaseline } from "./baseline.js";
-import { checksumGate } from "./checksum-gate.js";
+import { createMigrationInventory } from "../inventory/migration-inventory.js";
+import type { PluginClient, StepRecord } from "../plugin/plugin-client.js";
+import { shouldBaseline } from "./baseline.js";
 import {
 	type DestructiveGateDecision,
 	type P03CheckFailure,
@@ -39,10 +39,6 @@ function fail(
 		exitCode,
 		...(extra?.failedChecks !== undefined ? { failedChecks: extra.failedChecks } : {}),
 	};
-}
-
-function isTerminalMigrationStatus(status: MigrationRecord["status"]): boolean {
-	return status === "applied" || status === "baselined";
 }
 
 function isDoneStep(status: StepRecord["status"]): boolean {
@@ -178,9 +174,14 @@ async function applyWithSession(
 		const ledgerMigrations = ledgerRes.migrations;
 		const ledgerSteps = ledgerRes.steps;
 
-		const gate = checksumGate(migrations, ledgerMigrations);
-		if (!gate.ok) {
-			return fail("checksum", gate.errors[0] ?? "Checksum gate failed", 1, gate.errors);
+		const inventory = createMigrationInventory(migrations, ledgerMigrations);
+		if (!inventory.checksum.ok) {
+			return fail(
+				"checksum",
+				inventory.checksum.errors[0] ?? "Checksum gate failed",
+				1,
+				inventory.checksum.errors,
+			);
 		}
 
 		if (shouldBaseline(ledgerMigrations, await ports.fetchLiveNormalized(), snapshot)) {
@@ -202,7 +203,7 @@ async function applyWithSession(
 			messages.push(`Baselined ${baselinedMigrationIds.length} migration(s)`);
 
 			const live = await ports.fetchLiveNormalized();
-			if (!schemasEqualIgnoringRelations(live, snapshot)) {
+			if (!inventory.assessDrift(live, snapshot).ok) {
 				return fail("drift", "Live schema does not match committed snapshot after baseline", 1);
 			}
 
@@ -216,10 +217,7 @@ async function applyWithSession(
 			};
 		}
 
-		const doneIds = new Set(
-			ledgerMigrations.filter((m) => isTerminalMigrationStatus(m.status)).map((m) => m.id),
-		);
-		const pending = migrations.filter((m) => !doneIds.has(m.id));
+		const pending = inventory.pending;
 		const doneSteps = new Set(
 			ledgerSteps
 				.filter((s) => isDoneStep(s.status))
@@ -301,7 +299,7 @@ async function applyWithSession(
 		}
 
 		const live = await ports.fetchLiveNormalized();
-		if (!schemasEqualIgnoringRelations(live, snapshot)) {
+		if (!inventory.assessDrift(live, snapshot).ok) {
 			return fail("drift", "Live schema does not match committed snapshot after migrate", 1);
 		}
 
@@ -319,7 +317,7 @@ async function applyWithSession(
 }
 
 /**
- * Deep apply module: lock, checksum, baseline, DestructiveGate, runPhases, ledger, drift.
+ * Deep apply module: lock, MigrationInventory, baseline, DestructiveGate, runPhases, ledger.
  * Callers learn `session.apply(migrations, snapshot)` — not lock/phase/P-03 injectables.
  */
 export function createApplySession(input: CreateApplySessionInput): ApplySession {

@@ -1,4 +1,3 @@
-import type { MigrationDocument } from "@bbtgnn/emdash-schema-kit-core";
 import { createApplySession } from "../apply/apply-engine.js";
 import { fetchLiveNormalized } from "../apply/fetch-live.js";
 import { applyOp } from "../apply/op-apply.js";
@@ -10,7 +9,8 @@ import { createSchemaKitClient } from "../client.js";
 import { resolveAuth, resolveStagingAuth } from "../env/resolve-auth.js";
 import { resolveLocales } from "../env/resolve-locales.js";
 import { resolvePaths } from "../fs/paths.js";
-import { listMigrationIds, readMigration, readSnapshot } from "../fs/read-write.js";
+import { readSnapshot } from "../fs/read-write.js";
+import { loadLocalMigrations } from "../inventory/migration-inventory.js";
 import { createPluginClient, type MigrationRecord } from "../plugin/plugin-client.js";
 
 export type RunMigrateOptions = {
@@ -30,16 +30,6 @@ export type RunMigrateOptions = {
 };
 
 export type MigrateResult = ApplyResult;
-
-async function loadLocalMigrations(root: string): Promise<MigrationDocument[]> {
-	const paths = resolvePaths(root);
-	const ids = await listMigrationIds(paths);
-	const docs: MigrationDocument[] = [];
-	for (const id of ids) {
-		docs.push(await readMigration(paths, id));
-	}
-	return docs;
-}
 
 async function fetchStagingLedger(
 	env: NodeJS.ProcessEnv,

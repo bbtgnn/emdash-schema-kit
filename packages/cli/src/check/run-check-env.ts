@@ -1,18 +1,13 @@
-import {
-	diffNormalizedSchemas,
-	filterRelationDiffChanges,
-	formatDriftDiff,
-	type MigrationDocument,
-	type NormalizedSchema,
-	type SnapshotDocument,
-} from "@bbtgnn/emdash-schema-kit-core";
-import { schemasEqualIgnoringRelations } from "../apply/baseline.js";
-import { checksumGate } from "../apply/checksum-gate.js";
 import { fetchLiveNormalized } from "../apply/fetch-live.js";
 import { createSchemaKitClient } from "../client.js";
 import { resolveAuth } from "../env/resolve-auth.js";
 import { resolvePaths } from "../fs/paths.js";
-import { listMigrationIds, readMigration, readSnapshot } from "../fs/read-write.js";
+import { readSnapshot } from "../fs/read-write.js";
+import {
+	createMigrationInventory,
+	driftDiffLines,
+	loadLocalMigrations,
+} from "../inventory/migration-inventory.js";
 import { createPluginClient } from "../plugin/plugin-client.js";
 
 export type CheckEnvResult = { ok: true } | { ok: false; errors: string[] };
@@ -25,36 +20,8 @@ export type RunCheckEnvOptions = {
 
 const DRIFT_HEADER = "Live schema does not equal committed schema/snapshot.json:";
 
-function withoutRelations(schema: {
-	collections: NormalizedSchema["collections"];
-	blockTypes: NormalizedSchema["blockTypes"];
-}): NormalizedSchema {
-	return {
-		collections: schema.collections,
-		blockTypes: schema.blockTypes,
-		relations: [],
-	};
-}
-
-/**
- * Diff committed snapshot → live (relations stripped). Named lines for P-01.
- */
-export function driftDiffLines(live: NormalizedSchema, snapshot: SnapshotDocument): string[] {
-	const changes = filterRelationDiffChanges(
-		diffNormalizedSchemas(withoutRelations(snapshot), withoutRelations(live)),
-	);
-	return formatDriftDiff(changes);
-}
-
-async function loadLocalMigrations(root: string): Promise<MigrationDocument[]> {
-	const paths = resolvePaths(root);
-	const ids = await listMigrationIds(paths);
-	const docs: MigrationDocument[] = [];
-	for (const id of ids) {
-		docs.push(await readMigration(paths, id));
-	}
-	return docs;
-}
+/** Re-export for check unit tests; implementation lives in MigrationInventory. */
+export { driftDiffLines };
 
 /**
  * Read-only remote check: ledger checksums (P-07) + live schema ≡ snapshot.
@@ -86,28 +53,28 @@ export async function runCheckEnv(options: RunCheckEnvOptions): Promise<CheckEnv
 		return { ok: false, errors: [ledger.error.message] };
 	}
 
-	const gate = checksumGate(migrations, ledger.migrations);
-	if (!gate.ok) {
-		errors.push(...gate.errors);
+	const inventory = createMigrationInventory(migrations, ledger.migrations);
+	if (!inventory.checksum.ok) {
+		errors.push(...inventory.checksum.errors);
 	}
 
 	try {
 		const client = createSchemaKitClient({ baseUrl: auth.baseUrl, token: auth.token });
 		const live = await fetchLiveNormalized(client);
-		if (!schemasEqualIgnoringRelations(live, snapshot)) {
-			const named = driftDiffLines(live, snapshot);
-			errors.push(DRIFT_HEADER, ...named);
+		const drift = inventory.assessDrift(live, snapshot);
+		if (!drift.ok) {
+			errors.push(DRIFT_HEADER, ...drift.lines);
 			// Plugin drift is collections-scoped secondary signal only — skip when CLI
 			// already listed named collection/field diffs to avoid duplicate spam.
 		} else {
-			const drift = await plugin.drift({
+			const pluginDrift = await plugin.drift({
 				snapshot: {
 					collections: snapshot.collections,
 					blockTypes: [],
 					relations: [],
 				},
 			});
-			if (drift.ok && drift.equal === false) {
+			if (pluginDrift.ok && pluginDrift.equal === false) {
 				errors.push("Plugin drift report: live collections differ from committed snapshot");
 			}
 		}
