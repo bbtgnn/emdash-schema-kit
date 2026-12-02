@@ -1,9 +1,5 @@
 import { randomUUID as nodeRandomUUID } from "node:crypto";
-import { resolve as resolvePath } from "node:path";
-import { pathToFileURL } from "node:url";
 import type { MigrationDocument, SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
-import type { BackfillCtx } from "../backfill/types.js";
-import { resolveIdempotencyEnabled } from "../idempotency/resolve.js";
 import type { MigrationRecord, PluginClient, StepRecord } from "../plugin/plugin-client.js";
 import { schemasEqualIgnoringRelations, shouldBaseline } from "./baseline.js";
 import { checksumGate } from "./checksum-gate.js";
@@ -12,7 +8,7 @@ import {
 	type P03CheckFailure,
 	runDestructiveGate as defaultRunDestructiveGate,
 } from "./destructive-gate.js";
-import { runMigrationPhases } from "./phase-runner.js";
+import { phaseStepKey, type PhaseSessionCtx, runPhases } from "./phase-runner.js";
 import { isProductionEnvironment } from "./staging-rehearsal.js";
 import type {
 	ApplyEngineOptions,
@@ -132,16 +128,6 @@ async function maybeRenew(
 	return now();
 }
 
-function defaultLoadCustomModule(
-	kitRoot: string | undefined,
-): BackfillCtx["loadCustomModule"] | undefined {
-	if (!kitRoot) return undefined;
-	return async (modulePath: string) => {
-		const absolute = resolvePath(kitRoot, modulePath);
-		return import(pathToFileURL(absolute).href);
-	};
-}
-
 async function applyWithSession(
 	migrations: MigrationDocument[],
 	snapshot: SnapshotDocument,
@@ -164,12 +150,6 @@ async function applyWithSession(
 	}
 	const locales = options.locales;
 	const isProduction = isProductionEnvironment(options.environment);
-	const loadCustomModule = hooks.loadCustomModule ?? defaultLoadCustomModule(options.kitRoot);
-	const idempotencyEnabled = resolveIdempotencyEnabled(
-		options.idempotencyKeys !== undefined
-			? { idempotencyKeys: options.idempotencyKeys }
-			: undefined,
-	);
 
 	const lock = await acquireWithOptionalWait(ports.plugin, holderId, ttlMs, options, hooks);
 	if (!lock.ok) return lock.result;
@@ -240,12 +220,25 @@ async function applyWithSession(
 			ledgerMigrations.filter((m) => isTerminalMigrationStatus(m.status)).map((m) => m.id),
 		);
 		const pending = migrations.filter((m) => !doneIds.has(m.id));
-		const stepKey = (migrationId: string, stepIndex: number) => `${migrationId}:${stepIndex}`;
 		const doneSteps = new Set(
 			ledgerSteps
 				.filter((s) => isDoneStep(s.status))
-				.map((s) => stepKey(s.migrationId, s.stepIndex)),
+				.map((s) => phaseStepKey(s.migrationId, s.stepIndex)),
 		);
+
+		const phaseCtx: PhaseSessionCtx = {
+			fenceToken,
+			options,
+			doneSteps,
+			messages,
+			ports: {
+				plugin: ports.plugin,
+				client: ports.client,
+				applyOp: ports.applyOp,
+			},
+			hooks,
+			renewLock,
+		};
 
 		const appliedMigrationIds: string[] = [];
 
@@ -284,24 +277,7 @@ async function applyWithSession(
 				};
 			}
 
-			const phaseFail = await runMigrationPhases({
-				migration,
-				fenceToken,
-				environment: options.environment,
-				locales,
-				options,
-				idempotencyEnabled,
-				doneSteps,
-				stepKey,
-				messages,
-				plugin: ports.plugin,
-				client: ports.client,
-				applyOp: ports.applyOp,
-				hooks,
-				loadCustomModule,
-				renewLock,
-				fail,
-			});
+			const phaseFail = await runPhases(migration, phaseCtx);
 			if (phaseFail) return phaseFail;
 
 			const recordedMig = await ports.plugin.ledgerRecordMigration({
@@ -343,7 +319,7 @@ async function applyWithSession(
 }
 
 /**
- * Deep apply module: lock, checksum, baseline, P-03, PhaseRunner, ledger, drift.
+ * Deep apply module: lock, checksum, baseline, DestructiveGate, runPhases, ledger, drift.
  * Callers learn `session.apply(migrations, snapshot)` — not lock/phase/P-03 injectables.
  */
 export function createApplySession(input: CreateApplySessionInput): ApplySession {
