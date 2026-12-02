@@ -156,4 +156,33 @@ describe("countDestructiveImpact", () => {
 		);
 		expect(result).toEqual({ perLocale: { en: 0 }, total: 0 });
 	});
+
+	it("uses the injected ListContentClient without building a ContentPort adapter", async () => {
+		const listContent = vi.fn(async () =>
+			page({
+				items: [{ id: "1", data: { legacy: "kept" } }],
+			}),
+		);
+		const content: ListContentClient = { listContent };
+
+		await countDestructiveImpact(
+			{
+				op: "deleteField",
+				class: "destructive",
+				collectionSlug: "posts",
+				fieldSlug: "legacy",
+			},
+			["en"],
+			{ content },
+		);
+
+		expect(listContent).toHaveBeenCalledWith(
+			expect.objectContaining({
+				collection: "posts",
+				locale: "en",
+				status: "all",
+			}),
+		);
+		expect(listContent.mock.calls).toHaveLength(1);
+	});
 });

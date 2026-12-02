@@ -1,6 +1,4 @@
 import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
-import type { SchemaKitClient } from "../client.js";
-import { createOpenApiContentPort } from "../content/openapi.js";
 import type { ListContentClient, ListContentItem } from "../content/port.js";
 
 export type DestructiveDeleteOp = Extract<MigrationOp, { op: "deleteField" | "deleteCollection" }>;
@@ -103,17 +101,14 @@ async function countDeleteCollectionLocale(
 
 /**
  * Count live non-empty values for a destructive delete across locales (P-03 check #2).
+ * Callers supply content at the edge — impact-counter does not build ContentPort adapters.
  */
 export async function countDestructiveImpact(
 	op: DestructiveDeleteOp,
 	locales: string[],
-	clientOrDeps: SchemaKitClient | CountDestructiveImpactDeps,
+	deps: CountDestructiveImpactDeps,
 ): Promise<DestructiveImpact> {
-	const content: ListContentClient =
-		"content" in clientOrDeps
-			? clientOrDeps.content
-			: createOpenApiContentPort(clientOrDeps as SchemaKitClient);
-
+	const { content } = deps;
 	const perLocale: Record<string, number> = {};
 	let total = 0;
 

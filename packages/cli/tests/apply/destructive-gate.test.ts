@@ -206,6 +206,39 @@ describe("evaluateP03", () => {
 		}
 	});
 
+	it("fails impact when contentClient is missing (no SchemaKitClient fallback)", async () => {
+		const result = await evaluateP03(
+			baseCtx({
+				deps: {
+					countImpact: vi.fn(async () => ({ perLocale: { en: 0 }, total: 0 })),
+				},
+			}),
+		);
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(result.failed).toEqual([
+				expect.objectContaining({
+					check: "impact",
+					message: "content client required for live impact counts",
+				}),
+			]);
+		}
+	});
+
+	it("passes content-only deps into countImpact", async () => {
+		const countImpact = vi.fn(async () => ({ perLocale: { en: 0 }, total: 0 }));
+		const contentClient = {
+			listContent: vi.fn(async () => ({ items: [] })),
+		};
+		const result = await evaluateP03(baseCtx({ deps: { countImpact, contentClient } }));
+		expect(result.ok).toBe(true);
+		expect(countImpact).toHaveBeenCalledWith(
+			expect.objectContaining({ op: "deleteField", fieldSlug: "legacy" }),
+			["en"],
+			{ content: contentClient },
+		);
+	});
+
 	it("fails expand alone", async () => {
 		const result = await evaluateP03(
 			baseCtx({
