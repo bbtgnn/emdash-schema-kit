@@ -141,7 +141,7 @@ jobs:
         env:
           EMDASH_URL: ${{ env.EMDASH_URL }}
           EMDASH_TOKEN: ${{ env.EMDASH_TOKEN }}
-        run: pnpm exec vitest run tests/e2e
+        run: pnpm exec vitest run tests/e2e --no-file-parallelism
 
       # plan --env is owned by Implementer A (M5 steps 1–3). Wire assumes it exits 0
       # after rendering markdown even when drift/pending exist (PR comment must post).
