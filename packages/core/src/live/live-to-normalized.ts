@@ -143,8 +143,7 @@ function mapBlockType(live: LiveBlockType): NormalizedBlockType {
 						return {
 							...mapField(liveField, { defaultTranslatable: false }),
 							translatable: false,
-							sortOrder:
-								typeof liveField.sortOrder === "number" ? liveField.sortOrder : index,
+							sortOrder: typeof liveField.sortOrder === "number" ? liveField.sortOrder : index,
 						};
 					}),
 				),
