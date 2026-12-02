@@ -1,6 +1,6 @@
 /**
  * Schema op apply port — stable import path for ApplySession / PhaseRunner.
- * Implementation: IdempotentSchemaWriter + OpBodyMapper.
+ * Implementation: IdempotentSchemaWriter (OpWritePolicy + opHandlers + OpBodyMapper).
  */
 export {
 	applyOp,
