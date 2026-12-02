@@ -36,6 +36,15 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 | **ChecksumAdapter** | Environment-specific SHA-256 of canonical JSON (`sha256:` + hex). Core uses Node `crypto` (sync); plugin uses Web Crypto (async). Two adapters justify the seam; hashing stays out of IsoNormalize. |
 | **ComparableSchema** | Plugin drift alias for NormalizedSchema (collections-scoped live compare; blockTypes often empty). |
 
+## Generate pipeline
+
+| Term | Meaning |
+|------|---------|
+| **MigrationPlanner** | Deep pure module that turns from/to snapshots plus declared backfills/flags into a generate outcome: `noop` \| `blocked` \| `ready` (migration document + tip snapshot). Owns block messages, needs-data rewrite eligibility, destructive confirmation, and `expandsFrom`. |
+| **MigrationPlanResult** | Observable outcome of MigrationPlanner: noop message, blocked messages, or a ready migration + tip snapshot (optional deferred migrate-blocks notes). |
+| **MigrationWriter** | Thin FS adapter that persists a ready plan: migration.json, tip snapshot, and regenerated seed. No planning rules. |
+| **planMigration** | Core facade (diff → classify → rename resolve → order). Internal seam used by MigrationPlanner; not the generate CLI interface. |
+
 ## Related (existing)
 
 | Term | Meaning |
