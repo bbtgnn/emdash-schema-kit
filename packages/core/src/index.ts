@@ -69,6 +69,7 @@ export type {
 	SnapshotDocument,
 	SupportToken,
 } from "./dsl/types.js";
+export { omitNullAbsences } from "./iso/emdash-absence.js";
 export { liveSchemaToNormalized } from "./iso/live-to-normalized.js";
 export {
 	comparableSnapshotBody,

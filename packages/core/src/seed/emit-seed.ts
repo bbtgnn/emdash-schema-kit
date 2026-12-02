@@ -7,33 +7,17 @@ import type {
 	SeedJson,
 	SnapshotDocument,
 } from "../dsl/types.js";
+import { omitNullAbsences } from "../iso/emdash-absence.js";
 import { mergeExtras } from "./merge-extras.js";
 
 /**
- * Null-omission rule (seed vs snapshot):
- * Snapshot writes optional absences as `null` for checksum stability.
- * EmDash seed expects those keys to be **absent**, not JSON `null`.
- * `emitSeed` therefore deep-omits `null` values. Empty `blockTypes` /
- * `relations` arrays are also omitted (optional seed roots).
+ * Snapshot → seed mapping. EmDashAbsence (`omitNullAbsences`) turns snapshot
+ * null optionals into absent keys. Empty `blockTypes` / `relations` arrays
+ * are also omitted here (optional seed roots — not part of EmDashAbsence).
  */
 
-function omitNulls(value: unknown): unknown {
-	if (Array.isArray(value)) {
-		return value.map(omitNulls);
-	}
-	if (value !== null && typeof value === "object") {
-		const out: Record<string, unknown> = {};
-		for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-			if (child === null) continue;
-			out[key] = omitNulls(child);
-		}
-		return out;
-	}
-	return value;
-}
-
 function emitField(field: NormalizedField): Record<string, unknown> {
-	return omitNulls({
+	return omitNullAbsences({
 		slug: field.slug,
 		label: field.label,
 		type: field.type,
@@ -51,7 +35,7 @@ function emitField(field: NormalizedField): Record<string, unknown> {
 }
 
 function emitCollection(collection: NormalizedCollection): Record<string, unknown> {
-	return omitNulls({
+	return omitNullAbsences({
 		slug: collection.slug,
 		label: collection.label,
 		labelSingular: collection.labelSingular,
@@ -73,7 +57,7 @@ function emitCollection(collection: NormalizedCollection): Record<string, unknow
 }
 
 function emitBlockType(blockType: NormalizedBlockType): Record<string, unknown> {
-	return omitNulls({
+	return omitNullAbsences({
 		slug: blockType.slug,
 		label: blockType.label,
 		description: blockType.description,
@@ -88,7 +72,7 @@ function emitBlockType(blockType: NormalizedBlockType): Record<string, unknown> 
 }
 
 function emitRelation(relation: NormalizedRelation): Record<string, unknown> {
-	return omitNulls({
+	return omitNullAbsences({
 		slug: relation.slug,
 		parentCollection: relation.parentCollection,
 		childCollection: relation.childCollection,

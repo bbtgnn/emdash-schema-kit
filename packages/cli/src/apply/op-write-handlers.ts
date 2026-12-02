@@ -3,6 +3,7 @@
  * Dispatched by IdempotentSchemaWriter.applyOp (handler table).
  */
 import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
+import { omitNullAbsences } from "@bbtgnn/emdash-schema-kit-core/iso";
 import type { SchemaKitClient } from "../client.js";
 import {
 	type ApplyOpIdempotencyContext,
@@ -15,7 +16,6 @@ import {
 	mapCollectionCreate,
 	mapCollectionUpdate,
 	mapField,
-	omitNulls,
 } from "./op-body-mapper.js";
 import {
 	type ApplyOpResult,
@@ -301,7 +301,7 @@ const compatibleUpdateBlockType: OpHandler<
 		throw new Error(`Block type ${op.blockTypeSlug} not found for update`);
 	}
 	const live = unwrapBlockType(get);
-	const desiredMeta = omitNulls({
+	const desiredMeta = omitNullAbsences({
 		label: op.patch.label,
 		description: op.patch.description,
 		icon: op.patch.icon,

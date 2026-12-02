@@ -1,8 +1,10 @@
 /**
  * OpBodyMapper — pure MigrationOp / normalized-schema → REST body mapping and
  * live-vs-desired equivalence. No I/O; OpWritePolicy / handlers own probes/writes.
+ * EmDashAbsence (`omitNullAbsences`) turns normalized null optionals into absent keys.
  */
 import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
+import { omitNullAbsences } from "@bbtgnn/emdash-schema-kit-core/iso";
 
 type CreateCollectionOp = Extract<MigrationOp, { op: "createCollection" }>;
 type CreateFieldOp = Extract<MigrationOp, { op: "createField" }>;
@@ -14,19 +16,6 @@ type NormalizedCollection = CreateCollectionOp["collection"];
 type NormalizedField = CreateFieldOp["field"];
 type NormalizedBlockType = CreateBlockTypeOp["blockType"];
 
-export function omitNulls(value: unknown): unknown {
-	if (Array.isArray(value)) return value.map(omitNulls);
-	if (value !== null && typeof value === "object") {
-		const out: Record<string, unknown> = {};
-		for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-			if (child === null) continue;
-			out[key] = omitNulls(child);
-		}
-		return out;
-	}
-	return value;
-}
-
 function supportsHasSeo(supports: string[] | undefined): boolean {
 	return (supports ?? []).includes("seo");
 }
@@ -34,7 +23,7 @@ function supportsHasSeo(supports: string[] | undefined): boolean {
 /** Create-collection POST body (seo → hasSeo; nested fields applied separately). */
 export function mapCollectionCreate(collection: NormalizedCollection): Record<string, unknown> {
 	const supports = collection.supports.filter((token: string) => token !== "seo");
-	return omitNulls({
+	return omitNullAbsences({
 		slug: collection.slug,
 		label: collection.label,
 		labelSingular: collection.labelSingular,
@@ -73,7 +62,7 @@ export function mapCollectionUpdate(patch: UpdateCollectionOp["patch"]): Record<
 	if (patch.titleField !== undefined) body.titleField = patch.titleField;
 	if (patch.dateField !== undefined) body.dateField = patch.dateField;
 	if (patch.commentsEnabled !== undefined) body.commentsEnabled = patch.commentsEnabled;
-	return omitNulls(body) as Record<string, unknown>;
+	return omitNullAbsences(body) as Record<string, unknown>;
 }
 
 /** Field create/update body from a normalized field or patch. */
@@ -81,7 +70,7 @@ export function mapField(
 	field: NormalizedField | UpdateFieldOp["patch"] | { slug?: string },
 ): Record<string, unknown> {
 	const record = field as Record<string, unknown>;
-	return omitNulls({
+	return omitNullAbsences({
 		slug: typeof record.slug === "string" ? record.slug : undefined,
 		label: record.label,
 		type: record.type,
@@ -103,7 +92,7 @@ export function mapBlockCreate(blockType: NormalizedBlockType): Record<string, u
 	const version =
 		blockType.versions.find((v: { version: number }) => v.version === blockType.currentVersion) ??
 		blockType.versions[0];
-	return omitNulls({
+	return omitNullAbsences({
 		slug: blockType.slug,
 		label: blockType.label,
 		description: blockType.description,
@@ -115,7 +104,7 @@ export function mapBlockCreate(blockType: NormalizedBlockType): Record<string, u
 
 /** Compare field shapes for alreadyHeld — ignore kit defaults omitted by live API. */
 export function fieldShapeForCompare(field: Record<string, unknown>): Record<string, unknown> {
-	return omitNulls({
+	return omitNullAbsences({
 		slug: field.slug,
 		label: field.label,
 		type: field.type,
