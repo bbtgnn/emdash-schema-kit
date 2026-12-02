@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { buildFromDefinitions } from "../../src/build-from-definitions.js";
-import { schemasEqual } from "../../src/compare/schemas-equal.js";
+import { schemasEqualCanonical } from "../../src/iso/snapshot-body.js";
 import type { LiveSchemaPayload, SeedExtras, SeedJson } from "../../src/dsl/types.js";
 import { liveSchemaToNormalized } from "../../src/live/live-to-normalized.js";
 import { siteSchemaDefs } from "./fixtures/site-schema.js";
@@ -209,7 +209,7 @@ describe.skipIf(!enabled)("examples/site round-trip", () => {
 
 			const liveNormalized = liveSchemaToNormalized(filteredLive);
 			const expected = { ...normalized, relations: [] };
-			const equal = schemasEqual(liveNormalized, expected);
+			const equal = schemasEqualCanonical(liveNormalized, expected);
 			if (!equal) {
 				// Surface a readable diff for adapter debugging.
 				console.error(

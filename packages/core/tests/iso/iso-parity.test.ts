@@ -64,6 +64,17 @@ describe("iso normalize + checksum adapters", () => {
 		expect(schemasEqualCanonical(a, b)).toBe(true);
 	});
 
+	it("schemasEqualCanonical is false when labels differ", () => {
+		const a = liveSchemaToNormalized(live);
+		const b = {
+			...a,
+			collections: a.collections.map((c) =>
+				c.slug === "posts" ? { ...c, label: "Articles" } : c,
+			),
+		};
+		expect(schemasEqualCanonical(a, b)).toBe(false);
+	});
+
 	it("snapshotBody strips envelope; snapshotsEquivalent fast-paths checksum then body", () => {
 		const normalized = liveSchemaToNormalized(live);
 		const a = buildSnapshot(normalized);

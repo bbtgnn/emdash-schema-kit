@@ -4,7 +4,7 @@ import {
 	type ComparableSchema,
 	checksumOfSchema,
 	liveCollectionsToComparable,
-	schemasEqual,
+	schemasEqualCanonical,
 } from "./drift/normalize-live.js";
 import { fail } from "./errors.js";
 import type { RouteResult } from "./types.js";
@@ -113,7 +113,7 @@ export async function reportDrift(
 			);
 		}
 		submittedChecksum = await checksumOfSchema(normalized);
-		equal = schemasEqual(live.normalized, normalized);
+		equal = schemasEqualCanonical(live.normalized, normalized);
 	} else if (typeof input.checksum === "string") {
 		submittedChecksum = input.checksum;
 		equal = live.checksum === input.checksum;
