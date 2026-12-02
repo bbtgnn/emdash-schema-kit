@@ -3,7 +3,7 @@ import type {
 	LockRecord,
 	MigrationRecord,
 	PluginClient,
-	PluginResult,
+	PluginErr,
 	StepRecord,
 } from "./plugin-client.js";
 
@@ -72,7 +72,7 @@ export function createMemoryPluginClient(seed: MemoryPluginSeed = {}): PluginCli
 		seed.lock === undefined ? null : seed.lock === null ? null : cloneLock(seed.lock);
 	const driftReply: MemoryPluginDrift = seed.drift ?? { equal: true };
 
-	function requireFence(fenceToken: number): PluginResult<Record<string, never>> | null {
+	function requireFence(fenceToken: number): PluginErr | null {
 		if (!lock) {
 			return {
 				ok: false,
