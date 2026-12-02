@@ -1,13 +1,19 @@
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import {
+	applyOpsToSnapshot,
 	type BackfillStep,
 	type DataPrecondition,
 	type DeferredMigrateBlocksNote,
+	emitSeed,
 	emptySnapshot,
+	type MigrationDocument,
 	type RenameHints,
 	type SeedExtras,
 	type SnapshotDocument,
 	snapshotsEquivalent,
 } from "@bbtgnn/emdash-schema-kit-core";
+import type { SchemaKitPaths } from "../fs/paths.js";
 import { resolvePaths } from "../fs/paths.js";
 import {
 	listMigrationIds,
@@ -15,6 +21,8 @@ import {
 	readMigration,
 	readSeedExtras,
 	readSnapshot,
+	writeSeed,
+	writeSnapshot,
 } from "../fs/read-write.js";
 import {
 	mergeBackfillSteps,
@@ -26,6 +34,12 @@ import type { ApprovedImpactInput } from "./confirm-destructive.js";
 import { type GenerateHints, parseHints } from "./hints.js";
 import { planMigrationGenerate } from "./migration-planner.js";
 import { writeMigrationArtifacts } from "./migration-writer.js";
+
+const WIP_PRESENT_PLAIN_GENERATE =
+	"A WIP migration already exists; run `schema-kit generate --wip` to rewrite it, or `schema-kit finalize` before a normal generate.";
+const MULTIPLE_WIP =
+	"Multiple WIP migrations found; keep at most one. Finalize or remove extras before generating.";
+const WIP_CLEARED_NOOP = "Cleared obsolete WIP; tip matches target.";
 
 export type GenerateResult =
 	| {
@@ -57,6 +71,8 @@ export type GenerateSessionOptions = {
 	backfillMigrateBlocks?: string[];
 	/** Repeatable `--replace-field <coll>:<old>:<new>` for needs-data expand rewrite. */
 	replaceField?: string[];
+	/** Create or rewrite a single WIP migration (`wip: true`). */
+	wip?: boolean;
 };
 
 /**
@@ -147,13 +163,59 @@ function resolveDeclaredBackfills(
 	};
 }
 
+function findWipMigrations(migrations: MigrationDocument[]): MigrationDocument[] {
+	return migrations.filter((m) => m.wip === true);
+}
+
+/** Replay non-WIP migrations onto empty so WIP rewrite plans from last finalized tip. */
+function snapshotAfterNonWip(migrations: MigrationDocument[]): SnapshotDocument {
+	let current = emptySnapshot();
+	for (const doc of migrations) {
+		if (doc.wip === true) continue;
+		current = applyOpsToSnapshot(current, doc.ops);
+	}
+	return current;
+}
+
+/** Drop WIP dir and restore tip/seed to the last finalized (non-WIP) snapshot. */
+async function clearWipAndRestoreTip(input: {
+	paths: SchemaKitPaths;
+	wipId: string;
+	restoredTip: SnapshotDocument;
+	seedExtras: SeedExtras;
+}): Promise<void> {
+	await rm(join(input.paths.migrationsDir, input.wipId), { recursive: true, force: true });
+	await writeSnapshot(input.paths, input.restoredTip);
+	await writeSeed(input.paths, emitSeed(input.restoredTip, input.seedExtras));
+}
+
 async function generateWithSession(
 	to: SnapshotDocument,
 	options: GenerateSessionOptions,
 	hooks: GenerateSessionHooks,
 ): Promise<GenerateResult> {
 	const paths = resolvePaths(options.root);
-	const from = (await readSnapshot(paths)) ?? emptySnapshot();
+	const tip = (await readSnapshot(paths)) ?? emptySnapshot();
+	const wipMode = options.wip === true;
+
+	const earlierIds = await listMigrationIds(paths);
+	const allMigrations: MigrationDocument[] = [];
+	for (const earlierId of earlierIds) {
+		allMigrations.push(await readMigration(paths, earlierId));
+	}
+	const wipMigrations = findWipMigrations(allMigrations);
+
+	if (wipMigrations.length > 1) {
+		return { ok: false, status: "blocked", messages: [MULTIPLE_WIP] };
+	}
+	if (!wipMode && wipMigrations.length === 1) {
+		return { ok: false, status: "blocked", messages: [WIP_PRESENT_PLAIN_GENERATE] };
+	}
+
+	const existingWip = wipMigrations[0];
+	// First WIP create uses tip (= last finalized / seeded snapshot). On rewrite, tip may
+	// already equal the WIP toSnapshot, so plan from replaying non-WIP migrations instead.
+	const from = wipMode && existingWip ? snapshotAfterNonWip(allMigrations) : tip;
 
 	let hints: GenerateHints | undefined;
 	if (options.hints !== undefined) {
@@ -178,18 +240,44 @@ async function generateWithSession(
 		}
 	}
 
+	const extras = hooks.seedExtras ?? (await readSeedExtras(paths));
+
+	// Abandon path: defs match last finalized tip while a WIP (and often advanced tip) remains.
+	// Clear WIP + restore tip/seed so plain generate is unblocked and finalize cannot promote stale ops.
+	if (wipMode && existingWip && snapshotsEquivalent(from, to) && declared.backfills.length === 0) {
+		await clearWipAndRestoreTip({
+			paths,
+			wipId: existingWip.id,
+			restoredTip: from,
+			seedExtras: extras,
+		});
+		return { ok: true, status: "noop", message: WIP_CLEARED_NOOP };
+	}
+
+	// No-drift vs committed tip (same as plain generate): avoid empty / no-op WIP writes.
+	const tipUnchanged = snapshotsEquivalent(tip, to);
+	if (tipUnchanged && declared.backfills.length === 0) {
+		if (wipMode && existingWip) {
+			await rm(join(paths.migrationsDir, existingWip.id), { recursive: true, force: true });
+			return { ok: true, status: "noop", message: WIP_CLEARED_NOOP };
+		}
+		return { ok: true, status: "noop", message: "No changes." };
+	}
+
 	const schemaUnchanged = snapshotsEquivalent(from, to);
 	const now = hooks.now?.() ?? new Date();
-	const idBase =
-		options.name ??
-		(schemaUnchanged && declared.backfills.length > 0 ? "backfill" : "schema_change");
-	const id = await resolveMigrationId(paths, idBase, now);
-
-	const earlierIds = await listMigrationIds(paths);
-	const earlierMigrations = [];
-	for (const earlierId of earlierIds) {
-		earlierMigrations.push(await readMigration(paths, earlierId));
+	let id: string;
+	if (wipMode && existingWip) {
+		id = existingWip.id;
+	} else {
+		const idBase = wipMode
+			? (options.name ?? "wip")
+			: (options.name ??
+				(schemaUnchanged && declared.backfills.length > 0 ? "backfill" : "schema_change"));
+		id = await resolveMigrationId(paths, idBase, now);
 	}
+
+	const earlierMigrations = allMigrations.filter((m) => m.id !== id);
 
 	const renameHints = renameHintsOnly(hints);
 	const plan = planMigrationGenerate({
@@ -206,16 +294,25 @@ async function generateWithSession(
 		...(options.confirmedBy !== undefined ? { confirmedBy: options.confirmedBy } : {}),
 		...(options.confirmedAt !== undefined ? { confirmedAt: options.confirmedAt } : {}),
 		earlierMigrations,
+		...(wipMode ? { wip: true } : {}),
 	});
 
 	if (plan.status === "noop") {
+		if (wipMode && existingWip) {
+			await clearWipAndRestoreTip({
+				paths,
+				wipId: existingWip.id,
+				restoredTip: from,
+				seedExtras: extras,
+			});
+			return { ok: true, status: "noop", message: WIP_CLEARED_NOOP };
+		}
 		return { ok: true, status: "noop", message: plan.message };
 	}
 	if (plan.status === "blocked") {
 		return { ok: false, status: "blocked", messages: plan.messages };
 	}
 
-	const extras = hooks.seedExtras ?? (await readSeedExtras(paths));
 	await writeMigrationArtifacts({ paths, plan, seedExtras: extras });
 
 	return {

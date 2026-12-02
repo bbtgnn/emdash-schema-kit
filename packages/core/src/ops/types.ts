@@ -188,6 +188,11 @@ export type MigrationBody = {
 	expandsFrom?: string[];
 	backfills?: BackfillStep[];
 	dataPreconditions?: DataPrecondition[];
+	/**
+	 * Work-in-progress migration marker. Omit when false/absent so non-WIP checksums stay identical.
+	 * When true, included in checksum. At most one WIP migration may exist in a kit.
+	 */
+	wip?: boolean;
 };
 
 export type MigrationDocument = MigrationBody & {

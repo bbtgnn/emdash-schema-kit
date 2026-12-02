@@ -192,4 +192,17 @@ describe("buildMigration checksum", () => {
 		expect(withNotes.deferredMigrateBlocks).toHaveLength(1);
 		expect(withNotes.checksum).not.toBe(without.checksum);
 	});
+
+	it("includes wip in checksum only when true", () => {
+		const from = emptySnapshot();
+		const to = from;
+		const without = buildMigration({ id: "id", from, to, ops: [] });
+		const withFalse = buildMigration({ id: "id", from, to, ops: [], wip: false });
+		expect(withFalse.wip).toBeUndefined();
+		expect(withFalse.checksum).toBe(without.checksum);
+
+		const withWip = buildMigration({ id: "id", from, to, ops: [], wip: true });
+		expect(withWip.wip).toBe(true);
+		expect(withWip.checksum).not.toBe(without.checksum);
+	});
 });

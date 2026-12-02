@@ -27,6 +27,8 @@ export type RunGenerateOptions = {
 	backfillMigrateBlocks?: string[];
 	/** Repeatable `--replace-field <coll>:<old>:<new>` for needs-data expand rewrite. */
 	replaceField?: string[];
+	/** Create or rewrite a single WIP migration (`wip: true`). */
+	wip?: boolean;
 	/** Test / fixture hook: skip definitions import */
 	targetSnapshot?: SnapshotDocument;
 	seedExtras?: SeedExtras;
@@ -62,6 +64,7 @@ export async function runGenerate(options: RunGenerateOptions = {}): Promise<Gen
 			? { backfillMigrateBlocks: options.backfillMigrateBlocks }
 			: {}),
 		...(options.replaceField !== undefined ? { replaceField: options.replaceField } : {}),
+		...(options.wip !== undefined ? { wip: options.wip } : {}),
 	};
 
 	const session = createGenerateSession({

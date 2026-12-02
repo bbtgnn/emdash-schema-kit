@@ -18,6 +18,8 @@ export type BuildMigrationInput = {
 	expandsFrom?: MigrationBody["expandsFrom"];
 	backfills?: MigrationBody["backfills"];
 	dataPreconditions?: MigrationBody["dataPreconditions"];
+	/** When true, included on the body and in the checksum; omitted otherwise. */
+	wip?: boolean;
 };
 
 export function buildMigration(input: BuildMigrationInput): MigrationDocument {
@@ -38,6 +40,7 @@ export function buildMigration(input: BuildMigrationInput): MigrationDocument {
 		...(input.expandsFrom?.length ? { expandsFrom: [...input.expandsFrom] } : {}),
 		...(input.backfills?.length ? { backfills: input.backfills } : {}),
 		...(input.dataPreconditions?.length ? { dataPreconditions: input.dataPreconditions } : {}),
+		...(input.wip === true ? { wip: true } : {}),
 	};
 	const checksum = checksumMigrationBody(body);
 	return { ...body, checksum };
