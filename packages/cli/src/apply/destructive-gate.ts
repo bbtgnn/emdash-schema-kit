@@ -67,6 +67,27 @@ export type EvaluateP03Context = {
 	deps?: EvaluateP03Deps;
 };
 
+/** Context for {@link runDestructiveGate}: P-03 evaluation plus human override flag. */
+export type RunDestructiveGateContext = EvaluateP03Context & {
+	/** Human override after Environment gate (`--approved-by`). */
+	approvedBy?: string | null;
+};
+
+/** Domain refuse from DestructiveGate — ApplySession maps these to ApplyResult. */
+export type DestructiveGateRefuse =
+	| {
+			code: "approval-required";
+			message: string;
+			messages: string[];
+			failedChecks: P03CheckFailure[];
+	  }
+	| { code: "staging"; message: string }
+	| { code: "usage"; message: string };
+
+export type DestructiveGateDecision =
+	| { proceed: true; approvedBy: string; backupRef: string }
+	| { proceed: false; refuse: DestructiveGateRefuse };
+
 function destructiveOps(ops: MigrationOp[]): DestructiveDeleteOp[] {
 	return ops.filter(
 		(op): op is DestructiveDeleteOp => op.op === "deleteField" || op.op === "deleteCollection",
@@ -278,7 +299,7 @@ function checkBackupRef(backupRef: string | null | undefined): P03CheckResult {
 
 /**
  * Evaluate all six P-03 automated checks for a destructive migration.
- * Pure-ish over injected deps — wave 2 wires this into apply-engine.
+ * Building block for {@link runDestructiveGate}; ApplySession must not call this.
  */
 export async function evaluateP03(ctx: EvaluateP03Context): Promise<EvaluateP03Result> {
 	const deletes = destructiveOps(ctx.migration.ops);
@@ -313,6 +334,94 @@ export async function evaluateP03(ctx: EvaluateP03Context): Promise<EvaluateP03R
 		return { ok: false, failed, checks };
 	}
 	return { ok: true, checks };
+}
+
+function resolveBackupRef(backupRef: string | null | undefined): string | undefined {
+	const raw = backupRef?.trim();
+	return raw && raw.length > 0 ? raw : undefined;
+}
+
+/**
+ * P-03 proceed / refuse over an evaluation (plan §3 / §7.5).
+ * Owns approved-by override, production staging hard gate, and backup-ref evidence.
+ */
+export function decideDestructiveGate(
+	migrationId: string,
+	gate: EvaluateP03Result,
+	opts: {
+		approvedBy?: string | null;
+		backupRef?: string | null;
+		isProduction: boolean;
+	},
+): DestructiveGateDecision {
+	const backupRef = resolveBackupRef(opts.backupRef);
+	const approvedByFlag = opts.approvedBy?.trim();
+
+	if (gate.ok) {
+		if (!backupRef) {
+			// evaluateP03 should have failed backup-ref; belt-and-suspenders.
+			return {
+				proceed: false,
+				refuse: {
+					code: "usage",
+					message: "backup-ref required for destructive apply (--backup-ref or BACKUP_REF)",
+				},
+			};
+		}
+		return { proceed: true, approvedBy: "p03-auto", backupRef };
+	}
+
+	const stagingFailed = gate.failed.some((f) => f.check === "staging");
+	const backupFailed = gate.failed.some((f) => f.check === "backup-ref");
+
+	if (approvedByFlag) {
+		if (opts.isProduction && stagingFailed) {
+			const staging = gate.checks.find((c) => c.check === "staging");
+			return {
+				proceed: false,
+				refuse: {
+					code: "staging",
+					message: `Production staging hard gate failed: ${staging?.message ?? "staging rehearsal failed"}`,
+				},
+			};
+		}
+		if (!backupRef || backupFailed) {
+			return {
+				proceed: false,
+				refuse: {
+					code: "usage",
+					message: "backup-ref required for destructive apply (--backup-ref or BACKUP_REF)",
+				},
+			};
+		}
+		return { proceed: true, approvedBy: approvedByFlag, backupRef };
+	}
+
+	const stderr = formatApprovalRequiredStderr(migrationId, gate.checks);
+	return {
+		proceed: false,
+		refuse: {
+			code: "approval-required",
+			message: `approval-required: migration ${migrationId}`,
+			messages: stderr.split("\n"),
+			failedChecks: gate.failed,
+		},
+	};
+}
+
+/**
+ * Deep P-03 gate: evaluate checks then decide proceed | refuse.
+ * ApplySession maps refuse → ApplyResult; it does not re-learn staging/backup-ref.
+ */
+export async function runDestructiveGate(
+	ctx: RunDestructiveGateContext,
+): Promise<DestructiveGateDecision> {
+	const gate = await evaluateP03(ctx);
+	return decideDestructiveGate(ctx.migration.id, gate, {
+		...(ctx.approvedBy !== undefined ? { approvedBy: ctx.approvedBy } : {}),
+		...(ctx.backupRef !== undefined ? { backupRef: ctx.backupRef } : {}),
+		isProduction: ctx.isProduction,
+	});
 }
 
 /**

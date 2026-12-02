@@ -13,7 +13,11 @@ import type {
 } from "../backfill/types.js";
 import type { SchemaKitClient } from "../client.js";
 import type { MigrationRecord, PluginClient } from "../plugin/plugin-client.js";
-import type { EvaluateP03Context, EvaluateP03Result, P03CheckFailure } from "./destructive-gate.js";
+import type {
+	DestructiveGateDecision,
+	P03CheckFailure,
+	RunDestructiveGateContext,
+} from "./destructive-gate.js";
 import type { ApplyOpIdempotencyContext, ApplyOpResult } from "./op-apply.js";
 
 export type ApplyExitCode = 0 | 1 | 2 | 3;
@@ -102,7 +106,8 @@ export type ApplySessionPorts = {
  * hide P-03 / backfill / precondition wiring unless a test substitutes them.
  */
 export type ApplySessionHooks = {
-	evaluateP03?: (ctx: EvaluateP03Context) => Promise<EvaluateP03Result>;
+	/** Inject DestructiveGate; production uses runDestructiveGate (evaluate + decide). */
+	runDestructiveGate?: (ctx: RunDestructiveGateContext) => Promise<DestructiveGateDecision>;
 	/** Inject one BackfillRunner; production builds via createBackfillRunner(options). */
 	backfillRunner?: BackfillRunner;
 	assertDataPrecondition?: (
