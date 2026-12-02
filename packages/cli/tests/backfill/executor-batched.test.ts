@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MemoryBackfillCheckpointStore } from "../../src/backfill/checkpoint.js";
 import { BatchedBackfillRunner } from "../../src/backfill/executors/batched.js";
 import { createBackfillRunner } from "../../src/backfill/executors/create.js";
-import type { BackfillContentClient, BackfillCtx } from "../../src/backfill/types.js";
+import type { BackfillCtx, ContentPort } from "../../src/backfill/types.js";
 import type { ContentEntry } from "../../src/content/port.js";
 import type { ListContentPage } from "../../src/content/port.js";
 
@@ -18,7 +18,7 @@ function entry(
 	};
 }
 
-function makeContent(overrides: Partial<BackfillContentClient> = {}): BackfillContentClient {
+function makeContent(overrides: Partial<ContentPort> = {}): ContentPort {
 	return {
 		listContent: vi.fn(async () => ({ items: [] })),
 		getContent: vi.fn(async ({ id }) => entry({ id, data: { old_title: id }, _rev: `r-${id}` })),

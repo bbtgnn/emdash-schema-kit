@@ -2,7 +2,7 @@ import type { BackfillStep, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { applyOp } from "../../src/apply/op-apply.js";
 import { emptyReport, processEntry } from "../../src/backfill/process-entry.js";
-import type { BackfillContentClient, BackfillCtx } from "../../src/backfill/types.js";
+import type { BackfillCtx, ContentPort } from "../../src/backfill/types.js";
 import type { ContentEntry } from "../../src/content/port.js";
 import { publishContent } from "../../src/content/openapi.js";
 import { updateContent } from "../../src/content/openapi.js";
@@ -146,7 +146,7 @@ describe("updateContent / publishContent Idempotency-Key header", () => {
 	});
 });
 
-function makeContent(overrides: Partial<BackfillContentClient> = {}): BackfillContentClient {
+function makeContent(overrides: Partial<ContentPort> = {}): ContentPort {
 	return {
 		listContent: vi.fn(async () => ({ items: [] })),
 		getContent: vi.fn(async ({ id }) => entryOk(id, "r0")),

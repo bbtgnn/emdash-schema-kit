@@ -298,7 +298,7 @@ function applySession(
 		runDestructiveGate,
 		backfillRunner,
 		assertDataPrecondition,
-		createBackfillContentClient,
+		createContentPort,
 		loadCustomModule,
 		now,
 		randomUUID,
@@ -315,7 +315,7 @@ function applySession(
 		...(runDestructiveGate !== undefined ? { runDestructiveGate } : {}),
 		...(backfillRunner !== undefined ? { backfillRunner } : {}),
 		...(assertDataPrecondition !== undefined ? { assertDataPrecondition } : {}),
-		...(createBackfillContentClient !== undefined ? { createBackfillContentClient } : {}),
+		...(createContentPort !== undefined ? { createContentPort } : {}),
 		...(loadCustomModule !== undefined ? { loadCustomModule } : {}),
 		...(now !== undefined ? { now } : {}),
 		...(randomUUID !== undefined ? { randomUUID } : {}),
@@ -947,7 +947,7 @@ describe("ApplySession.apply", () => {
 			} as never,
 			applyOp,
 			backfillRunner: { mode: "http", run: backfillRun },
-			createBackfillContentClient: () =>
+			createContentPort: () =>
 				({
 					listContent: async () => ({ items: [] }),
 					getContent: async () => {
@@ -1035,7 +1035,7 @@ describe("ApplySession.apply", () => {
 			client: {} as never,
 			applyOp,
 			backfillRunner: { mode: "http", run: backfillRun },
-			createBackfillContentClient: () =>
+			createContentPort: () =>
 				({
 					listContent: async () => ({ items: [] }),
 					getContent: async () => {
