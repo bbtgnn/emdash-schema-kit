@@ -84,7 +84,7 @@ Export from `@bbtgnn/emdash-schema-kit-core` (`packages/core/src/index.ts`). Nam
 | `validateSchema(normalized)` | EmDash-parity checks |
 | `assertValidSchema(normalized)` | Throws aggregated errors |
 | `buildSnapshot(normalized)` | Envelope + deterministic body + checksum |
-| `serializeSnapshot(snapshot)` | Canonical JSON string (byte identity) |
+| `serializeCanonical(value)` (IsoNormalize) | Canonical JSON string (byte identity) for snapshots |
 | `checksumOfCanonicalJson(json)` | `sha256:` + hex |
 | `emitSeed(snapshot, extras?)` | Seed structure ⊕ extras |
 | `liveSchemaToNormalized(live)` | REST payload → normalized for compare |
@@ -284,7 +284,7 @@ Each slice: write the **first failing tests** at the listed seam, then implement
 | 4 | Remaining scalar/media/json/select/repeater types | `dsl` + `validate` | each `FieldType` accepted; illegal `indexed` on `portableText` fails |
 | 5 | Reference + relation defs | `validate` + `seed-emit` | XOR rule; `targetCollection` must exist; relation emitted in seed |
 | 6 | Block types + blocks field | `validate` | `maxItems: 101` fails; blocks+`required` fails; allowedTypes must exist; forbidden nested `reference` in block version |
-| 7 | Snapshot determinism + checksum | `snapshot` | two schemas with collections swapped → byte-identical `serializeSnapshot`; checksum stable; mutating label changes checksum |
+| 7 | Snapshot determinism + checksum | `snapshot` | two schemas with collections swapped → byte-identical `serializeCanonical`; checksum stable; mutating label changes checksum |
 | 8 | Seed emit + extras merge | `seed-emit` | structure collections match snapshot; `extras.taxonomies` / `menus` passthrough without entering snapshot |
 | 9 | Entry inference | `dsl/infer` | `expectTypeOf<InferEntryData<typeof posts>>().toMatchTypeOf<{ title: string; … }>()`; optional fields `| undefined`; no `EmDashCollections` augment |
 | 10 | live-adapter unit | `live` + `compare` | fixture REST JSON → equals normalize(defs); strips `id`/`createdAt` |

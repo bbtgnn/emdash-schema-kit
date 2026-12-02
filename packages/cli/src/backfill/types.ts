@@ -1,10 +1,17 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
-import type { CompareContentParams, CompareContentResult } from "../content/compare-content.js";
-import type { ContentEntry, GetContentParams } from "../content/get-content.js";
-import type { ListContentPage, ListContentParams } from "../content/list-content.js";
-import type { PublishContentParams } from "../content/publish-content.js";
-import type { ListTranslationsParams, ListTranslationsResult } from "../content/translations.js";
-import type { UpdateContentParams } from "../content/update-content.js";
+import type {
+	CompareContentParams,
+	CompareContentResult,
+	ContentEntry,
+	ContentPort,
+	GetContentParams,
+	ListContentPage,
+	ListContentParams,
+	ListTranslationsParams,
+	ListTranslationsResult,
+	PublishContentParams,
+	UpdateContentParams,
+} from "../content/port.js";
 import type { BackfillCheckpointStore } from "./checkpoint.js";
 
 export type {
@@ -12,10 +19,10 @@ export type {
 	BackfillCheckpointStore,
 } from "./checkpoint.js";
 
-export type BackfillExecutorMode = "http" | "batched";
+export type BackfillRunnerMode = "http" | "batched";
 
-export type BackfillExecutorOptions = {
-	mode?: BackfillExecutorMode; // default "http"
+export type BackfillRunnerOptions = {
+	mode?: BackfillRunnerMode; // default "http"
 	/** Max concurrent entry processors (batched only). Default 8. Min 1. */
 	concurrency?: number;
 	/** listContent page size. Default 100 (M7). Batched may use smaller for memory. */
@@ -27,9 +34,26 @@ export type BackfillExecutorOptions = {
 	checkpoints?: BackfillCheckpointStore;
 };
 
-export type BackfillExecutor = {
-	readonly mode: BackfillExecutorMode;
+/**
+ * Deep backfill module: locales × pages × entries × `_rev` × conflict retry × P-04 × refs.
+ * Http and batched adapters share EntryProcessor; callers learn `runner.run(step, ctx)`.
+ */
+export type BackfillRunner = {
+	readonly mode: BackfillRunnerMode;
 	run(step: BackfillStep, ctx: BackfillCtx): Promise<BackfillReport>;
+};
+
+/**
+ * Immutable per-entry result from EntryProcessor. Runners fold into BackfillReport / checkpoints.
+ */
+export type EntryOutcome = {
+	visited: number;
+	updated: number;
+	published: number;
+	skippedNoop: number;
+	conflictsRetried: number;
+	preservedDrafts: { collection: string; id: string; locale?: string }[];
+	errors: { id: string; message: string }[];
 };
 
 export type ContentPatch = {
@@ -37,15 +61,6 @@ export type ContentPatch = {
 	references?: Record<string, string[]>;
 	/** OpenAPI ContentUpdateBody.migrateBlocks — set by kind:"migrateBlocks". */
 	migrateBlocks?: boolean;
-};
-
-export type BackfillContentClient = {
-	listContent: (params: ListContentParams) => Promise<ListContentPage>;
-	getContent: (params: GetContentParams) => Promise<ContentEntry>;
-	updateContent: (params: UpdateContentParams) => Promise<ContentEntry>;
-	publishContent: (params: PublishContentParams) => Promise<ContentEntry>;
-	compareContent: (params: CompareContentParams) => Promise<CompareContentResult>;
-	listTranslations: (params: ListTranslationsParams) => Promise<ListTranslationsResult>;
 };
 
 export type CustomMapEntryModule = {
@@ -60,7 +75,7 @@ export type CustomRunModule = {
 };
 
 export type CustomBackfillContext = {
-	content: BackfillContentClient;
+	content: ContentPort;
 	locales: string[];
 	collection: string;
 	step: BackfillStep;
@@ -70,7 +85,7 @@ export type CustomBackfillContext = {
 export type BackfillCtx = {
 	/** Injected locales (tests); production uses resolveLocales. */
 	locales: string[];
-	content: BackfillContentClient;
+	content: ContentPort;
 	/** Resolve custom module for kind:"custom" / migrateBlocks mapEntry (relative to kit root). */
 	loadCustomModule?: (modulePath: string) => Promise<CustomMapEntryModule | CustomRunModule>;
 	/**
@@ -82,14 +97,12 @@ export type BackfillCtx = {
 	sleep?: (ms: number) => Promise<void>;
 	/** Max conflict retries (default 5). */
 	maxRetries?: number;
-	/** Injected executor; when set, runBackfillStep delegates to it. */
-	executor?: BackfillExecutor;
 	/** Mid-step checkpoint store (batched resume). */
 	checkpointStore?: BackfillCheckpointStore;
 	/** When set, checkpoint keys use this pair (apply-engine supplies). */
 	checkpointKey?: { migrationId: string; stepIndex: number };
 	/**
-	 * When true and checkpointKey is set, processEntry attaches stable Idempotency-Key
+	 * When true and checkpointKey is set, EntryProcessor attaches stable Idempotency-Key
 	 * values on update/publish (B3 stub; default off until OpenAPI documents support).
 	 */
 	idempotencyEnabled?: boolean;
@@ -110,4 +123,17 @@ export type BackfillReport = {
 	errors: { id: string; message: string }[];
 };
 
-export type { BackfillStep, ContentEntry };
+export type {
+	BackfillStep,
+	CompareContentParams,
+	CompareContentResult,
+	ContentEntry,
+	ContentPort,
+	GetContentParams,
+	ListContentPage,
+	ListContentParams,
+	ListTranslationsParams,
+	ListTranslationsResult,
+	PublishContentParams,
+	UpdateContentParams,
+};

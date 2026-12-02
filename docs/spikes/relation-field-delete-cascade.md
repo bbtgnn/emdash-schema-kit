@@ -4,7 +4,7 @@
 **Plan:** [`docs/plans/spike-relation-field-delete-cascade.md`](../plans/spike-relation-field-delete-cascade.md)  
 **Issue:** [`docs/issues/spike-relation-delete-cascade.md`](../issues/spike-relation-delete-cascade.md)  
 **Date:** 2026-12-01  
-**Harness:** `examples/site` (SQLite), Bearer PAT with `schema:*` + `content:*`; delete path matches schema-kit `deleteField` in `packages/cli/src/apply/op-apply.ts` (bare `DELETE .../fields/{fieldSlug}`, no body/query cascade flag).
+**Harness:** `examples/site` (SQLite), Bearer PAT with `schema:*` + `content:*`; delete path matches schema-kit `deleteField` in `packages/cli/src/apply/op-write-handlers.ts` (bare `DELETE .../fields/{fieldSlug}`, no body/query cascade flag).
 
 ---
 

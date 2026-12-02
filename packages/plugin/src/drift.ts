@@ -1,11 +1,11 @@
 import type { PluginContext } from "emdash/plugin";
 import {
-	asComparableSchema,
-	type ComparableSchema,
-	checksumOfSchema,
-	liveCollectionsToComparable,
-	schemasEqual,
-} from "./drift/normalize-live.js";
+	type LiveCollection,
+	liveSchemaToNormalized,
+	type NormalizedSchema,
+	schemasEqualCanonical,
+} from "../../core/src/iso/index.js";
+import { asNormalizedSchema, checksumOfSchema } from "./drift/normalize-live.js";
 import { fail } from "./errors.js";
 import type { RouteResult } from "./types.js";
 
@@ -71,12 +71,15 @@ function collectionToLiveRecord(col: SchemaCollection): Record<string, unknown> 
 
 export async function loadLiveComparable(
 	ctx: PluginContext,
-): Promise<RouteResult<{ normalized: ComparableSchema; checksum: string }>> {
+): Promise<RouteResult<{ normalized: NormalizedSchema; checksum: string }>> {
 	if (!ctx.schema) {
 		return fail("SCHEMA_UNAVAILABLE", "schema:read capability required for drift");
 	}
 	const collections = (await ctx.schema.listCollections()) as SchemaCollection[];
-	const normalized = liveCollectionsToComparable(collections.map(collectionToLiveRecord));
+	// Collections-scoped live → normalized (block types empty — ctx.schema limit).
+	const normalized = liveSchemaToNormalized({
+		collections: collections.map(collectionToLiveRecord) as LiveCollection[],
+	});
 	const checksum = await checksumOfSchema(normalized);
 	return { ok: true, normalized, checksum };
 }
@@ -89,7 +92,7 @@ export async function reportDrift(
 		equal: boolean;
 		liveChecksum: string;
 		submittedChecksum: string | null;
-		liveNormalized: ComparableSchema;
+		liveNormalized: NormalizedSchema;
 		scope: "collections";
 		details: { liveCollectionSlugs: string[]; note: string };
 	}>
@@ -105,7 +108,7 @@ export async function reportDrift(
 	let equal = false;
 
 	if (input.snapshot !== undefined) {
-		const normalized = asComparableSchema(input.snapshot);
+		const normalized = asNormalizedSchema(input.snapshot);
 		if (!normalized) {
 			return fail(
 				"VALIDATION_ERROR",
@@ -113,7 +116,7 @@ export async function reportDrift(
 			);
 		}
 		submittedChecksum = await checksumOfSchema(normalized);
-		equal = schemasEqual(live.normalized, normalized);
+		equal = schemasEqualCanonical(live.normalized, normalized);
 	} else if (typeof input.checksum === "string") {
 		submittedChecksum = input.checksum;
 		equal = live.checksum === input.checksum;
@@ -128,7 +131,7 @@ export async function reportDrift(
 		scope: "collections",
 		details: {
 			liveCollectionSlugs: live.normalized.collections.map((c) => c.slug),
-			note: "M3 drift compares collections only; block types are not exposed on ctx.schema. Thin plugin adapter (core not bundled).",
+			note: "M3 drift compares collections only; block types are not exposed on ctx.schema. Uses core/iso slice + WebCrypto checksum.",
 		},
 	};
 }

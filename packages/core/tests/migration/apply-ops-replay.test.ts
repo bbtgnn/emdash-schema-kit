@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { schemasEqual } from "../../src/compare/schemas-equal.js";
 import { defineBlockType } from "../../src/dsl/define-block-type.js";
 import { defineCollection } from "../../src/dsl/define-collection.js";
 import { defineField } from "../../src/dsl/define-field.js";
 import { defineSchema } from "../../src/dsl/define-schema.js";
+import { schemasEqualCanonical } from "../../src/iso/snapshot-body.js";
 import { applyOpsToSnapshot } from "../../src/migration/apply-ops.js";
 import { emptySnapshot } from "../../src/migration/empty-snapshot.js";
 import { normalizeSchema } from "../../src/normalize/normalize-schema.js";
@@ -51,7 +51,7 @@ describe("applyOpsToSnapshot", () => {
 
 		const { checksum: _a, ...bodyA } = current;
 		const { checksum: _b, ...bodyB } = target;
-		expect(schemasEqual(bodyA, bodyB)).toBe(true);
+		expect(schemasEqualCanonical(bodyA, bodyB)).toBe(true);
 	});
 
 	it("replays createBlockTypeVersion and activateBlockTypeVersion", () => {
@@ -94,7 +94,7 @@ describe("applyOpsToSnapshot", () => {
 		const current = applyOpsToSnapshot(from, plan.ops);
 		const { checksum: _a, ...bodyA } = current;
 		const { checksum: _b, ...bodyB } = target;
-		expect(schemasEqual(bodyA, bodyB)).toBe(true);
+		expect(schemasEqualCanonical(bodyA, bodyB)).toBe(true);
 	});
 
 	it("replays compatibleUpdateBlockType field amend on active version", () => {
@@ -142,6 +142,6 @@ describe("applyOpsToSnapshot", () => {
 		const current = applyOpsToSnapshot(from, plan.ops as MigrationOp[]);
 		const { checksum: _a, ...bodyA } = current;
 		const { checksum: _b, ...bodyB } = target;
-		expect(schemasEqual(bodyA, bodyB)).toBe(true);
+		expect(schemasEqualCanonical(bodyA, bodyB)).toBe(true);
 	});
 });

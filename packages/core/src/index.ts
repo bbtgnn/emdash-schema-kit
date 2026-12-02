@@ -26,7 +26,6 @@ export {
 	renameCandidateGuidance,
 	resolveRenameCandidates,
 } from "./classify/rename-candidates.js";
-export { schemasEqual } from "./compare/schemas-equal.js";
 // M2 — diff, classify, migration
 export { diffNormalizedSchemas, diffSnapshots } from "./diff/diff-snapshots.js";
 export {
@@ -70,13 +69,22 @@ export type {
 	SnapshotDocument,
 	SupportToken,
 } from "./dsl/types.js";
-export { liveSchemaToNormalized } from "./live/live-to-normalized.js";
+export { omitNullAbsences } from "./iso/emdash-absence.js";
+export { liveSchemaToNormalized } from "./iso/live-to-normalized.js";
+export { orderNormalizedSchema } from "./iso/order-normalized.js";
+export { serializeCanonical } from "./iso/serialize.js";
+export type { ComparableSnapshotBody } from "./iso/snapshot-body.js";
+export {
+	comparableSnapshotBody,
+	schemasEqualCanonical,
+	snapshotBody,
+	snapshotsEquivalent,
+} from "./iso/snapshot-body.js";
 export { applyOpsToSnapshot } from "./migration/apply-ops.js";
 export type { BuildMigrationInput } from "./migration/build-migration.js";
 export { buildMigration } from "./migration/build-migration.js";
 export { checksumMigrationBody } from "./migration/checksum.js";
 export { emptySnapshot } from "./migration/empty-snapshot.js";
-export { serializeMigration } from "./migration/serialize.js";
 export { normalizeSchema } from "./normalize/normalize-schema.js";
 export { orderOps } from "./ops/order-ops.js";
 export type {
@@ -97,9 +105,8 @@ export type {
 export type { PlanMigrationOptions, PlanMigrationResult } from "./plan-migration.js";
 export { planMigration } from "./plan-migration.js";
 export { emitSeed } from "./seed/emit-seed.js";
-export { buildSnapshot, serializeSnapshot } from "./snapshot/build-snapshot.js";
+export { buildSnapshot } from "./snapshot/build-snapshot.js";
 export { checksumOfCanonicalJson } from "./snapshot/checksum.js";
-export { serializeCanonical } from "./snapshot/serialize.js";
 export type { ValidationError } from "./validate/messages.js";
 export {
 	assertValidSchema,

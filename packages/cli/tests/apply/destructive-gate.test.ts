@@ -8,7 +8,13 @@ import {
 	normalizeSchema,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import { evaluateP03 } from "../../src/apply/destructive-gate.js";
+import {
+	decideDestructiveGate,
+	type EvaluateP03Result,
+	evaluateP03,
+	type P03CheckResult,
+	runDestructiveGate,
+} from "../../src/apply/destructive-gate.js";
 import type { MigrationRecord } from "../../src/plugin/plugin-client.js";
 
 function tipWithoutLegacy() {
@@ -200,6 +206,39 @@ describe("evaluateP03", () => {
 		}
 	});
 
+	it("fails impact when contentClient is missing (no SchemaKitClient fallback)", async () => {
+		const result = await evaluateP03(
+			baseCtx({
+				deps: {
+					countImpact: vi.fn(async () => ({ perLocale: { en: 0 }, total: 0 })),
+				},
+			}),
+		);
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(result.failed).toEqual([
+				expect.objectContaining({
+					check: "impact",
+					message: "content client required for live impact counts",
+				}),
+			]);
+		}
+	});
+
+	it("passes content-only deps into countImpact", async () => {
+		const countImpact = vi.fn(async () => ({ perLocale: { en: 0 }, total: 0 }));
+		const contentClient = {
+			listContent: vi.fn(async () => ({ items: [] })),
+		};
+		const result = await evaluateP03(baseCtx({ deps: { countImpact, contentClient } }));
+		expect(result.ok).toBe(true);
+		expect(countImpact).toHaveBeenCalledWith(
+			expect.objectContaining({ op: "deleteField", fieldSlug: "legacy" }),
+			["en"],
+			{ content: contentClient },
+		);
+	});
+
 	it("fails expand alone", async () => {
 		const result = await evaluateP03(
 			baseCtx({
@@ -258,6 +297,149 @@ describe("evaluateP03", () => {
 		expect(result.ok).toBe(true);
 		if (result.ok) {
 			expect(result.checks.find((c) => c.check === "staging")?.status).toBe("n/a");
+		}
+	});
+});
+
+function allPassChecks(): P03CheckResult[] {
+	return [
+		{ check: "approval", status: "pass", message: "ok" },
+		{ check: "impact", status: "pass", message: "ok" },
+		{ check: "expand", status: "n/a", message: "n/a" },
+		{ check: "definitions", status: "pass", message: "ok" },
+		{ check: "staging", status: "n/a", message: "n/a" },
+		{ check: "backup-ref", status: "pass", message: "ok" },
+	];
+}
+
+describe("decideDestructiveGate", () => {
+	const migrationId = "20260201000000_contract";
+
+	it("proceeds with p03-auto when evaluation ok and backup-ref present", () => {
+		const gate: EvaluateP03Result = { ok: true, checks: allPassChecks() };
+		const decision = decideDestructiveGate(migrationId, gate, {
+			backupRef: "backup-abc",
+			isProduction: false,
+		});
+		expect(decision).toEqual({
+			proceed: true,
+			approvedBy: "p03-auto",
+			backupRef: "backup-abc",
+		});
+	});
+
+	it("refuses approval-required when checks fail without approved-by", () => {
+		const failed = [{ check: "impact" as const, message: "total=12 > max=0" }];
+		const checks = allPassChecks().map((c) =>
+			c.check === "impact" ? { ...c, status: "fail" as const, message: "total=12 > max=0" } : c,
+		);
+		const gate: EvaluateP03Result = { ok: false, failed, checks };
+		const decision = decideDestructiveGate(migrationId, gate, {
+			backupRef: "backup-abc",
+			isProduction: false,
+		});
+		expect(decision.proceed).toBe(false);
+		if (!decision.proceed) {
+			expect(decision.refuse.code).toBe("approval-required");
+			expect(decision.refuse.code === "approval-required" && decision.refuse.failedChecks).toEqual(
+				failed,
+			);
+		}
+	});
+
+	it("proceeds with approved-by override when auto checks fail", () => {
+		const failed = [{ check: "approval" as const, message: "missing approval" }];
+		const checks = allPassChecks().map((c) =>
+			c.check === "approval" ? { ...c, status: "fail" as const, message: "missing approval" } : c,
+		);
+		const gate: EvaluateP03Result = { ok: false, failed, checks };
+		const decision = decideDestructiveGate(migrationId, gate, {
+			approvedBy: "alice@123",
+			backupRef: "backup-abc",
+			isProduction: false,
+		});
+		expect(decision).toEqual({
+			proceed: true,
+			approvedBy: "alice@123",
+			backupRef: "backup-abc",
+		});
+	});
+
+	it("hard-refuses production staging even with approved-by", () => {
+		const failed = [
+			{ check: "staging" as const, message: "Migration not found on staging ledger" },
+		];
+		const checks = allPassChecks().map((c) =>
+			c.check === "staging"
+				? {
+						...c,
+						status: "fail" as const,
+						message: "Migration not found on staging ledger",
+					}
+				: c,
+		);
+		const gate: EvaluateP03Result = { ok: false, failed, checks };
+		const decision = decideDestructiveGate(migrationId, gate, {
+			approvedBy: "alice@123",
+			backupRef: "backup-abc",
+			isProduction: true,
+		});
+		expect(decision.proceed).toBe(false);
+		if (!decision.proceed) {
+			expect(decision.refuse).toMatchObject({
+				code: "staging",
+				message: expect.stringMatching(/staging hard gate/i),
+			});
+		}
+	});
+
+	it("refuses usage when approved-by lacks backup-ref", () => {
+		const failed = [
+			{ check: "approval" as const, message: "missing approval" },
+			{ check: "backup-ref" as const, message: "backup-ref required" },
+		];
+		const checks = allPassChecks().map((c) => {
+			if (c.check === "approval") {
+				return { ...c, status: "fail" as const, message: "missing approval" };
+			}
+			if (c.check === "backup-ref") {
+				return { ...c, status: "fail" as const, message: "backup-ref required" };
+			}
+			return c;
+		});
+		const gate: EvaluateP03Result = { ok: false, failed, checks };
+		const decision = decideDestructiveGate(migrationId, gate, {
+			approvedBy: "alice@123",
+			backupRef: "",
+			isProduction: false,
+		});
+		expect(decision.proceed).toBe(false);
+		if (!decision.proceed) {
+			expect(decision.refuse.code).toBe("usage");
+		}
+	});
+});
+
+describe("runDestructiveGate", () => {
+	it("composes evaluate + decide into p03-auto proceed", async () => {
+		const decision = await runDestructiveGate(baseCtx());
+		expect(decision).toEqual({
+			proceed: true,
+			approvedBy: "p03-auto",
+			backupRef: "backup-123",
+		});
+	});
+
+	it("composes evaluate + decide into staging refuse under approved-by", async () => {
+		const decision = await runDestructiveGate(
+			baseCtx({
+				stagingLedger: null,
+				approvedBy: "alice@123",
+			}),
+		);
+		expect(decision.proceed).toBe(false);
+		if (!decision.proceed) {
+			expect(decision.refuse.code).toBe("staging");
 		}
 	});
 });

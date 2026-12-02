@@ -1,13 +1,14 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
-import { emptyReport, isRunModule, processEntry } from "../process-entry.js";
-import type { BackfillCtx, BackfillExecutor, BackfillReport } from "../types.js";
+import { tryHandlesEnumeration } from "../handles-enumeration.js";
+import { createClaimGroup, emptyReport, foldEntryOutcome, processEntry } from "../process-entry.js";
+import type { BackfillCtx, BackfillReport, BackfillRunner } from "../types.js";
 
 const DEFAULT_PAGE_SIZE = 100;
 
 /**
- * Sequential M7 locale × cursor loop. Default executor.
+ * Sequential M7 locale × cursor loop. Default BackfillRunner adapter.
  */
-export class HttpBackfillExecutor implements BackfillExecutor {
+export class HttpBackfillRunner implements BackfillRunner {
 	readonly mode = "http" as const;
 	readonly #pageSize: number;
 
@@ -20,33 +21,10 @@ export class HttpBackfillExecutor implements BackfillExecutor {
 		const report = emptyReport(step.id);
 		const pageSize = ctx.pageSize && ctx.pageSize > 0 ? ctx.pageSize : this.#pageSize;
 
-		if (step.kind === "custom" && step.handlesEnumeration) {
-			if (!step.module || !ctx.loadCustomModule) {
-				report.errors.push({
-					id: step.id,
-					message: "custom handlesEnumeration requires module + loadCustomModule",
-				});
-				return report;
-			}
-			const mod = await ctx.loadCustomModule(step.module);
-			if (!isRunModule(mod)) {
-				report.errors.push({
-					id: step.id,
-					message: "handlesEnumeration custom module must export run(ctx)",
-				});
-				return report;
-			}
-			await mod.run({
-				content: ctx.content,
-				locales: ctx.locales,
-				collection: step.collection,
-				step,
-				report,
-			});
-			return report;
-		}
+		if (await tryHandlesEnumeration(step, ctx, report)) return report;
 
 		const writtenGroups = new Set<string>();
+		const tryClaimGroup = createClaimGroup(writtenGroups);
 
 		for (const locale of ctx.locales) {
 			let cursor: string | undefined;
@@ -61,7 +39,8 @@ export class HttpBackfillExecutor implements BackfillExecutor {
 
 				for (const item of page.items) {
 					if (!item.id) continue;
-					await processEntry(step, item.id, locale, ctx, report, writtenGroups);
+					const outcome = await processEntry(step, item.id, locale, ctx, tryClaimGroup);
+					foldEntryOutcome(report, outcome);
 				}
 
 				cursor = page.nextCursor;

@@ -1,8 +1,8 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import { runBackfillStep } from "../../src/backfill/runner.js";
-import type { BackfillContentClient } from "../../src/backfill/types.js";
-import type { ContentEntry } from "../../src/content/get-content.js";
+import { createBackfillRunner } from "../../src/backfill/runner.js";
+import type { ContentEntry } from "../../src/content/port.js";
+import { createContentPortSpy } from "../helpers/content-port-spy.js";
 
 function entry(
 	partial: Partial<ContentEntry> & Pick<ContentEntry, "id" | "data" | "_rev">,
@@ -15,30 +15,6 @@ function entry(
 	};
 }
 
-function makeContent(overrides: Partial<BackfillContentClient> = {}): BackfillContentClient {
-	return {
-		listContent: vi.fn(async () => ({ items: [] })),
-		getContent: vi.fn(async ({ id }) => entry({ id, data: {}, _rev: "r0" })),
-		updateContent: vi.fn(async ({ id, _rev, data }) =>
-			entry({ id, data: data ?? {}, _rev: `${_rev}-u` }),
-		),
-		publishContent: vi.fn(async ({ id, _rev }) =>
-			entry({ id, data: {}, _rev: `${_rev}-p`, status: "published" }),
-		),
-		compareContent: vi.fn(async () => ({
-			hasChanges: false,
-			live: { status: "published" },
-			draft: null,
-			draftPending: false,
-		})),
-		listTranslations: vi.fn(async ({ id }) => ({
-			translationGroup: id,
-			translations: [{ id, locale: "en", slug: null, status: "published" }],
-		})),
-		...overrides,
-	};
-}
-
 const migrateStep: BackfillStep = {
 	id: "migrate_blocks_pages_hero",
 	collection: "pages",
@@ -46,7 +22,7 @@ const migrateStep: BackfillStep = {
 	blockTypeSlug: "hero",
 };
 
-describe("runBackfillStep migrateBlocks (B1)", () => {
+describe("BackfillRunner migrateBlocks (B1)", () => {
 	it("sends migrateBlocks:true with _rev", async () => {
 		const listContent = vi.fn(async () => ({
 			items: [{ id: "1", data: {} }],
@@ -69,8 +45,8 @@ describe("runBackfillStep migrateBlocks (B1)", () => {
 				},
 			}),
 		);
-		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(migrateStep, {
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
+		const report = await createBackfillRunner().run(migrateStep, {
 			locales: ["en"],
 			content,
 			resolveBlockTypeCurrentVersion: async () => 2,
@@ -98,8 +74,8 @@ describe("runBackfillStep migrateBlocks (B1)", () => {
 		const updateContent = vi.fn(async () => {
 			throw new Error("must not update");
 		});
-		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(migrateStep, {
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
+		const report = await createBackfillRunner().run(migrateStep, {
 			locales: ["en"],
 			content,
 			resolveBlockTypeCurrentVersion: async () => 2,
@@ -123,8 +99,8 @@ describe("runBackfillStep migrateBlocks (B1)", () => {
 		const updateContent = vi.fn(async () => {
 			throw new Error("must not update");
 		});
-		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(migrateStep, { locales: ["en"], content });
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
+		const report = await createBackfillRunner().run(migrateStep, { locales: ["en"], content });
 		expect(report.skippedNoop).toBe(1);
 		expect(updateContent).not.toHaveBeenCalled();
 	});
@@ -153,7 +129,7 @@ describe("runBackfillStep migrateBlocks (B1)", () => {
 				},
 			}),
 		);
-		const content = makeContent({ listContent, getContent, updateContent });
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
 		const loadCustomModule = vi.fn(async () => ({
 			mapEntry: (e: ContentEntry) => ({
 				data: {
@@ -166,7 +142,7 @@ describe("runBackfillStep migrateBlocks (B1)", () => {
 				},
 			}),
 		}));
-		const report = await runBackfillStep(step, {
+		const report = await createBackfillRunner().run(step, {
 			locales: ["en"],
 			content,
 			loadCustomModule,
@@ -205,14 +181,14 @@ describe("runBackfillStep migrateBlocks (B1)", () => {
 		const publishContent = vi.fn(async () => {
 			throw new Error("must not publish");
 		});
-		const content = makeContent({
+		const content = createContentPortSpy({
 			listContent,
 			getContent,
 			compareContent,
 			updateContent,
 			publishContent,
 		});
-		const report = await runBackfillStep(migrateStep, {
+		const report = await createBackfillRunner().run(migrateStep, {
 			locales: ["en"],
 			content,
 			resolveBlockTypeCurrentVersion: async () => 2,

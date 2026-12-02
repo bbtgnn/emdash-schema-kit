@@ -1,30 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { countDestructiveImpact, isNonEmptyFieldValue } from "../../src/apply/impact-counter.js";
-import type { ListContentClient, ListContentPage } from "../../src/content/list-content.js";
+import { countDestructiveImpact } from "../../src/apply/impact-counter.js";
+import type { ListContentClient, ListContentPage } from "../../src/content/port.js";
 
 function page(
 	partial: Partial<ListContentPage> & { items: ListContentPage["items"] },
 ): ListContentPage {
 	return partial;
 }
-
-describe("isNonEmptyFieldValue", () => {
-	it("treats null/undefined/empty-string as empty", () => {
-		expect(isNonEmptyFieldValue(null)).toBe(false);
-		expect(isNonEmptyFieldValue(undefined)).toBe(false);
-		expect(isNonEmptyFieldValue("")).toBe(false);
-	});
-
-	it("counts numbers, booleans, non-empty arrays/objects/strings", () => {
-		expect(isNonEmptyFieldValue(0)).toBe(true);
-		expect(isNonEmptyFieldValue(false)).toBe(true);
-		expect(isNonEmptyFieldValue("x")).toBe(true);
-		expect(isNonEmptyFieldValue([1])).toBe(true);
-		expect(isNonEmptyFieldValue([])).toBe(false);
-		expect(isNonEmptyFieldValue({ a: 1 })).toBe(true);
-		expect(isNonEmptyFieldValue({})).toBe(false);
-	});
-});
 
 describe("countDestructiveImpact", () => {
 	it("counts non-empty deleteField values per locale with pagination", async () => {
@@ -155,5 +137,34 @@ describe("countDestructiveImpact", () => {
 			{ content: { listContent } },
 		);
 		expect(result).toEqual({ perLocale: { en: 0 }, total: 0 });
+	});
+
+	it("uses the injected ListContentClient without building a ContentPort adapter", async () => {
+		const listContent = vi.fn(async () =>
+			page({
+				items: [{ id: "1", data: { legacy: "kept" } }],
+			}),
+		);
+		const content: ListContentClient = { listContent };
+
+		await countDestructiveImpact(
+			{
+				op: "deleteField",
+				class: "destructive",
+				collectionSlug: "posts",
+				fieldSlug: "legacy",
+			},
+			["en"],
+			{ content },
+		);
+
+		expect(listContent).toHaveBeenCalledWith(
+			expect.objectContaining({
+				collection: "posts",
+				locale: "en",
+				status: "all",
+			}),
+		);
+		expect(listContent.mock.calls).toHaveLength(1);
 	});
 });

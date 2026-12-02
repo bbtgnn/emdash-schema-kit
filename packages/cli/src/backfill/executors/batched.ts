@@ -1,7 +1,8 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import type { BackfillCheckpoint } from "../checkpoint.js";
-import { emptyReport, isRunModule, processEntry } from "../process-entry.js";
-import type { BackfillCtx, BackfillExecutor, BackfillReport } from "../types.js";
+import { tryHandlesEnumeration } from "../handles-enumeration.js";
+import { createClaimGroup, emptyReport, foldEntryOutcome, processEntry } from "../process-entry.js";
+import type { BackfillCtx, BackfillReport, BackfillRunner } from "../types.js";
 
 const DEFAULT_PAGE_SIZE = 100;
 const DEFAULT_CONCURRENCY = 8;
@@ -66,10 +67,10 @@ function snapshotCheckpoint(
 }
 
 /**
- * Concurrent HTTP executor with page-granular checkpoints (large-site mode).
- * Still uses BackfillContentClient REST — not ORM (A-01/A-03).
+ * Concurrent BackfillRunner adapter with page-granular checkpoints (large-site mode).
+ * Still uses ContentPort REST — not ORM (A-01/A-03).
  */
-export class BatchedBackfillExecutor implements BackfillExecutor {
+export class BatchedBackfillRunner implements BackfillRunner {
 	readonly mode = "batched" as const;
 	readonly #pageSize: number;
 	readonly #concurrency: number;
@@ -87,35 +88,12 @@ export class BatchedBackfillExecutor implements BackfillExecutor {
 		const concurrency =
 			ctx.concurrency && ctx.concurrency > 0 ? ctx.concurrency : this.#concurrency;
 
-		if (step.kind === "custom" && step.handlesEnumeration) {
-			if (!step.module || !ctx.loadCustomModule) {
-				report.errors.push({
-					id: step.id,
-					message: "custom handlesEnumeration requires module + loadCustomModule",
-				});
-				return report;
-			}
-			const mod = await ctx.loadCustomModule(step.module);
-			if (!isRunModule(mod)) {
-				report.errors.push({
-					id: step.id,
-					message: "handlesEnumeration custom module must export run(ctx)",
-				});
-				return report;
-			}
-			await mod.run({
-				content: ctx.content,
-				locales: ctx.locales,
-				collection: step.collection,
-				step,
-				report,
-			});
-			return report;
-		}
+		if (await tryHandlesEnumeration(step, ctx, report)) return report;
 
 		const store = ctx.checkpointStore;
 		const key = ctx.checkpointKey;
 		const writtenGroups = new Set<string>();
+		const tryClaimGroup = createClaimGroup(writtenGroups);
 		let completedLocales: string[] = [];
 		let resumeLocale: string | undefined;
 		let resumeCursor: string | undefined;
@@ -160,7 +138,8 @@ export class BatchedBackfillExecutor implements BackfillExecutor {
 
 				const ids = page.items.map((item) => item.id).filter((id): id is string => Boolean(id));
 				await mapPool(ids, concurrency, async (id) => {
-					await processEntry(step, id, locale, ctx, report, writtenGroups);
+					const outcome = await processEntry(step, id, locale, ctx, tryClaimGroup);
+					foldEntryOutcome(report, outcome);
 				});
 
 				cursor = page.nextCursor;

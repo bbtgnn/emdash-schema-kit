@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { schemasEqual } from "../../src/compare/schemas-equal.js";
 import { defineCollection } from "../../src/dsl/define-collection.js";
 import { defineField } from "../../src/dsl/define-field.js";
 import { defineSchema } from "../../src/dsl/define-schema.js";
 import type { LiveSchemaPayload } from "../../src/dsl/types.js";
-import { liveSchemaToNormalized } from "../../src/live/live-to-normalized.js";
+import { liveSchemaToNormalized } from "../../src/iso/live-to-normalized.js";
+import { schemasEqualCanonical } from "../../src/iso/snapshot-body.js";
 import { normalizeSchema } from "../../src/normalize/normalize-schema.js";
 
 const fixtureDir = dirname(fileURLToPath(import.meta.url));
@@ -92,7 +92,7 @@ describe("liveSchemaToNormalized", () => {
 
 		const fromDefs = normalizeSchema(defs);
 		const fromLive = liveSchemaToNormalized(loadFixture("rest-shaped-posts-pages.json"));
-		expect(schemasEqual(fromDefs, fromLive)).toBe(true);
+		expect(schemasEqualCanonical(fromDefs, fromLive)).toBe(true);
 	});
 
 	it("maps EmDash default commentsEnabled:false to null (kit omission)", () => {
@@ -153,7 +153,7 @@ describe("liveSchemaToNormalized", () => {
 			],
 		});
 		expect(fromLive.collections[0].commentsEnabled).toBeNull();
-		expect(schemasEqual(fromDefs, fromLive)).toBe(true);
+		expect(schemasEqualCanonical(fromDefs, fromLive)).toBe(true);
 	});
 
 	it("orders fields by sortOrder then slug when live order is shuffled", () => {

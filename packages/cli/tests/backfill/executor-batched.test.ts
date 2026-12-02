@@ -1,12 +1,11 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryBackfillCheckpointStore } from "../../src/backfill/checkpoint.js";
-import { BatchedBackfillExecutor } from "../../src/backfill/executors/batched.js";
-import { createBackfillExecutor } from "../../src/backfill/executors/create.js";
-import { runBackfillStep } from "../../src/backfill/runner.js";
-import type { BackfillContentClient, BackfillCtx } from "../../src/backfill/types.js";
-import type { ContentEntry } from "../../src/content/get-content.js";
-import type { ListContentPage } from "../../src/content/list-content.js";
+import { BatchedBackfillRunner } from "../../src/backfill/executors/batched.js";
+import { createBackfillRunner } from "../../src/backfill/executors/create.js";
+import type { BackfillCtx } from "../../src/backfill/types.js";
+import type { ContentEntry, ListContentPage } from "../../src/content/port.js";
+import { createContentPortSpy } from "../helpers/content-port-spy.js";
 
 function entry(
 	partial: Partial<ContentEntry> & Pick<ContentEntry, "id" | "data" | "_rev">,
@@ -16,35 +15,6 @@ function entry(
 		locale: "en",
 		translationGroup: partial.id,
 		...partial,
-	};
-}
-
-function makeContent(overrides: Partial<BackfillContentClient> = {}): BackfillContentClient {
-	return {
-		listContent: vi.fn(async () => ({ items: [] })),
-		getContent: vi.fn(async ({ id }) => entry({ id, data: { old_title: id }, _rev: `r-${id}` })),
-		updateContent: vi.fn(async ({ id, _rev, data, migrateBlocks }) =>
-			entry({
-				id,
-				data: data ?? { old_title: id, new_title: id },
-				_rev: `${_rev}-u`,
-				...(migrateBlocks ? {} : {}),
-			}),
-		),
-		publishContent: vi.fn(async ({ id, _rev }) =>
-			entry({ id, data: {}, _rev: `${_rev}-p`, status: "published" }),
-		),
-		compareContent: vi.fn(async () => ({
-			hasChanges: false,
-			live: { status: "published" },
-			draft: null,
-			draftPending: false,
-		})),
-		listTranslations: vi.fn(async ({ id }) => ({
-			translationGroup: id,
-			translations: [{ id, locale: "en", slug: null, status: "published" }],
-		})),
-		...overrides,
 	};
 }
 
@@ -66,17 +36,17 @@ function paginateIds(ids: string[], pageSize: number, cursor?: string): ListCont
 	};
 }
 
-describe("createBackfillExecutor", () => {
+describe("createBackfillRunner", () => {
 	it("defaults to http mode", () => {
-		expect(createBackfillExecutor().mode).toBe("http");
+		expect(createBackfillRunner().mode).toBe("http");
 	});
 
 	it("creates batched mode when requested", () => {
-		expect(createBackfillExecutor({ mode: "batched" }).mode).toBe("batched");
+		expect(createBackfillRunner({ mode: "batched" }).mode).toBe("batched");
 	});
 });
 
-describe("BatchedBackfillExecutor", () => {
+describe("BatchedBackfillRunner", () => {
 	it("honors pageSize and concurrency while visiting all entries", async () => {
 		const ids = Array.from({ length: 25 }, (_, i) => `id-${i}`);
 		const listContent = vi.fn(async (params: { cursor?: string; limit?: number }) =>
@@ -91,8 +61,8 @@ describe("BatchedBackfillExecutor", () => {
 			inFlight -= 1;
 			return entry({ id, data: { old_title: id }, _rev: `r-${id}` });
 		});
-		const content = makeContent({ listContent, getContent });
-		const executor = new BatchedBackfillExecutor({ pageSize: 10, concurrency: 4 });
+		const content = createContentPortSpy({ listContent, getContent });
+		const executor = new BatchedBackfillRunner({ pageSize: 10, concurrency: 4 });
 		const report = await executor.run(copyStep, {
 			locales: ["en"],
 			content,
@@ -113,8 +83,11 @@ describe("BatchedBackfillExecutor", () => {
 		const listContent = vi.fn(async (params: { cursor?: string; limit?: number }) =>
 			paginateIds(ids, params.limit ?? 10, params.cursor),
 		);
-		const content = makeContent({ listContent });
-		const executor = new BatchedBackfillExecutor({ pageSize: 10, concurrency: 3 });
+		const getContent = vi.fn(async ({ id }: { id: string }) =>
+			entry({ id, data: { old_title: id }, _rev: `r-${id}` }),
+		);
+		const content = createContentPortSpy({ listContent, getContent });
+		const executor = new BatchedBackfillRunner({ pageSize: 10, concurrency: 3 });
 		const ctxBase: BackfillCtx = {
 			locales: ["en"],
 			content,
@@ -168,7 +141,7 @@ describe("BatchedBackfillExecutor", () => {
 		const updateContent = vi.fn(async ({ id, _rev }: { id: string; _rev: string }) =>
 			entry({ id, data: {}, _rev: `${_rev}-u` }),
 		);
-		const content = makeContent({ listContent, getContent, updateContent });
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
 		const step: BackfillStep = {
 			id: "ref-authors",
 			collection: "posts",
@@ -177,7 +150,7 @@ describe("BatchedBackfillExecutor", () => {
 			value: ["author-1"],
 			reference: true,
 		};
-		const report = await new BatchedBackfillExecutor({ concurrency: 8 }).run(step, {
+		const report = await new BatchedBackfillRunner({ concurrency: 8 }).run(step, {
 			locales: ["en"],
 			content,
 			concurrency: 8,
@@ -214,14 +187,14 @@ describe("BatchedBackfillExecutor", () => {
 		const publishContent = vi.fn(async ({ id, _rev }: { id: string; _rev: string }) =>
 			entry({ id, data: {}, _rev: `${_rev}-p`, status: "published" }),
 		);
-		const content = makeContent({
+		const content = createContentPortSpy({
 			listContent,
 			getContent,
 			compareContent,
 			updateContent,
 			publishContent,
 		});
-		const report = await new BatchedBackfillExecutor({ concurrency: 2 }).run(copyStep, {
+		const report = await new BatchedBackfillRunner({ concurrency: 2 }).run(copyStep, {
 			locales: ["en"],
 			content,
 		});
@@ -251,14 +224,14 @@ describe("BatchedBackfillExecutor", () => {
 			expect(migrateBlocks).toBe(true);
 			return entry({ id, data: {}, _rev: `${_rev}-u` });
 		});
-		const content = makeContent({ listContent, getContent, updateContent });
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
 		const step: BackfillStep = {
 			id: "mig-blocks",
 			collection: "pages",
 			kind: "migrateBlocks",
 			blockTypeSlug: "hero",
 		};
-		const report = await new BatchedBackfillExecutor().run(step, {
+		const report = await new BatchedBackfillRunner().run(step, {
 			locales: ["en"],
 			content,
 			resolveBlockTypeCurrentVersion: async () => 2,
@@ -292,9 +265,9 @@ describe("BatchedBackfillExecutor", () => {
 				locale: id.startsWith("fr") ? "fr" : "en",
 			});
 		});
-		const content = makeContent({ listContent, getContent });
+		const content = createContentPortSpy({ listContent, getContent });
 		const store = new MemoryBackfillCheckpointStore();
-		const report = await new BatchedBackfillExecutor({
+		const report = await new BatchedBackfillRunner({
 			pageSize: 50,
 			concurrency: 16,
 		}).run(copyStep, {
@@ -310,26 +283,5 @@ describe("BatchedBackfillExecutor", () => {
 		expect(report.published).toBe(1000);
 		expect(peak).toBeLessThanOrEqual(16);
 		expect(await store.load("large", 1_000_000)).toBeNull();
-	});
-
-	it("runBackfillStep uses injected executor", async () => {
-		const run = vi.fn(async () => ({
-			stepId: copyStep.id,
-			visited: 1,
-			updated: 1,
-			published: 1,
-			skippedNoop: 0,
-			preservedDrafts: [],
-			conflictsRetried: 0,
-			errors: [],
-		}));
-		const content = makeContent();
-		const report = await runBackfillStep(copyStep, {
-			locales: ["en"],
-			content,
-			executor: { mode: "batched", run },
-		});
-		expect(run).toHaveBeenCalledOnce();
-		expect(report.visited).toBe(1);
 	});
 });

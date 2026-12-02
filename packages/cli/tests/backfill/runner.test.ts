@@ -1,10 +1,10 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import { runBackfillStep } from "../../src/backfill/runner.js";
-import type { BackfillContentClient, BackfillCtx } from "../../src/backfill/types.js";
-import type { ContentEntry } from "../../src/content/get-content.js";
+import { createBackfillRunner } from "../../src/backfill/runner.js";
+import type { BackfillCtx } from "../../src/backfill/types.js";
 import { ContentHttpError } from "../../src/content/http-error.js";
-import type { ListContentPage } from "../../src/content/list-content.js";
+import type { ContentEntry, ListContentPage } from "../../src/content/port.js";
+import { createContentPortSpy } from "../helpers/content-port-spy.js";
 
 function entry(
 	partial: Partial<ContentEntry> & Pick<ContentEntry, "id" | "data" | "_rev">,
@@ -17,30 +17,6 @@ function entry(
 	};
 }
 
-function makeContent(overrides: Partial<BackfillContentClient> = {}): BackfillContentClient {
-	return {
-		listContent: vi.fn(async () => ({ items: [] })),
-		getContent: vi.fn(async ({ id }) => entry({ id, data: {}, _rev: "r0" })),
-		updateContent: vi.fn(async ({ id, _rev, data }) =>
-			entry({ id, data: data ?? {}, _rev: `${_rev}-u` }),
-		),
-		publishContent: vi.fn(async ({ id, _rev }) =>
-			entry({ id, data: {}, _rev: `${_rev}-p`, status: "published" }),
-		),
-		compareContent: vi.fn(async () => ({
-			hasChanges: false,
-			live: { status: "published" },
-			draft: null,
-			draftPending: false,
-		})),
-		listTranslations: vi.fn(async ({ id }) => ({
-			translationGroup: id,
-			translations: [{ id, locale: "en", slug: null, status: "published" }],
-		})),
-		...overrides,
-	};
-}
-
 const copyStep: BackfillStep = {
 	id: "copy-title",
 	collection: "posts",
@@ -49,7 +25,7 @@ const copyStep: BackfillStep = {
 	toField: "new_title",
 };
 
-describe("runBackfillStep", () => {
+describe("BackfillRunner", () => {
 	it("iterates every injected locale", async () => {
 		const listContent = vi.fn(async (params: { locale?: string }) => {
 			if (params.locale === "en") {
@@ -64,10 +40,10 @@ describe("runBackfillStep", () => {
 			if (id === "en1") return entry({ id, data: { old_title: "A" }, _rev: "re", locale: "en" });
 			return entry({ id, data: { old_title: "B" }, _rev: "rf", locale: "fr" });
 		});
-		const content = makeContent({ listContent, getContent });
+		const content = createContentPortSpy({ listContent, getContent });
 		const ctx: BackfillCtx = { locales: ["en", "fr"], content };
 
-		const report = await runBackfillStep(copyStep, ctx);
+		const report = await createBackfillRunner().run(copyStep, ctx);
 		expect(report.visited).toBe(2);
 		expect(report.updated).toBe(2);
 		expect(listContent.mock.calls.map((c) => c[0].locale).sort()).toEqual(["en", "fr"]);
@@ -93,8 +69,8 @@ describe("runBackfillStep", () => {
 				_rev: `r-${id}`,
 			}),
 		);
-		const content = makeContent({ listContent, getContent });
-		const report = await runBackfillStep(copyStep, {
+		const content = createContentPortSpy({ listContent, getContent });
+		const report = await createBackfillRunner().run(copyStep, {
 			locales: ["en"],
 			content,
 		});
@@ -116,8 +92,13 @@ describe("runBackfillStep", () => {
 		const publishContent = vi.fn(async ({ id, _rev }: { id: string; _rev: string }) =>
 			entry({ id, data: {}, _rev: `${_rev}-p`, status: "published" }),
 		);
-		const content = makeContent({ listContent, getContent, updateContent, publishContent });
-		await runBackfillStep(copyStep, { locales: ["en"], content });
+		const content = createContentPortSpy({
+			listContent,
+			getContent,
+			updateContent,
+			publishContent,
+		});
+		await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(getContent).toHaveBeenCalledWith(
 			expect.objectContaining({ collection: "posts", id: "01DBID" }),
 		);
@@ -142,8 +123,13 @@ describe("runBackfillStep", () => {
 		const publishContent = vi.fn(async () =>
 			entry({ id: "1", data: {}, _rev: "rev-C", status: "published" }),
 		);
-		const content = makeContent({ listContent, getContent, updateContent, publishContent });
-		await runBackfillStep(copyStep, { locales: ["en"], content });
+		const content = createContentPortSpy({
+			listContent,
+			getContent,
+			updateContent,
+			publishContent,
+		});
+		await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(updateContent).toHaveBeenCalledWith(expect.objectContaining({ _rev: "rev-A" }));
 		expect(publishContent).toHaveBeenCalledWith(expect.objectContaining({ _rev: "rev-B" }));
 	});
@@ -165,8 +151,8 @@ describe("runBackfillStep", () => {
 			}
 			return entry({ id: "1", data: { old_title: "t", new_title: "t" }, _rev: "rev-ok" });
 		});
-		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(copyStep, { locales: ["en"], content });
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
+		const report = await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(report.updated).toBe(1);
 		expect(report.conflictsRetried).toBe(3);
 		expect(updateContent).toHaveBeenCalledTimes(4);
@@ -181,8 +167,8 @@ describe("runBackfillStep", () => {
 		const updateContent = vi.fn(async () => {
 			throw new ContentHttpError("stale", 409, "CONFLICT");
 		});
-		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(copyStep, {
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
+		const report = await createBackfillRunner().run(copyStep, {
 			locales: ["en"],
 			content,
 			maxRetries: 5,
@@ -213,14 +199,14 @@ describe("runBackfillStep", () => {
 		const publishContent = vi.fn(async () => {
 			throw new Error("must not publish");
 		});
-		const content = makeContent({
+		const content = createContentPortSpy({
 			listContent,
 			getContent,
 			compareContent,
 			updateContent,
 			publishContent,
 		});
-		const report = await runBackfillStep(copyStep, { locales: ["en"], content });
+		const report = await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(report.updated).toBe(1);
 		expect(report.published).toBe(0);
 		expect(publishContent).not.toHaveBeenCalled();
@@ -244,14 +230,14 @@ describe("runBackfillStep", () => {
 		const publishContent = vi.fn(async () =>
 			entry({ id: "1", data: {}, _rev: "r3", status: "published" }),
 		);
-		const content = makeContent({
+		const content = createContentPortSpy({
 			listContent,
 			getContent,
 			compareContent,
 			updateContent,
 			publishContent,
 		});
-		const report = await runBackfillStep(copyStep, { locales: ["en"], content });
+		const report = await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(report.updated).toBe(1);
 		expect(report.published).toBe(1);
 		expect(publishContent).toHaveBeenCalledTimes(1);
@@ -289,8 +275,8 @@ describe("runBackfillStep", () => {
 		const updateContent = vi.fn(async ({ id, _rev }: { id: string; _rev: string }) =>
 			entry({ id, data: {}, _rev: `${_rev}-u`, translationGroup: "group-1" }),
 		);
-		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(refStep, { locales: ["en", "fr"], content });
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
+		const report = await createBackfillRunner().run(refStep, { locales: ["en", "fr"], content });
 		expect(report.visited).toBe(2);
 		expect(updateContent).toHaveBeenCalledTimes(1);
 		expect(updateContent).toHaveBeenCalledWith(
@@ -311,8 +297,8 @@ describe("runBackfillStep", () => {
 		const getContent = vi.fn(async ({ id }: { id: string }) =>
 			entry({ id, data: { old_title: "y" }, _rev: "r" }),
 		);
-		const content = makeContent({ listContent, getContent });
-		const report = await runBackfillStep(copyStep, { locales: ["en"], content });
+		const content = createContentPortSpy({ listContent, getContent });
+		const report = await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(report.visited).toBe(1);
 		expect(getContent).toHaveBeenCalledTimes(1);
 		expect(getContent).toHaveBeenCalledWith(expect.objectContaining({ id: "ok" }));
@@ -328,8 +314,8 @@ describe("runBackfillStep", () => {
 		const updateContent = vi.fn(async () => {
 			throw new Error("must not update");
 		});
-		const content = makeContent({ listContent, getContent, updateContent });
-		const report = await runBackfillStep(copyStep, { locales: ["en"], content });
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
+		const report = await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(report.visited).toBe(1);
 		expect(report.skippedNoop).toBe(1);
 		expect(report.updated).toBe(0);
@@ -349,8 +335,13 @@ describe("runBackfillStep", () => {
 			expect(params).not.toHaveProperty("overrideLock");
 			return entry({ id: "1", data: {}, _rev: "r3", status: "published" });
 		});
-		const content = makeContent({ listContent, getContent, updateContent, publishContent });
-		await runBackfillStep(copyStep, { locales: ["en"], content });
+		const content = createContentPortSpy({
+			listContent,
+			getContent,
+			updateContent,
+			publishContent,
+		});
+		await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(updateContent).toHaveBeenCalled();
 		expect(publishContent).toHaveBeenCalled();
 	});
@@ -372,7 +363,7 @@ describe("runBackfillStep", () => {
 		const updateContent = vi.fn(async () =>
 			entry({ id: "1", data: { old_title: "Hello", new_title: "HELLO" }, _rev: "r2" }),
 		);
-		const content = makeContent({ listContent, getContent, updateContent });
+		const content = createContentPortSpy({ listContent, getContent, updateContent });
 		const loadCustomModule = vi.fn(async () => ({
 			mapEntry: (e: ContentEntry) => {
 				const v = e.data.old_title;
@@ -380,7 +371,7 @@ describe("runBackfillStep", () => {
 				return { data: { new_title: v.toUpperCase() } };
 			},
 		}));
-		const report = await runBackfillStep(step, {
+		const report = await createBackfillRunner().run(step, {
 			locales: ["en"],
 			content,
 			loadCustomModule,

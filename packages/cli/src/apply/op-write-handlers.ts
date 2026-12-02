@@ -1,0 +1,519 @@
+/**
+ * Op write handlers — per-op adapters over OpWritePolicy + OpBodyMapper.
+ * Dispatched by IdempotentSchemaWriter.applyOp (handler table).
+ */
+import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
+import { omitNullAbsences } from "@bbtgnn/emdash-schema-kit-core/iso";
+import type { SchemaKitClient } from "../client.js";
+import {
+	type ApplyOpIdempotencyContext,
+	withSchemaIdempotency,
+} from "../idempotency/schema-mutate.js";
+import {
+	fieldsEquivalent,
+	liveValueMatches,
+	mapBlockCreate,
+	mapBlockField,
+	mapCollectionCreate,
+	mapCollectionUpdate,
+	mapField,
+} from "./op-body-mapper.js";
+import {
+	type ApplyOpResult,
+	createIfAbsent,
+	deleteIfPresent,
+	isNotFound,
+	isSuccess,
+	unwrapData,
+	updateIfChanged,
+	writeAlways,
+} from "./op-write-policy.js";
+
+export type OpApplyContext = {
+	client: SchemaKitClient;
+	idempotency?: ApplyOpIdempotencyContext;
+	/** Nested apply (e.g. createCollection → createField). */
+	applyOp: (op: MigrationOp) => Promise<ApplyOpResult>;
+};
+
+type OpHandler<O extends MigrationOp> = (op: O, ctx: OpApplyContext) => Promise<ApplyOpResult>;
+
+type LiveBlockVersion = {
+	version?: number;
+	active?: boolean;
+	fingerprint?: string;
+	fields?: unknown[];
+};
+
+type LiveBlockType = {
+	label?: string;
+	description?: string;
+	icon?: string;
+	category?: string;
+	currentVersion?: number;
+	versions?: LiveBlockVersion[];
+};
+
+function unwrapBlockType(result: { data?: unknown }): LiveBlockType {
+	const liveRaw = unwrapData(result) as LiveBlockType & { item?: LiveBlockType };
+	return liveRaw.item ?? liveRaw;
+}
+
+function activeBlockVersion(live: LiveBlockType): LiveBlockVersion | undefined {
+	return live.versions?.find((version) => version.active) ?? live.versions?.[0];
+}
+
+function unsupported(opName: string): ApplyOpResult {
+	throw new Error(`Op ${opName} is unsupported — blocked (M7+)`);
+}
+
+const createRelation: OpHandler<Extract<MigrationOp, { op: "createRelation" }>> = async () => ({
+	skipped: true,
+	reason: "createRelation has no public REST",
+});
+
+const createCollection: OpHandler<Extract<MigrationOp, { op: "createCollection" }>> = async (
+	op,
+	ctx,
+) => {
+	const { client, idempotency, applyOp } = ctx;
+	const probe = () =>
+		client.GET("/_emdash/api/schema/collections/{slug}", {
+			params: { path: { slug: op.collection.slug } },
+		});
+	const collectionResult = await createIfAbsent({
+		probe,
+		write: () =>
+			client.POST(
+				"/_emdash/api/schema/collections",
+				withSchemaIdempotency(
+					{ body: mapCollectionCreate(op.collection) as never },
+					op,
+					idempotency,
+				) as never,
+			),
+		probeExists: async () => {
+			const again = await probe();
+			return !isNotFound(again) && isSuccess(again);
+		},
+	});
+
+	// Diff emits nested fields on createCollection (not separate fieldCreated
+	// for brand-new collections). Apply them via field REST after the parent exists.
+	let wroteNested = false;
+	for (const field of op.collection.fields) {
+		const fieldResult = await applyOp({
+			op: "createField",
+			class: "safe",
+			collectionSlug: op.collection.slug,
+			field,
+		});
+		if ("wrote" in fieldResult && fieldResult.wrote) {
+			wroteNested = true;
+		}
+	}
+
+	if ("alreadyHeld" in collectionResult && collectionResult.alreadyHeld && !wroteNested) {
+		return { alreadyHeld: true, wrote: false };
+	}
+	return { alreadyHeld: false, wrote: true };
+};
+
+const updateCollection: OpHandler<Extract<MigrationOp, { op: "updateCollection" }>> = async (
+	op,
+	ctx,
+) => {
+	const { client, idempotency } = ctx;
+	const desired = mapCollectionUpdate(op.patch);
+	return updateIfChanged({
+		probe: () =>
+			client.GET("/_emdash/api/schema/collections/{slug}", {
+				params: { path: { slug: op.collectionSlug } },
+			}),
+		missingMessage: `Collection ${op.collectionSlug} not found for update`,
+		isHeld: (live) => liveValueMatches(live, desired),
+		write: () =>
+			client.PUT(
+				"/_emdash/api/schema/collections/{slug}",
+				withSchemaIdempotency(
+					{
+						params: { path: { slug: op.collectionSlug } },
+						body: desired as never,
+					},
+					op,
+					idempotency,
+				) as never,
+			),
+		writeFailedMessage: `Failed to update collection ${op.collectionSlug}`,
+	});
+};
+
+const createField: OpHandler<Extract<MigrationOp, { op: "createField" }>> = async (op, ctx) => {
+	const { client, idempotency } = ctx;
+	const probe = () =>
+		client.GET("/_emdash/api/schema/collections/{slug}/fields/{fieldSlug}", {
+			params: { path: { slug: op.collectionSlug, fieldSlug: op.field.slug } },
+		});
+	return createIfAbsent({
+		probe,
+		write: () =>
+			client.POST(
+				"/_emdash/api/schema/collections/{slug}/fields",
+				withSchemaIdempotency(
+					{
+						params: { path: { slug: op.collectionSlug } },
+						body: mapField(op.field) as never,
+					},
+					op,
+					idempotency,
+				) as never,
+			),
+		probeExists: async () => {
+			const again = await probe();
+			return !isNotFound(again) && isSuccess(again);
+		},
+	});
+};
+
+const updateField: OpHandler<Extract<MigrationOp, { op: "updateField" }>> = async (op, ctx) => {
+	const { client, idempotency } = ctx;
+	const desired = mapField(op.patch);
+	return updateIfChanged({
+		probe: () =>
+			client.GET("/_emdash/api/schema/collections/{slug}/fields/{fieldSlug}", {
+				params: { path: { slug: op.collectionSlug, fieldSlug: op.fieldSlug } },
+			}),
+		missingMessage: `Field ${op.collectionSlug}.${op.fieldSlug} not found for update`,
+		isHeld: (live) => liveValueMatches(live, desired),
+		write: () =>
+			client.PUT(
+				"/_emdash/api/schema/collections/{slug}/fields/{fieldSlug}",
+				withSchemaIdempotency(
+					{
+						params: { path: { slug: op.collectionSlug, fieldSlug: op.fieldSlug } },
+						body: desired as never,
+					},
+					op,
+					idempotency,
+				) as never,
+			),
+		writeFailedMessage: `Failed to update field ${op.collectionSlug}.${op.fieldSlug}`,
+	});
+};
+
+const retypeField: OpHandler<Extract<MigrationOp, { op: "retypeField" }>> = async (op, ctx) => {
+	const { client, idempotency } = ctx;
+	return updateIfChanged({
+		probe: () =>
+			client.GET("/_emdash/api/schema/collections/{slug}/fields/{fieldSlug}", {
+				params: { path: { slug: op.collectionSlug, fieldSlug: op.fieldSlug } },
+			}),
+		missingMessage: `Field ${op.collectionSlug}.${op.fieldSlug} not found for retype`,
+		isHeld: (live) => (live as { type?: string } | null)?.type === op.toType,
+		write: () =>
+			client.PUT(
+				"/_emdash/api/schema/collections/{slug}/fields/{fieldSlug}",
+				withSchemaIdempotency(
+					{
+						params: { path: { slug: op.collectionSlug, fieldSlug: op.fieldSlug } },
+						body: { type: op.toType } as never,
+					},
+					op,
+					idempotency,
+				) as never,
+			),
+		writeFailedMessage: `Failed to retype field ${op.collectionSlug}.${op.fieldSlug}`,
+	});
+};
+
+const reorderCollections: OpHandler<Extract<MigrationOp, { op: "reorderCollections" }>> = async (
+	op,
+	ctx,
+) => {
+	const slugs = [...op.order]
+		.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+		.map((entry) => entry.slug);
+	return writeAlways({
+		write: () =>
+			ctx.client.POST(
+				"/_emdash/api/schema/collections/reorder",
+				withSchemaIdempotency({ body: { slugs } as never }, op, ctx.idempotency) as never,
+			),
+		failedMessage: "Failed to reorder collections",
+	});
+};
+
+const reorderFields: OpHandler<Extract<MigrationOp, { op: "reorderFields" }>> = async (op, ctx) => {
+	const fieldSlugs = [...op.order]
+		.sort((a, b) => a.sortOrder - b.sortOrder)
+		.map((entry) => entry.slug);
+	return writeAlways({
+		write: () =>
+			ctx.client.POST(
+				"/_emdash/api/schema/collections/{slug}/fields/reorder",
+				withSchemaIdempotency(
+					{
+						params: { path: { slug: op.collectionSlug } },
+						body: { fieldSlugs } as never,
+					},
+					op,
+					ctx.idempotency,
+				) as never,
+			),
+		failedMessage: `Failed to reorder fields for ${op.collectionSlug}`,
+	});
+};
+
+const createBlockType: OpHandler<Extract<MigrationOp, { op: "createBlockType" }>> = async (
+	op,
+	ctx,
+) => {
+	const { client, idempotency } = ctx;
+	const probe = () =>
+		client.GET("/_emdash/api/schema/block-types/{slug}", {
+			params: { path: { slug: op.blockType.slug } },
+		});
+	return createIfAbsent({
+		probe,
+		write: () =>
+			client.POST(
+				"/_emdash/api/schema/block-types",
+				withSchemaIdempotency(
+					{ body: mapBlockCreate(op.blockType) as never },
+					op,
+					idempotency,
+				) as never,
+			),
+		probeExists: async () => {
+			const again = await probe();
+			return !isNotFound(again) && isSuccess(again);
+		},
+	});
+};
+
+const compatibleUpdateBlockType: OpHandler<
+	Extract<MigrationOp, { op: "compatibleUpdateBlockType" }>
+> = async (op, ctx) => {
+	const { client, idempotency } = ctx;
+	const get = await client.GET("/_emdash/api/schema/block-types/{slug}", {
+		params: { path: { slug: op.blockTypeSlug } },
+	});
+	if (isNotFound(get) || !isSuccess(get)) {
+		throw new Error(`Block type ${op.blockTypeSlug} not found for update`);
+	}
+	const live = unwrapBlockType(get);
+	const desiredMeta = omitNullAbsences({
+		label: op.patch.label,
+		description: op.patch.description,
+		icon: op.patch.icon,
+		category: op.patch.category,
+	}) as Record<string, unknown>;
+
+	const patchVersions = op.patch.versions;
+	const activeVersionNumber = live.currentVersion ?? activeBlockVersion(live)?.version;
+	const patchActiveFields =
+		patchVersions === undefined
+			? undefined
+			: patchVersions.find((v) => v.version === activeVersionNumber)?.fields;
+
+	const metaHeld = liveValueMatches(live, desiredMeta);
+	const fieldsHeld =
+		patchActiveFields === undefined ||
+		fieldsEquivalent(
+			live.versions?.find((v) => v.version === activeVersionNumber)?.fields ??
+				activeBlockVersion(live)?.fields,
+			patchActiveFields,
+		);
+	if (metaHeld && fieldsHeld) {
+		return { alreadyHeld: true, wrote: false };
+	}
+
+	const active = activeBlockVersion(live);
+	const expectedFingerprint = active?.fingerprint;
+	if (!expectedFingerprint) {
+		throw new Error(`Block type ${op.blockTypeSlug} missing version fingerprint`);
+	}
+	const put = await client.PUT(
+		"/_emdash/api/schema/block-types/{slug}",
+		withSchemaIdempotency(
+			{
+				params: { path: { slug: op.blockTypeSlug } },
+				body: {
+					expectedFingerprint,
+					...desiredMeta,
+					...(patchActiveFields !== undefined
+						? { fields: patchActiveFields.map((f) => mapBlockField(f)) }
+						: {}),
+				} as never,
+			},
+			op,
+			idempotency,
+		) as never,
+	);
+	if (!isSuccess(put)) {
+		throw new Error(`Failed to update block type ${op.blockTypeSlug}`);
+	}
+	return { alreadyHeld: false, wrote: true };
+};
+
+const createBlockTypeVersion: OpHandler<
+	Extract<MigrationOp, { op: "createBlockTypeVersion" }>
+> = async (op, ctx) => {
+	const { client, idempotency } = ctx;
+	const get = await client.GET("/_emdash/api/schema/block-types/{slug}", {
+		params: { path: { slug: op.blockTypeSlug } },
+	});
+	if (isNotFound(get) || !isSuccess(get)) {
+		throw new Error(`Block type ${op.blockTypeSlug} not found for createBlockTypeVersion`);
+	}
+	const live = unwrapBlockType(get);
+	const existing = live.versions?.find((v) => v.version === op.version);
+	if (existing) {
+		if (fieldsEquivalent(existing.fields, op.fields)) {
+			return { alreadyHeld: true, wrote: false };
+		}
+		throw new Error(
+			`Block type ${op.blockTypeSlug} version ${op.version} exists with different fields`,
+		);
+	}
+	const active = activeBlockVersion(live);
+	const expectedFingerprint = active?.fingerprint;
+	if (!expectedFingerprint) {
+		throw new Error(`Block type ${op.blockTypeSlug} missing version fingerprint`);
+	}
+	const put = await client.PUT(
+		"/_emdash/api/schema/block-types/{slug}",
+		withSchemaIdempotency(
+			{
+				params: { path: { slug: op.blockTypeSlug } },
+				body: {
+					expectedFingerprint,
+					fields: op.fields.map((f) => mapBlockField(f)),
+					breaking: true,
+				} as never,
+			},
+			op,
+			idempotency,
+		) as never,
+	);
+	if (!isSuccess(put)) {
+		throw new Error(`Failed to create block type version ${op.blockTypeSlug}@${op.version}`);
+	}
+	const after = unwrapBlockType(put);
+	const created = after.versions?.find((v) => v.version === op.version);
+	if (!created) {
+		throw new Error(
+			`Breaking PUT for ${op.blockTypeSlug} did not create version ${op.version} (EmDash assigns next integer — DSL must be contiguous max+1)`,
+		);
+	}
+	return { alreadyHeld: false, wrote: true };
+};
+
+const activateBlockTypeVersion: OpHandler<
+	Extract<MigrationOp, { op: "activateBlockTypeVersion" }>
+> = async (op, ctx) => {
+	const { client, idempotency } = ctx;
+	const get = await client.GET("/_emdash/api/schema/block-types/{slug}", {
+		params: { path: { slug: op.blockTypeSlug } },
+	});
+	if (isNotFound(get) || !isSuccess(get)) {
+		throw new Error(`Block type ${op.blockTypeSlug} not found for activate`);
+	}
+	const live = unwrapBlockType(get);
+	// Prefer currentVersion over version.active alone (active flag can lag / disagree).
+	if (live.currentVersion === op.version) {
+		return { alreadyHeld: true, wrote: false };
+	}
+	const active = activeBlockVersion(live);
+	const expectedFingerprint = active?.fingerprint;
+	if (!expectedFingerprint) {
+		throw new Error(`Block type ${op.blockTypeSlug} missing version fingerprint`);
+	}
+	const post = await client.POST(
+		"/_emdash/api/schema/block-types/{slug}/versions/{version}/activate",
+		withSchemaIdempotency(
+			{
+				params: { path: { slug: op.blockTypeSlug, version: op.version } },
+				body: { expectedFingerprint } as never,
+			},
+			op,
+			idempotency,
+		) as never,
+	);
+	if (!isSuccess(post)) {
+		throw new Error(`Failed to activate block type ${op.blockTypeSlug} version ${op.version}`);
+	}
+	const after = unwrapBlockType(post);
+	if (after.currentVersion !== op.version) {
+		throw new Error(
+			`Activate ${op.blockTypeSlug}@${op.version} response omitted or mismatched currentVersion (got ${String(after.currentVersion)})`,
+		);
+	}
+	return { alreadyHeld: false, wrote: true };
+};
+
+const deleteField: OpHandler<Extract<MigrationOp, { op: "deleteField" }>> = async (op, ctx) => {
+	const path = { slug: op.collectionSlug, fieldSlug: op.fieldSlug };
+	const probe = () =>
+		ctx.client.GET("/_emdash/api/schema/collections/{slug}/fields/{fieldSlug}", {
+			params: { path },
+		});
+	return deleteIfPresent({
+		probe,
+		probeFailedMessage: `Failed to probe field ${op.collectionSlug}.${op.fieldSlug} before delete`,
+		write: () =>
+			ctx.client.DELETE(
+				"/_emdash/api/schema/collections/{slug}/fields/{fieldSlug}",
+				withSchemaIdempotency({ params: { path } }, op, ctx.idempotency) as never,
+			),
+		writeFailedMessage: `Failed to delete field ${op.collectionSlug}.${op.fieldSlug}`,
+	});
+};
+
+const deleteCollection: OpHandler<Extract<MigrationOp, { op: "deleteCollection" }>> = async (
+	op,
+	ctx,
+) => {
+	const path = { slug: op.collectionSlug };
+	const probe = () =>
+		ctx.client.GET("/_emdash/api/schema/collections/{slug}", {
+			params: { path },
+		});
+	return deleteIfPresent({
+		probe,
+		probeFailedMessage: `Failed to probe collection ${op.collectionSlug} before delete`,
+		write: () =>
+			ctx.client.DELETE(
+				"/_emdash/api/schema/collections/{slug}",
+				withSchemaIdempotency({ params: { path } }, op, ctx.idempotency) as never,
+			),
+		writeFailedMessage: `Failed to delete collection ${op.collectionSlug}`,
+	});
+};
+
+type OpName = MigrationOp["op"];
+
+type HandlerTable = {
+	[K in OpName]: OpHandler<Extract<MigrationOp, { op: K }>>;
+};
+
+/** Exhaustive op → handler table (internal seam of IdempotentSchemaWriter). */
+export const opHandlers: HandlerTable = {
+	createRelation,
+	createCollection,
+	updateCollection,
+	createField,
+	updateField,
+	retypeField,
+	reorderCollections,
+	reorderFields,
+	createBlockType,
+	compatibleUpdateBlockType,
+	createBlockTypeVersion,
+	activateBlockTypeVersion,
+	deleteField,
+	deleteCollection,
+	deleteBlockType: async (op) => unsupported(op.op),
+	deleteRelation: async (op) => unsupported(op.op),
+	updateRelation: async (op) => unsupported(op.op),
+};

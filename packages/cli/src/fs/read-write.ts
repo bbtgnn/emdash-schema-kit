@@ -6,7 +6,6 @@ import type {
 	SeedExtras,
 	SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
-import { serializeSnapshot } from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitPaths } from "./paths.js";
 
 export async function pathExists(path: string): Promise<boolean> {
@@ -73,8 +72,4 @@ export async function readMigration(paths: SchemaKitPaths, id: string): Promise<
 	const filePath = join(paths.migrationsDir, id, "migration.json");
 	const raw = await readFile(filePath, "utf8");
 	return JSON.parse(raw) as MigrationDocument;
-}
-
-export function canonicalSnapshotString(snapshot: SnapshotDocument): string {
-	return serializeSnapshot(snapshot);
 }

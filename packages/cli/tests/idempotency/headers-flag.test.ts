@@ -1,14 +1,14 @@
 import type { BackfillStep, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import { applyOp } from "../../src/apply/op-apply.js";
-import { emptyReport, processEntry } from "../../src/backfill/process-entry.js";
-import type { BackfillContentClient, BackfillCtx } from "../../src/backfill/types.js";
-import type { ContentEntry } from "../../src/content/get-content.js";
-import { publishContent } from "../../src/content/publish-content.js";
-import { updateContent } from "../../src/content/update-content.js";
+import { applyOp } from "../../src/apply/idempotent-schema-writer.js";
+import { processEntry } from "../../src/backfill/process-entry.js";
+import type { BackfillCtx } from "../../src/backfill/types.js";
+import { publishContent, updateContent } from "../../src/content/openapi.js";
+import type { ContentEntry } from "../../src/content/port.js";
 import { generateIdempotencyKey } from "../../src/idempotency/generate-key.js";
 import { idempotencyHeaders } from "../../src/idempotency/headers.js";
 import { resolveIdempotencyEnabled } from "../../src/idempotency/resolve.js";
+import { createContentPortSpy } from "../helpers/content-port-spy.js";
 
 describe("resolveIdempotencyEnabled", () => {
 	it("defaults to false", () => {
@@ -146,29 +146,6 @@ describe("updateContent / publishContent Idempotency-Key header", () => {
 	});
 });
 
-function makeContent(overrides: Partial<BackfillContentClient> = {}): BackfillContentClient {
-	return {
-		listContent: vi.fn(async () => ({ items: [] })),
-		getContent: vi.fn(async ({ id }) => entryOk(id, "r0")),
-		updateContent: vi.fn(async ({ id, _rev }) => entryOk(id, `${_rev}-u`)),
-		publishContent: vi.fn(async ({ id, _rev }) => ({
-			...entryOk(id, `${_rev}-p`),
-			status: "published" as const,
-		})),
-		compareContent: vi.fn(async () => ({
-			hasChanges: false,
-			live: { status: "published" },
-			draft: null,
-			draftPending: false,
-		})),
-		listTranslations: vi.fn(async ({ id }) => ({
-			translationGroup: id,
-			translations: [{ id, locale: "en", slug: null, status: "published" }],
-		})),
-		...overrides,
-	};
-}
-
 const copyStep: BackfillStep = {
 	id: "copy-title",
 	collection: "posts",
@@ -191,7 +168,7 @@ describe("processEntry idempotency stub", () => {
 			...entryOk(id, `${_rev}-p`),
 			status: "published" as const,
 		}));
-		const content = makeContent({
+		const content = createContentPortSpy({
 			getContent,
 			updateContent: updateContentFn,
 			publishContent: publishContentFn,
@@ -202,8 +179,7 @@ describe("processEntry idempotency stub", () => {
 			idempotencyEnabled: true,
 			checkpointKey: { migrationId: "mig_b3", stepIndex: 1_000_000 },
 		};
-		const report = emptyReport(copyStep.id);
-		await processEntry(copyStep, "e1", "en", ctx, report, new Set());
+		const outcome = await processEntry(copyStep, "e1", "en", ctx);
 
 		const expectedUpdate = generateIdempotencyKey({
 			migrationId: "mig_b3",
@@ -226,6 +202,7 @@ describe("processEntry idempotency stub", () => {
 			expect.objectContaining({ idempotencyKey: expectedPublish }),
 		);
 		expect(expectedUpdate).not.toBe(expectedPublish);
+		expect(outcome).toMatchObject({ visited: 1, updated: 1, published: 1, errors: [] });
 	});
 
 	it("omits idempotencyKey when flag is off", async () => {
@@ -241,25 +218,17 @@ describe("processEntry idempotency stub", () => {
 			...entryOk(id, `${_rev}-p`),
 			status: "published" as const,
 		}));
-		const content = makeContent({
+		const content = createContentPortSpy({
 			getContent,
 			updateContent: updateContentFn,
 			publishContent: publishContentFn,
 		});
-		const report = emptyReport(copyStep.id);
-		await processEntry(
-			copyStep,
-			"e1",
-			"en",
-			{
-				locales: ["en"],
-				content,
-				idempotencyEnabled: false,
-				checkpointKey: { migrationId: "mig_b3", stepIndex: 1_000_000 },
-			},
-			report,
-			new Set(),
-		);
+		await processEntry(copyStep, "e1", "en", {
+			locales: ["en"],
+			content,
+			idempotencyEnabled: false,
+			checkpointKey: { migrationId: "mig_b3", stepIndex: 1_000_000 },
+		});
 
 		expect(updateContentFn.mock.calls[0]?.[0]).not.toHaveProperty("idempotencyKey");
 		expect(publishContentFn.mock.calls[0]?.[0]).not.toHaveProperty("idempotencyKey");
@@ -274,15 +243,12 @@ describe("processEntry idempotency stub", () => {
 			...entryOk(id, `${_rev}-u`),
 			data: { old_title: "x", new_title: "x" },
 		}));
-		const content = makeContent({ getContent, updateContent: updateContentFn });
-		await processEntry(
-			copyStep,
-			"e1",
-			"en",
-			{ locales: ["en"], content, idempotencyEnabled: true },
-			emptyReport(copyStep.id),
-			new Set(),
-		);
+		const content = createContentPortSpy({ getContent, updateContent: updateContentFn });
+		await processEntry(copyStep, "e1", "en", {
+			locales: ["en"],
+			content,
+			idempotencyEnabled: true,
+		});
 		expect(updateContentFn.mock.calls[0]?.[0]).not.toHaveProperty("idempotencyKey");
 	});
 });

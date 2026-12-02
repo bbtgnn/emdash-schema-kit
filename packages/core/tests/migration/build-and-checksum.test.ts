@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { defineCollection } from "../../src/dsl/define-collection.js";
 import { defineSchema } from "../../src/dsl/define-schema.js";
+import { serializeCanonical } from "../../src/iso/serialize.js";
 import { buildMigration } from "../../src/migration/build-migration.js";
 import { checksumMigrationBody } from "../../src/migration/checksum.js";
 import { emptySnapshot } from "../../src/migration/empty-snapshot.js";
 import { normalizeSchema } from "../../src/normalize/normalize-schema.js";
 import { buildSnapshot } from "../../src/snapshot/build-snapshot.js";
-import { serializeCanonical } from "../../src/snapshot/serialize.js";
 
 describe("buildMigration checksum", () => {
 	it("stable checksum for same input", () => {

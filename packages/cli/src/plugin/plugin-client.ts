@@ -66,6 +66,10 @@ export type CreatePluginClientOptions = {
 	pluginId?: string;
 };
 
+/**
+ * Plugin lock / ledger / drift seam. Callers learn PluginClient;
+ * HTTP (`createPluginClient`) and in-memory (`createMemoryPluginClient`) adapters sit behind it.
+ */
 export type PluginClient = {
 	lockAcquire(input: {
 		holderId: string;
@@ -158,8 +162,8 @@ function asPluginResult<T extends Record<string, unknown>>(body: unknown): Plugi
 }
 
 /**
- * HTTP adapter for M3 schema-kit plugin routes (lock / ledger / drift).
- * Not OpenAPI — plain POST JSON + Bearer.
+ * Production HTTP adapter for M3 schema-kit plugin routes (lock / ledger / drift).
+ * Not OpenAPI — plain POST JSON + Bearer. Pair with `createMemoryPluginClient` in tests.
  */
 export function createPluginClient(options: CreatePluginClientOptions): PluginClient {
 	const fetchImpl = options.fetch ?? fetch;

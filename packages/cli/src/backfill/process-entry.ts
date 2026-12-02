@@ -1,6 +1,6 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
-import type { ContentEntry } from "../content/get-content.js";
 import { type ContentHttpError, isContentHttpError } from "../content/http-error.js";
+import type { ContentEntry } from "../content/port.js";
 import { generateIdempotencyKey } from "../idempotency/generate-key.js";
 import { applyTransform } from "./transforms.js";
 import type {
@@ -9,6 +9,7 @@ import type {
 	ContentPatch,
 	CustomMapEntryModule,
 	CustomRunModule,
+	EntryOutcome,
 } from "./types.js";
 
 const DEFAULT_MAX_RETRIES = 5;
@@ -26,14 +27,39 @@ export function emptyReport(stepId: string): BackfillReport {
 	};
 }
 
+function emptyOutcome(): EntryOutcome {
+	return {
+		visited: 1,
+		updated: 0,
+		published: 0,
+		skippedNoop: 0,
+		conflictsRetried: 0,
+		preservedDrafts: [],
+		errors: [],
+	};
+}
+
+/**
+ * Fold an EntryProcessor outcome into a mutable BackfillReport (runner/checkpoint seam).
+ */
+export function foldEntryOutcome(report: BackfillReport, outcome: EntryOutcome): void {
+	report.visited += outcome.visited;
+	report.updated += outcome.updated;
+	report.published += outcome.published;
+	report.skippedNoop += outcome.skippedNoop;
+	report.conflictsRetried += outcome.conflictsRetried;
+	for (const draft of outcome.preservedDrafts) {
+		report.preservedDrafts.push({ ...draft });
+	}
+	for (const err of outcome.errors) {
+		report.errors.push({ ...err });
+	}
+}
+
 export function isMapEntryModule(
 	mod: CustomMapEntryModule | CustomRunModule,
 ): mod is CustomMapEntryModule {
 	return typeof (mod as CustomMapEntryModule).mapEntry === "function";
-}
-
-export function isRunModule(mod: CustomMapEntryModule | CustomRunModule): mod is CustomRunModule {
-	return typeof (mod as CustomRunModule).run === "function";
 }
 
 async function loadMapEntryModule(
@@ -137,6 +163,14 @@ function contentIdempotencyKey(
 	});
 }
 
+type UpdateRetryResult =
+	| { ok: true; entry: ContentEntry; conflictsRetried: number }
+	| {
+			ok: false;
+			conflictsRetried: number;
+			errors: { id: string; message: string }[];
+	  };
+
 async function updateWithRetry(
 	ctx: BackfillCtx,
 	step: BackfillStep,
@@ -144,12 +178,12 @@ async function updateWithRetry(
 	listLocale: string,
 	initialRev: string,
 	patch: ContentPatch,
-	report: BackfillReport,
-): Promise<ContentEntry | null> {
+): Promise<UpdateRetryResult> {
 	const maxRetries = ctx.maxRetries ?? DEFAULT_MAX_RETRIES;
 	const sleep = ctx.sleep ?? defaultSleep;
 	let attempt = 0;
 	let rev = initialRev;
+	let conflictsRetried = 0;
 	const idempotencyKey = contentIdempotencyKey(ctx, "content.update", entryId, listLocale);
 
 	while (true) {
@@ -163,21 +197,29 @@ async function updateWithRetry(
 				...(patch.migrateBlocks ? { migrateBlocks: true } : {}),
 				...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
 			});
-			return updated;
+			return { ok: true, entry: updated, conflictsRetried };
 		} catch (err) {
 			if (!isContentHttpError(err)) {
-				report.errors.push({
-					id: entryId,
-					message: err instanceof Error ? err.message : String(err),
-				});
-				return null;
+				return {
+					ok: false,
+					conflictsRetried,
+					errors: [
+						{
+							id: entryId,
+							message: err instanceof Error ? err.message : String(err),
+						},
+					],
+				};
 			}
 			if (attempt >= maxRetries) {
-				report.errors.push({ id: entryId, message: err.message });
-				return null;
+				return {
+					ok: false,
+					conflictsRetried,
+					errors: [{ id: entryId, message: err.message }],
+				};
 			}
 			if (isStaleRevConflict(err) || isEntryLocked(err)) {
-				report.conflictsRetried += 1;
+				conflictsRetried += 1;
 				attempt += 1;
 				if (isEntryLocked(err)) {
 					await sleep(Math.min(1000 * attempt, 5000));
@@ -189,33 +231,56 @@ async function updateWithRetry(
 					});
 					rev = fresh._rev;
 				} catch (getErr) {
-					report.errors.push({
-						id: entryId,
-						message: getErr instanceof Error ? getErr.message : String(getErr),
-					});
-					return null;
+					return {
+						ok: false,
+						conflictsRetried,
+						errors: [
+							{
+								id: entryId,
+								message: getErr instanceof Error ? getErr.message : String(getErr),
+							},
+						],
+					};
 				}
 				continue;
 			}
-			report.errors.push({ id: entryId, message: err.message });
-			return null;
+			return {
+				ok: false,
+				conflictsRetried,
+				errors: [{ id: entryId, message: err.message }],
+			};
 		}
 	}
 }
 
 /**
- * Shared per-entry path for all backfill kinds (copy|set|map|custom|migrateBlocks).
- * Preserves P-04 draft publish, `_rev` retry, and reference once-per-group.
+ * Sync claim for reference once-per-group (P-05). Return false if already written.
+ * Runners own the Set; EntryProcessor calls this before the write await.
+ */
+export type TryClaimGroup = (groupKey: string) => boolean;
+
+/** Set-backed TryClaimGroup for Http/Batched runners (claim before write). */
+export function createClaimGroup(writtenGroups: Set<string>): TryClaimGroup {
+	return (groupKey) => {
+		if (writtenGroups.has(groupKey)) return false;
+		writtenGroups.add(groupKey);
+		return true;
+	};
+}
+
+/**
+ * EntryProcessor: shared per-entry path for all backfill kinds
+ * (copy|set|map|custom|migrateBlocks). Preserves P-04 draft publish, `_rev` retry,
+ * and reference once-per-group. Returns an immutable EntryOutcome for runners to fold.
  */
 export async function processEntry(
 	step: BackfillStep,
 	entryId: string,
 	listLocale: string,
 	ctx: BackfillCtx,
-	report: BackfillReport,
-	writtenGroups: Set<string>,
-): Promise<void> {
-	report.visited += 1;
+	tryClaimGroup: TryClaimGroup = () => true,
+): Promise<EntryOutcome> {
+	const outcome = emptyOutcome();
 
 	let entry: ContentEntry;
 	try {
@@ -224,11 +289,11 @@ export async function processEntry(
 			id: entryId,
 		});
 	} catch (err) {
-		report.errors.push({
+		outcome.errors.push({
 			id: entryId,
 			message: err instanceof Error ? err.message : String(err),
 		});
-		return;
+		return outcome;
 	}
 
 	let draftPending = false;
@@ -247,8 +312,8 @@ export async function processEntry(
 	try {
 		if (step.kind === "migrateBlocks") {
 			if (step.blockTypeSlug && !entryReferencesBlockType(entry.data, step.blockTypeSlug)) {
-				report.skippedNoop += 1;
-				return;
+				outcome.skippedNoop = 1;
+				return outcome;
 			}
 
 			let mapPatch: ContentPatch | null = null;
@@ -269,8 +334,8 @@ export async function processEntry(
 			}
 
 			if (alreadyMigrated && !mapPatch) {
-				report.skippedNoop += 1;
-				return;
+				outcome.skippedNoop = 1;
+				return outcome;
 			}
 
 			patch = {
@@ -282,16 +347,16 @@ export async function processEntry(
 			patch = await resolvePatch(step, entry, ctx);
 		}
 	} catch (err) {
-		report.errors.push({
+		outcome.errors.push({
 			id: entryId,
 			message: err instanceof Error ? err.message : String(err),
 		});
-		return;
+		return outcome;
 	}
 
 	if (!patch) {
-		report.skippedNoop += 1;
-		return;
+		outcome.skippedNoop = 1;
+		return outcome;
 	}
 
 	if (step.reference) {
@@ -308,25 +373,28 @@ export async function processEntry(
 			}
 		}
 		const key = group || entryId;
-		if (writtenGroups.has(key)) {
-			report.skippedNoop += 1;
-			return;
+		if (!tryClaimGroup(key)) {
+			outcome.skippedNoop = 1;
+			return outcome;
 		}
-		writtenGroups.add(key);
 	}
 
-	const updated = await updateWithRetry(ctx, step, entryId, listLocale, entry._rev, patch, report);
-	if (!updated) return;
+	const updated = await updateWithRetry(ctx, step, entryId, listLocale, entry._rev, patch);
+	outcome.conflictsRetried = updated.conflictsRetried;
+	if (!updated.ok) {
+		outcome.errors.push(...updated.errors);
+		return outcome;
+	}
 
-	report.updated += 1;
+	outcome.updated = 1;
 
 	if (draftPending) {
-		report.preservedDrafts.push({
+		outcome.preservedDrafts.push({
 			collection: step.collection,
 			id: entryId,
 			locale: entry.locale ?? listLocale,
 		});
-		return;
+		return outcome;
 	}
 
 	try {
@@ -334,14 +402,16 @@ export async function processEntry(
 		await ctx.content.publishContent({
 			collection: step.collection,
 			id: entryId,
-			_rev: updated._rev,
+			_rev: updated.entry._rev,
 			...(publishKey !== undefined ? { idempotencyKey: publishKey } : {}),
 		});
-		report.published += 1;
+		outcome.published = 1;
 	} catch (err) {
-		report.errors.push({
+		outcome.errors.push({
 			id: entryId,
 			message: err instanceof Error ? err.message : String(err),
 		});
 	}
+
+	return outcome;
 }

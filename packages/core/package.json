@@ -6,6 +6,10 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
+		},
+		"./iso": {
+			"types": "./dist/iso/index.d.ts",
+			"import": "./dist/iso/index.js"
 		}
 	},
 	"files": [

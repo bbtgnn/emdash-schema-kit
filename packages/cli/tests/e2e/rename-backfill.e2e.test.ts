@@ -24,10 +24,12 @@ import {
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { createSchemaKitClient } from "../../src/client.js";
-import { compareContent } from "../../src/content/compare-content.js";
-import { getContent } from "../../src/content/get-content.js";
-import { publishContent } from "../../src/content/publish-content.js";
-import { updateContent } from "../../src/content/update-content.js";
+import {
+	compareContent,
+	getContent,
+	publishContent,
+	updateContent,
+} from "../../src/content/openapi.js";
 import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,
@@ -44,7 +46,7 @@ const describeLive = auth ? describe : describe.skip;
 
 function collectionWithFields(
 	slug: string,
-	fields: Array<{ slug: string; label: string }>,
+	fields: Array<{ slug: string; label: string; sortOrder?: number }>,
 ): ReturnType<typeof normalizeSchema>["collections"][number] {
 	const normalized = normalizeSchema(
 		defineSchema({
@@ -61,6 +63,7 @@ function collectionWithFields(
 							type: "string",
 							required: false,
 							translatable: true,
+							...(f.sortOrder !== undefined ? { sortOrder: f.sortOrder } : {}),
 						}),
 					),
 				}),

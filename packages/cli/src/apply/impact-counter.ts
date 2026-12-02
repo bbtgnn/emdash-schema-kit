@@ -1,10 +1,6 @@
 import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
-import type { SchemaKitClient } from "../client.js";
-import {
-	createListContentClient,
-	type ListContentClient,
-	type ListContentItem,
-} from "../content/list-content.js";
+import { isNonEmptyFieldValue } from "../content/field-value.js";
+import type { ListContentClient, ListContentItem } from "../content/port.js";
 
 export type DestructiveDeleteOp = Extract<MigrationOp, { op: "deleteField" | "deleteCollection" }>;
 
@@ -19,14 +15,6 @@ export const IMPACT_PAGE_ITEM_CAP = 10_000;
 export type CountDestructiveImpactDeps = {
 	content: ListContentClient;
 };
-
-export function isNonEmptyFieldValue(value: unknown): boolean {
-	if (value === null || value === undefined || value === "") return false;
-	if (typeof value === "number" || typeof value === "boolean") return true;
-	if (Array.isArray(value)) return value.length > 0;
-	if (typeof value === "object") return Object.keys(value as object).length > 0;
-	return true;
-}
 
 function countNonEmptyField(items: ListContentItem[], fieldSlug: string): number {
 	let count = 0;
@@ -106,17 +94,14 @@ async function countDeleteCollectionLocale(
 
 /**
  * Count live non-empty values for a destructive delete across locales (P-03 check #2).
+ * Callers supply content at the edge — impact-counter does not build ContentPort adapters.
  */
 export async function countDestructiveImpact(
 	op: DestructiveDeleteOp,
 	locales: string[],
-	clientOrDeps: SchemaKitClient | CountDestructiveImpactDeps,
+	deps: CountDestructiveImpactDeps,
 ): Promise<DestructiveImpact> {
-	const content: ListContentClient =
-		"content" in clientOrDeps
-			? clientOrDeps.content
-			: createListContentClient(clientOrDeps as SchemaKitClient);
-
+	const { content } = deps;
 	const perLocale: Record<string, number> = {};
 	let total = 0;
 

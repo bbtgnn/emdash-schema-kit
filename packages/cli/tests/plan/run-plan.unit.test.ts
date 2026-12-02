@@ -5,15 +5,17 @@ import {
 	defineField,
 	defineSchema,
 	type MigrationDocument,
+	type NormalizedSchema,
 	normalizeSchema,
+	type SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import type { ListContentClient } from "../../src/content/list-content.js";
-import { resolvePaths } from "../../src/fs/paths.js";
-import { writeMigration } from "../../src/fs/read-write.js";
+import type { ListContentClient } from "../../src/content/port.js";
+import type { PlanSessionPorts } from "../../src/plan/plan-report.js";
+import { createPlanSession } from "../../src/plan/plan-session.js";
 import { runPlan } from "../../src/plan/run-plan.js";
+import { createMemoryPluginClient } from "../../src/plugin/memory.js";
 import type { PluginClient } from "../../src/plugin/plugin-client.js";
-import { createTempWorkspace, seedWorkspace } from "../helpers/workspace.js";
 
 function migration(id: string, ops: MigrationDocument["ops"] = []): MigrationDocument {
 	const body = {
@@ -28,50 +30,46 @@ function migration(id: string, ops: MigrationDocument["ops"] = []): MigrationDoc
 	return { ...body, checksum: checksumMigrationBody(body) };
 }
 
-function mockPlugin(ledger: {
+function memoryPlugin(ledger: {
 	migrations: Array<{
 		id: string;
 		checksum: string;
 		status: "applied" | "failed" | "baselined";
 	}>;
 }): PluginClient {
-	return {
-		ledgerGet: async () => ({
-			ok: true as const,
-			migrations: ledger.migrations.map((m) => ({
-				...m,
-				appliedAt: "2026-01-01T00:00:00.000Z",
-				environment: "staging",
-				lastError: null,
-			})),
-			steps: [],
-		}),
-		lockAcquire: async () => ({
-			ok: false as const,
-			error: { code: "HTTP_ERROR", message: "n/a" },
-		}),
-		lockRenew: async () => ({ ok: false as const, error: { code: "HTTP_ERROR", message: "n/a" } }),
-		lockRelease: async () => ({
-			ok: false as const,
-			error: { code: "HTTP_ERROR", message: "n/a" },
-		}),
-		lockStatus: async () => ({
-			ok: false as const,
-			error: { code: "HTTP_ERROR", message: "n/a" },
-		}),
-		ledgerRecordMigration: async () => ({
-			ok: false as const,
-			error: { code: "HTTP_ERROR", message: "n/a" },
-		}),
-		ledgerRecordStep: async () => ({
-			ok: false as const,
-			error: { code: "HTTP_ERROR", message: "n/a" },
-		}),
-		drift: async () => ({ ok: true as const, equal: true }),
-	};
+	return createMemoryPluginClient({
+		migrations: ledger.migrations.map((m) => ({
+			...m,
+			appliedAt: "2026-01-01T00:00:00.000Z",
+			environment: "staging",
+			lastError: null,
+		})),
+	});
 }
 
-describe("runPlan", () => {
+function planSession(input: {
+	plugin: PluginClient;
+	live: NormalizedSchema | SnapshotDocument;
+	content?: ListContentClient;
+	locales?: string[];
+}) {
+	const ports: PlanSessionPorts = {
+		plugin: input.plugin,
+		fetchLiveNormalized: async () => input.live,
+		content: input.content ?? { listContent: async () => ({ items: [] }) },
+	};
+	return createPlanSession({
+		options: {
+			environment: "staging",
+			siteUrl: "http://example.test",
+			kitVersion: "0.0.0",
+			locales: input.locales ?? ["en"],
+		},
+		ports,
+	});
+}
+
+describe("PlanSession.plan", () => {
 	it("reports pending migrations, checksum, and drift in markdown", async () => {
 		const snapshot = buildSnapshot(
 			normalizeSchema(
@@ -135,47 +133,29 @@ describe("runPlan", () => {
 			},
 		]);
 
-		const { root, cleanup } = await createTempWorkspace();
-		try {
-			await seedWorkspace(root, snapshot);
-			const paths = resolvePaths(root);
-			await writeMigration(paths, applied.id, applied);
-			await writeMigration(paths, pending.id, pending);
+		const session = planSession({
+			plugin: memoryPlugin({
+				migrations: [{ id: applied.id, checksum: applied.checksum, status: "applied" }],
+			}),
+			live,
+		});
+		const result = await session.plan([applied, pending], snapshot);
 
-			const result = await runPlan(
-				{
-					environment: "staging",
-					root,
-					env: { EMDASH_URL: "http://example.test", EMDASH_TOKEN: "tok" },
-					kitVersion: "0.0.0",
-				},
-				{
-					createPlugin: () =>
-						mockPlugin({
-							migrations: [{ id: applied.id, checksum: applied.checksum, status: "applied" }],
-						}),
-					fetchLive: async () => live,
-				},
-			);
-
-			expect(result.ok).toBe(true);
-			if (!result.ok) return;
-			expect(result.report.drift.ok).toBe(false);
-			expect(result.report.drift.lines).toContain("field added: posts.body");
-			expect(result.report.pending.map((p) => p.id)).toEqual(["20260102000000_b"]);
-			expect(result.report.pending[0]?.ops[0]?.kind).toBe("createField");
-			expect(result.report.pending[0]?.impacts).toBeUndefined();
-			expect(result.report.ledger.checksumOk).toBe(true);
-			expect(result.report.ledger.applied).toBe(1);
-			expect(result.markdown).toContain("field added: posts.body");
-			expect(result.markdown).toContain("20260102000000_b");
-			expect(result.markdown).not.toContain("#### Impact");
-			expect(result.markdown).not.toContain("tok");
-			expect(result.json).toContain('"environment": "staging"');
-			expect(result.json).not.toContain("tok");
-		} finally {
-			await cleanup();
-		}
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.report.drift.ok).toBe(false);
+		expect(result.report.drift.lines).toContain("field added: posts.body");
+		expect(result.report.pending.map((p) => p.id)).toEqual(["20260102000000_b"]);
+		expect(result.report.pending[0]?.ops[0]?.kind).toBe("createField");
+		expect(result.report.pending[0]?.impacts).toBeUndefined();
+		expect(result.report.ledger.checksumOk).toBe(true);
+		expect(result.report.ledger.applied).toBe(1);
+		expect(result.markdown).toContain("field added: posts.body");
+		expect(result.markdown).toContain("20260102000000_b");
+		expect(result.markdown).not.toContain("#### Impact");
+		expect(result.markdown).not.toContain("tok");
+		expect(result.json).toContain('"environment": "staging"');
+		expect(result.json).not.toContain("tok");
 	});
 
 	it("attaches per-locale destructive impact counts", async () => {
@@ -258,49 +238,31 @@ describe("runPlan", () => {
 		});
 		const contentClient: ListContentClient = { listContent };
 
-		const { root, cleanup } = await createTempWorkspace();
-		try {
-			await seedWorkspace(root, snapshot);
-			const paths = resolvePaths(root);
-			await writeMigration(paths, applied.id, applied);
-			await writeMigration(paths, pending.id, pending);
+		const session = planSession({
+			plugin: memoryPlugin({
+				migrations: [{ id: applied.id, checksum: applied.checksum, status: "applied" }],
+			}),
+			live: snapshot,
+			content: contentClient,
+			locales: ["en", "fr"],
+		});
+		const result = await session.plan([applied, pending], snapshot);
 
-			const result = await runPlan(
-				{
-					environment: "staging",
-					root,
-					env: { EMDASH_URL: "http://example.test", EMDASH_TOKEN: "tok" },
-					kitVersion: "0.0.0",
-				},
-				{
-					createPlugin: () =>
-						mockPlugin({
-							migrations: [{ id: applied.id, checksum: applied.checksum, status: "applied" }],
-						}),
-					fetchLive: async () => snapshot,
-					createContentClient: () => contentClient,
-					resolveLocales: async () => ({ defaultLocale: "en", locales: ["en", "fr"] }),
-				},
-			);
-
-			expect(result.ok).toBe(true);
-			if (!result.ok) return;
-			expect(listContent).toHaveBeenCalled();
-			const impact = result.report.pending[0]?.impacts?.[0];
-			expect(impact).toEqual({
-				op: "deleteField",
-				target: "posts.legacy",
-				perLocale: { en: 1, fr: 2 },
-				total: 3,
-				approvedMax: 0,
-			});
-			expect(result.markdown).toContain("#### Impact (`deleteField` posts.legacy)");
-			expect(result.markdown).toContain("| en | 1 |");
-			expect(result.markdown).toContain("| fr | 2 |");
-			expect(result.markdown).toContain("| **total** | **3** (approved max: 0) |");
-		} finally {
-			await cleanup();
-		}
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(listContent).toHaveBeenCalled();
+		const impact = result.report.pending[0]?.impacts?.[0];
+		expect(impact).toEqual({
+			op: "deleteField",
+			target: "posts.legacy",
+			perLocale: { en: 1, fr: 2 },
+			total: 3,
+			approvedMax: 0,
+		});
+		expect(result.markdown).toContain("#### Impact (`deleteField` posts.legacy)");
+		expect(result.markdown).toContain("| en | 1 |");
+		expect(result.markdown).toContain("| fr | 2 |");
+		expect(result.markdown).toContain("| **total** | **3** (approved max: 0) |");
 	});
 
 	it("keeps plan ok when content impact counting fails", async () => {
@@ -327,39 +289,25 @@ describe("runPlan", () => {
 			},
 		]);
 
-		const { root, cleanup } = await createTempWorkspace();
-		try {
-			await seedWorkspace(root, snapshot);
-			const paths = resolvePaths(root);
-			await writeMigration(paths, pending.id, pending);
-
-			const result = await runPlan(
-				{
-					environment: "staging",
-					root,
-					env: { EMDASH_URL: "http://example.test", EMDASH_TOKEN: "tok" },
+		const session = planSession({
+			plugin: memoryPlugin({ migrations: [] }),
+			live: snapshot,
+			content: {
+				listContent: async () => {
+					throw new Error("listContent failed (HTTP 503)");
 				},
-				{
-					createPlugin: () => mockPlugin({ migrations: [] }),
-					fetchLive: async () => snapshot,
-					createContentClient: () => ({
-						listContent: async () => {
-							throw new Error("listContent failed (HTTP 503)");
-						},
-					}),
-					resolveLocales: async () => ({ defaultLocale: "en", locales: ["en"] }),
-				},
-			);
+			},
+		});
+		const result = await session.plan([pending], snapshot);
 
-			expect(result.ok).toBe(true);
-			if (!result.ok) return;
-			expect(result.report.pending[0]?.impacts?.[0]?.error).toBe("listContent failed (HTTP 503)");
-			expect(result.markdown).toContain("Error: listContent failed (HTTP 503)");
-		} finally {
-			await cleanup();
-		}
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.report.pending[0]?.impacts?.[0]?.error).toBe("listContent failed (HTTP 503)");
+		expect(result.markdown).toContain("Error: listContent failed (HTTP 503)");
 	});
+});
 
+describe("runPlan", () => {
 	it("fails on missing auth", async () => {
 		const result = await runPlan({
 			environment: "staging",
