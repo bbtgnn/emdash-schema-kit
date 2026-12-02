@@ -32,7 +32,9 @@
 	"dependencies": {
 		"@bbtgnn/emdash-schema-kit-core": "workspace:*",
 		"@bbtgnn/emdash-schema-kit-openapi": "workspace:*",
-		"openapi-fetch": "0.17.0"
+		"cac": "^6.7.14",
+		"openapi-fetch": "0.17.0",
+		"p-map": "^7.1.1"
 	},
 	"devDependencies": {
 		"typescript": "^5.9.2",
