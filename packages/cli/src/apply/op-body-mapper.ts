@@ -87,6 +87,23 @@ export function mapField(
 	}) as Record<string, unknown>;
 }
 
+/**
+ * Block-version field body. EmDash `additionalProperties: false` — only slug/label/type
+ * plus optional required/defaultValue/validation/options (no collection-only flags).
+ */
+export function mapBlockField(field: NormalizedField): Record<string, unknown> {
+	const record = field as Record<string, unknown>;
+	return omitNullAbsences({
+		slug: typeof record.slug === "string" ? record.slug : undefined,
+		label: record.label,
+		type: record.type,
+		required: record.required,
+		defaultValue: record.defaultValue,
+		validation: record.validation,
+		options: record.options,
+	}) as Record<string, unknown>;
+}
+
 /** Create-block-type POST body (active version fields only). */
 export function mapBlockCreate(blockType: NormalizedBlockType): Record<string, unknown> {
 	const version =
@@ -98,7 +115,7 @@ export function mapBlockCreate(blockType: NormalizedBlockType): Record<string, u
 		description: blockType.description,
 		icon: blockType.icon,
 		category: blockType.category,
-		fields: (version?.fields ?? []).map((f: NormalizedField) => mapField(f)),
+		fields: (version?.fields ?? []).map((f: NormalizedField) => mapBlockField(f)),
 	}) as Record<string, unknown>;
 }
 

@@ -300,8 +300,14 @@ async function applyWithSession(
 		}
 
 		const live = await ports.fetchLiveNormalized();
-		if (!inventory.assessDrift(live, snapshot).ok) {
-			return fail("drift", "Live schema does not match committed snapshot after migrate", 1);
+		const drift = inventory.assessDrift(live, snapshot);
+		if (!drift.ok) {
+			const detail = drift.lines.length > 0 ? `: ${drift.lines.join("; ")}` : "";
+			return fail(
+				"drift",
+				`Live schema does not match committed snapshot after migrate${detail}`,
+				1,
+			);
 		}
 
 		return {
