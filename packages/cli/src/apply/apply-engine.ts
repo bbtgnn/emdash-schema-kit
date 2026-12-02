@@ -8,10 +8,9 @@ import type { MigrationRecord, PluginClient, StepRecord } from "../plugin/plugin
 import { schemasEqualIgnoringRelations, shouldBaseline } from "./baseline.js";
 import { checksumGate } from "./checksum-gate.js";
 import {
-	evaluateP03 as defaultEvaluateP03,
-	type EvaluateP03Result,
-	formatApprovalRequiredStderr,
+	type DestructiveGateDecision,
 	type P03CheckFailure,
+	runDestructiveGate as defaultRunDestructiveGate,
 } from "./destructive-gate.js";
 import { runMigrationPhases } from "./phase-runner.js";
 import { isProductionEnvironment } from "./staging-rehearsal.js";
@@ -67,76 +66,21 @@ function resolveBackupRef(options: ApplyEngineOptions): string | undefined {
 	return raw && raw.length > 0 ? raw : undefined;
 }
 
-/**
- * P-03 gate decision for a destructive migration (plan §3 / §7.5).
- */
-function decideDestructiveGate(
-	migrationId: string,
-	gate: EvaluateP03Result,
-	options: ApplyEngineOptions,
-	isProduction: boolean,
-):
-	| { proceed: true; approvedBy: string; backupRef: string }
-	| { proceed: false; result: ApplyResult } {
-	const backupRef = resolveBackupRef(options);
-	const approvedByFlag = options.approvedBy?.trim();
-
-	if (gate.ok) {
-		if (!backupRef) {
-			// evaluateP03 should have failed backup-ref; belt-and-suspenders.
-			return {
-				proceed: false,
-				result: fail(
-					"usage",
-					"backup-ref required for destructive apply (--backup-ref or BACKUP_REF)",
-					1,
-				),
-			};
-		}
-		return { proceed: true, approvedBy: "p03-auto", backupRef };
+/** Map DestructiveGate refuse → ApplyResult; ApplySession learns no P-03 check ids. */
+function mapDestructiveRefuse(
+	decision: Extract<DestructiveGateDecision, { proceed: false }>,
+): ApplyResult {
+	const refuse = decision.refuse;
+	switch (refuse.code) {
+		case "approval-required":
+			return fail("approval-required", refuse.message, 3, refuse.messages, {
+				failedChecks: refuse.failedChecks,
+			});
+		case "staging":
+			return fail("staging", refuse.message, 1);
+		case "usage":
+			return fail("usage", refuse.message, 1);
 	}
-
-	const stagingFailed = gate.failed.some((f) => f.check === "staging");
-	const backupFailed = gate.failed.some((f) => f.check === "backup-ref");
-
-	if (approvedByFlag) {
-		if (isProduction && stagingFailed) {
-			const staging = gate.checks.find((c) => c.check === "staging");
-			return {
-				proceed: false,
-				result: fail(
-					"staging",
-					`Production staging hard gate failed: ${staging?.message ?? "staging rehearsal failed"}`,
-					1,
-				),
-			};
-		}
-		if (!backupRef || backupFailed) {
-			return {
-				proceed: false,
-				result: fail(
-					"usage",
-					"backup-ref required for destructive apply (--backup-ref or BACKUP_REF)",
-					1,
-				),
-			};
-		}
-		return { proceed: true, approvedBy: approvedByFlag, backupRef };
-	}
-
-	const stderr = formatApprovalRequiredStderr(migrationId, gate.checks);
-	return {
-		proceed: false,
-		result: fail(
-			"approval-required",
-			`approval-required: migration ${migrationId}`,
-			3,
-			stderr.split("\n"),
-			{
-				failedChecks: gate.failed,
-			},
-		),
-	};
 }
 
 async function acquireWithOptionalWait(
@@ -210,7 +154,7 @@ async function applyWithSession(
 	const renewEveryMs = options.renewEveryMs ?? DEFAULT_RENEW_EVERY_MS;
 	const now = hooks.now ?? Date.now;
 	const messages: string[] = [];
-	const evaluateP03 = hooks.evaluateP03 ?? defaultEvaluateP03;
+	const runDestructiveGate = hooks.runDestructiveGate ?? defaultRunDestructiveGate;
 	if (!options.locales || options.locales.length === 0) {
 		return fail(
 			"usage",
@@ -319,21 +263,20 @@ async function applyWithSession(
 			let destructiveEvidence: { approvedBy: string; backupRef: string } | undefined;
 
 			if (migrationIsDestructive(migration)) {
-				const p03 = await evaluateP03({
+				const decision = await runDestructiveGate({
 					migration,
 					localMigrations: migrations,
 					tipSnapshot: snapshot,
 					locales,
 					backupRef: resolveBackupRef(options) ?? null,
+					...(options.approvedBy !== undefined ? { approvedBy: options.approvedBy } : {}),
 					isProduction,
 					targetLedger: ledgerMigrations,
 					...(ports.stagingLedger !== undefined ? { stagingLedger: ports.stagingLedger } : {}),
 					deps: { schemaClient: ports.client },
 				});
-
-				const decision = decideDestructiveGate(migration.id, p03, options, isProduction);
 				if (!decision.proceed) {
-					return decision.result;
+					return mapDestructiveRefuse(decision);
 				}
 				destructiveEvidence = {
 					approvedBy: decision.approvedBy,

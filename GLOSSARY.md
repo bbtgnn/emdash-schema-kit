@@ -6,9 +6,10 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 
 | Term | Meaning |
 |------|---------|
-| **ApplySession** | Deep module that applies pending migrations under a lease lock. Callers learn `createApplySession(…).apply(migrations, snapshot) → ApplyResult`. Owns checksum gate, baseline, P-03 destructive gate, phase ordering, ledger writes, and post-apply drift. |
+| **ApplySession** | Deep module that applies pending migrations under a lease lock. Callers learn `createApplySession(…).apply(migrations, snapshot) → ApplyResult`. Owns checksum gate, baseline, DestructiveGate, phase ordering, ledger writes, and post-apply drift. |
 | **ApplySessionPorts** | External substitution points for an ApplySession: plugin (lock/ledger), schema client, `applyOp`, `fetchLiveNormalized`, optional staging ledger. Production callers supply only these. |
-| **ApplySessionHooks** | Internal seam for tests (and clock/id): override P-03, BackfillRunner, preconditions, content-client factory, `now` / `randomUUID` / `sleep`. Not part of the production interface. |
+| **ApplySessionHooks** | Internal seam for tests (and clock/id): override DestructiveGate, BackfillRunner, preconditions, content-client factory, `now` / `randomUUID` / `sleep`. Not part of the production interface. |
+| **DestructiveGate** | Deep P-03 module: evaluate six checks then decide proceed \| refuse (approved-by override, production staging hard gate, backup-ref). Callers learn `runDestructiveGate(ctx) → DestructiveGateDecision`; ApplySession only maps refuse → ApplyResult. |
 | **PhaseRunner** | Internal ApplySession seam that runs one migration’s expand → activate → backfill → dataPreconditions → remaining ops order and records step ledger rows. |
 | **ApplyResult** | Observable outcome of an apply: success (`applied` / `baselined` / `noop`) or failure code + exit code. |
 

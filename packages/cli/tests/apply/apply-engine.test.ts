@@ -94,7 +94,7 @@ function tipWithoutLegacy(): SnapshotDocument {
 	return postsSnapshot();
 }
 
-/** Destructive deleteField migration with approval covering the op (real evaluateP03). */
+/** Destructive deleteField migration with approval covering the op (real DestructiveGate). */
 function approvedDestructiveLegacyMigration(): MigrationDocument {
 	const ops: MigrationOp[] = [deleteFieldOp("legacy")];
 	const body = {
@@ -295,7 +295,7 @@ function applySession(
 		applyOp,
 		fetchLiveNormalized,
 		stagingLedger,
-		evaluateP03,
+		runDestructiveGate,
 		backfillRunner,
 		assertDataPrecondition,
 		createBackfillContentClient,
@@ -312,7 +312,7 @@ function applySession(
 		...(stagingLedger !== undefined ? { stagingLedger } : {}),
 	};
 	const hooks: ApplySessionHooks = {
-		...(evaluateP03 !== undefined ? { evaluateP03 } : {}),
+		...(runDestructiveGate !== undefined ? { runDestructiveGate } : {}),
 		...(backfillRunner !== undefined ? { backfillRunner } : {}),
 		...(assertDataPrecondition !== undefined ? { assertDataPrecondition } : {}),
 		...(createBackfillContentClient !== undefined ? { createBackfillContentClient } : {}),
@@ -477,7 +477,7 @@ describe("ApplySession.apply", () => {
 		expect(result).toMatchObject({ ok: false, code: "locked", exitCode: 2 });
 	});
 
-	it("auto-applies destructive when evaluateP03 passes (approvedBy p03-auto)", async () => {
+	it("auto-applies destructive when DestructiveGate proceeds (approvedBy p03-auto)", async () => {
 		const snapshot = postsSnapshot();
 		const mig = migrationDoc(
 			"20260101120000_delete_title",
@@ -488,22 +488,16 @@ describe("ApplySession.apply", () => {
 		(mig as { destructive: boolean }).destructive = true;
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
 		const applyOp = vi.fn(async () => ({ alreadyHeld: false as const, wrote: true as const }));
-		const evaluateP03 = vi.fn(async () => ({
-			ok: true as const,
-			checks: [
-				{ check: "approval" as const, status: "pass" as const, message: "ok" },
-				{ check: "impact" as const, status: "pass" as const, message: "ok" },
-				{ check: "expand" as const, status: "n/a" as const, message: "n/a" },
-				{ check: "definitions" as const, status: "pass" as const, message: "ok" },
-				{ check: "staging" as const, status: "n/a" as const, message: "n/a" },
-				{ check: "backup-ref" as const, status: "pass" as const, message: "ok" },
-			],
+		const runDestructiveGate = vi.fn(async () => ({
+			proceed: true as const,
+			approvedBy: "p03-auto",
+			backupRef: "backup-abc",
 		}));
 		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
-			evaluateP03,
+			runDestructiveGate,
 			fetchLiveNormalized: vi
 				.fn()
 				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
@@ -520,7 +514,7 @@ describe("ApplySession.apply", () => {
 
 		expect(result.ok).toBe(true);
 		expect(applyOp).toHaveBeenCalledTimes(1);
-		expect(evaluateP03).toHaveBeenCalled();
+		expect(runDestructiveGate).toHaveBeenCalled();
 		expect(state.migrations[0]).toMatchObject({
 			id: mig.id,
 			status: "applied",
@@ -530,7 +524,7 @@ describe("ApplySession.apply", () => {
 		expect(state.heldBy).toBeNull();
 	});
 
-	it("returns approval-required (exit 3) when P-03 fails without --approved-by", async () => {
+	it("maps DestructiveGate approval-required refuse to exit 3", async () => {
 		const snapshot = postsSnapshot();
 		const mig = migrationDoc(
 			"20260101120000_delete_title",
@@ -542,19 +536,19 @@ describe("ApplySession.apply", () => {
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
 		const applyOp = vi.fn();
 		const failed = [{ check: "impact" as const, message: "total=12 > max=0" }];
-		const checks = [
-			{ check: "approval" as const, status: "pass" as const, message: "ok" },
-			{ check: "impact" as const, status: "fail" as const, message: "total=12 > max=0" },
-			{ check: "expand" as const, status: "n/a" as const, message: "n/a" },
-			{ check: "definitions" as const, status: "pass" as const, message: "ok" },
-			{ check: "staging" as const, status: "n/a" as const, message: "n/a" },
-			{ check: "backup-ref" as const, status: "pass" as const, message: "ok" },
-		];
 		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
-			evaluateP03: async () => ({ ok: false, failed, checks }),
+			runDestructiveGate: async () => ({
+				proceed: false,
+				refuse: {
+					code: "approval-required",
+					message: `approval-required: migration ${mig.id}`,
+					messages: [`approval-required: migration ${mig.id}`, "- impact: fail — total=12 > max=0"],
+					failedChecks: failed,
+				},
+			}),
 			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
 			randomUUID: () => "holder-ar",
 		};
@@ -578,7 +572,7 @@ describe("ApplySession.apply", () => {
 		expect(state.heldBy).toBeNull();
 	});
 
-	it("applies with --approved-by override and records flag value", async () => {
+	it("applies with gate proceed using --approved-by evidence", async () => {
 		const snapshot = postsSnapshot();
 		const mig = migrationDoc(
 			"20260101120000_delete_title",
@@ -589,20 +583,15 @@ describe("ApplySession.apply", () => {
 		(mig as { destructive: boolean }).destructive = true;
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
 		const applyOp = vi.fn(async () => ({ alreadyHeld: false as const, wrote: true as const }));
-		const failed = [{ check: "approval" as const, message: "missing approval" }];
-		const checks = [
-			{ check: "approval" as const, status: "fail" as const, message: "missing approval" },
-			{ check: "impact" as const, status: "fail" as const, message: "no approval" },
-			{ check: "expand" as const, status: "n/a" as const, message: "n/a" },
-			{ check: "definitions" as const, status: "pass" as const, message: "ok" },
-			{ check: "staging" as const, status: "n/a" as const, message: "n/a" },
-			{ check: "backup-ref" as const, status: "pass" as const, message: "ok" },
-		];
 		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
-			evaluateP03: async () => ({ ok: false, failed, checks }),
+			runDestructiveGate: async () => ({
+				proceed: true,
+				approvedBy: "alice@123",
+				backupRef: "backup-abc",
+			}),
 			fetchLiveNormalized: vi
 				.fn()
 				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
@@ -630,7 +619,7 @@ describe("ApplySession.apply", () => {
 		});
 	});
 
-	it("production staging hard refuse even with --approved-by (exit 1, mocked gate)", async () => {
+	it("maps DestructiveGate staging refuse to exit 1", async () => {
 		const snapshot = postsSnapshot();
 		const mig = migrationDoc(
 			"20260101120000_delete_title",
@@ -641,26 +630,17 @@ describe("ApplySession.apply", () => {
 		(mig as { destructive: boolean }).destructive = true;
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
 		const applyOp = vi.fn();
-		const failed = [
-			{ check: "staging" as const, message: "Migration not found on staging ledger" },
-		];
-		const checks = [
-			{ check: "approval" as const, status: "pass" as const, message: "ok" },
-			{ check: "impact" as const, status: "pass" as const, message: "ok" },
-			{ check: "expand" as const, status: "n/a" as const, message: "n/a" },
-			{ check: "definitions" as const, status: "pass" as const, message: "ok" },
-			{
-				check: "staging" as const,
-				status: "fail" as const,
-				message: "Migration not found on staging ledger",
-			},
-			{ check: "backup-ref" as const, status: "pass" as const, message: "ok" },
-		];
 		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
-			evaluateP03: async () => ({ ok: false, failed, checks }),
+			runDestructiveGate: async () => ({
+				proceed: false,
+				refuse: {
+					code: "staging",
+					message: "Production staging hard gate failed: Migration not found on staging ledger",
+				},
+			}),
 			stagingLedger: null,
 			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
 			randomUUID: () => "holder-prod",
@@ -684,7 +664,7 @@ describe("ApplySession.apply", () => {
 		expect(state.heldBy).toBeNull();
 	});
 
-	it("production staging hard refuse with real evaluateP03 when stagingLedger is null", async () => {
+	it("production staging hard refuse with real DestructiveGate when stagingLedger is null", async () => {
 		const snapshot = tipWithoutLegacy();
 		const mig = approvedDestructiveLegacyMigration();
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
@@ -693,7 +673,7 @@ describe("ApplySession.apply", () => {
 			plugin: createMockPlugin(state),
 			client: emptyContentClient(),
 			applyOp,
-			// Real evaluateP03 — do not mock.
+			// Real runDestructiveGate — do not mock.
 			stagingLedger: null,
 			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
 			randomUUID: () => "holder-real-null",
@@ -719,7 +699,7 @@ describe("ApplySession.apply", () => {
 		expect(state.heldBy).toBeNull();
 	});
 
-	it("production staging hard refuse with real evaluateP03 on staging checksum mismatch", async () => {
+	it("production staging hard refuse with real DestructiveGate on staging checksum mismatch", async () => {
 		const snapshot = tipWithoutLegacy();
 		const mig = approvedDestructiveLegacyMigration();
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
@@ -761,7 +741,7 @@ describe("ApplySession.apply", () => {
 		expect(state.heldBy).toBeNull();
 	});
 
-	it("refuses --approved-by without backup ref (exit 1, no apply)", async () => {
+	it("maps DestructiveGate usage refuse when backup-ref missing", async () => {
 		const snapshot = postsSnapshot();
 		const mig = migrationDoc(
 			"20260101120000_delete_title",
@@ -772,27 +752,17 @@ describe("ApplySession.apply", () => {
 		(mig as { destructive: boolean }).destructive = true;
 		const state: MockState = { migrations: [], steps: [], heldBy: null, fenceToken: 0 };
 		const applyOp = vi.fn();
-		const failed = [
-			{ check: "approval" as const, message: "missing approval" },
-			{ check: "backup-ref" as const, message: "backup-ref required" },
-		];
-		const checks = [
-			{ check: "approval" as const, status: "fail" as const, message: "missing approval" },
-			{ check: "impact" as const, status: "fail" as const, message: "no approval" },
-			{ check: "expand" as const, status: "n/a" as const, message: "n/a" },
-			{ check: "definitions" as const, status: "pass" as const, message: "ok" },
-			{ check: "staging" as const, status: "n/a" as const, message: "n/a" },
-			{
-				check: "backup-ref" as const,
-				status: "fail" as const,
-				message: "backup-ref required",
-			},
-		];
 		const bag: TestApplyBag = {
 			plugin: createMockPlugin(state),
 			client: {} as never,
 			applyOp,
-			evaluateP03: async () => ({ ok: false, failed, checks }),
+			runDestructiveGate: async () => ({
+				proceed: false,
+				refuse: {
+					code: "usage",
+					message: "backup-ref required for destructive apply (--backup-ref or BACKUP_REF)",
+				},
+			}),
 			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
 			randomUUID: () => "holder-no-backup",
 		};
