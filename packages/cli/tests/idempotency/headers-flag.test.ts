@@ -2,13 +2,14 @@ import type { BackfillStep, MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { applyOp } from "../../src/apply/op-apply.js";
 import { emptyReport, processEntry } from "../../src/backfill/process-entry.js";
-import type { BackfillCtx, ContentPort } from "../../src/backfill/types.js";
+import type { BackfillCtx } from "../../src/backfill/types.js";
 import type { ContentEntry } from "../../src/content/port.js";
 import { publishContent } from "../../src/content/openapi.js";
 import { updateContent } from "../../src/content/openapi.js";
 import { generateIdempotencyKey } from "../../src/idempotency/generate-key.js";
 import { idempotencyHeaders } from "../../src/idempotency/headers.js";
 import { resolveIdempotencyEnabled } from "../../src/idempotency/resolve.js";
+import { createContentPortSpy } from "../helpers/content-port-spy.js";
 
 describe("resolveIdempotencyEnabled", () => {
 	it("defaults to false", () => {
@@ -146,29 +147,6 @@ describe("updateContent / publishContent Idempotency-Key header", () => {
 	});
 });
 
-function makeContent(overrides: Partial<ContentPort> = {}): ContentPort {
-	return {
-		listContent: vi.fn(async () => ({ items: [] })),
-		getContent: vi.fn(async ({ id }) => entryOk(id, "r0")),
-		updateContent: vi.fn(async ({ id, _rev }) => entryOk(id, `${_rev}-u`)),
-		publishContent: vi.fn(async ({ id, _rev }) => ({
-			...entryOk(id, `${_rev}-p`),
-			status: "published" as const,
-		})),
-		compareContent: vi.fn(async () => ({
-			hasChanges: false,
-			live: { status: "published" },
-			draft: null,
-			draftPending: false,
-		})),
-		listTranslations: vi.fn(async ({ id }) => ({
-			translationGroup: id,
-			translations: [{ id, locale: "en", slug: null, status: "published" }],
-		})),
-		...overrides,
-	};
-}
-
 const copyStep: BackfillStep = {
 	id: "copy-title",
 	collection: "posts",
@@ -191,7 +169,7 @@ describe("processEntry idempotency stub", () => {
 			...entryOk(id, `${_rev}-p`),
 			status: "published" as const,
 		}));
-		const content = makeContent({
+		const content = createContentPortSpy({
 			getContent,
 			updateContent: updateContentFn,
 			publishContent: publishContentFn,
@@ -241,7 +219,7 @@ describe("processEntry idempotency stub", () => {
 			...entryOk(id, `${_rev}-p`),
 			status: "published" as const,
 		}));
-		const content = makeContent({
+		const content = createContentPortSpy({
 			getContent,
 			updateContent: updateContentFn,
 			publishContent: publishContentFn,
@@ -274,7 +252,7 @@ describe("processEntry idempotency stub", () => {
 			...entryOk(id, `${_rev}-u`),
 			data: { old_title: "x", new_title: "x" },
 		}));
-		const content = makeContent({ getContent, updateContent: updateContentFn });
+		const content = createContentPortSpy({ getContent, updateContent: updateContentFn });
 		await processEntry(
 			copyStep,
 			"e1",
