@@ -20,6 +20,14 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 | **OpenApiContentPort** | Production ContentPort adapter over the typed OpenAPI `SchemaKitClient`. |
 | **MemoryContentPort** | In-memory ContentPort adapter for tests (seedable store, no HTTP). |
 
+## Schema op apply
+
+| Term | Meaning |
+|------|---------|
+| **OpBodyMapper** | Pure module that maps normalized MigrationOp payloads to schema REST bodies and decides live-vs-desired equivalence (`alreadyHeld`). No I/O. |
+| **IdempotentSchemaWriter** | Deep module that applies a MigrationOp over `SchemaKitClient` with GET-before-write / conflict-probe idempotency and optional Idempotency-Key headers. Callers still use `applyOp` (stable ApplySession port). |
+| **applyOp** | Thin stable entry used by ApplySession / PhaseRunner: `(op, client, idempotency?) → ApplyOpResult`. Implemented by IdempotentSchemaWriter. |
+
 ## Related (existing)
 
 | Term | Meaning |
