@@ -30,8 +30,14 @@ export type MemoryPluginSeed = {
 	now?: string;
 };
 
-function checkpointKey(migrationId: string, stepIndex: number): string {
+function legacyCheckpointKey(migrationId: string, stepIndex: number): string {
 	return `${migrationId}:${stepIndex}`;
+}
+
+/** Mirrors the plugin: scoped rows are keyed `env:<encoded env>:<legacy key>`. */
+function checkpointKey(migrationId: string, stepIndex: number, environment?: string): string {
+	const legacy = legacyCheckpointKey(migrationId, stepIndex);
+	return environment === undefined ? legacy : `env:${encodeURIComponent(environment)}:${legacy}`;
 }
 
 function cloneMigration(m: MigrationRecord): MigrationRecord {
@@ -63,10 +69,16 @@ function cloneLock(lock: LockRecord): LockRecord {
 export function createMemoryPluginClient(seed: MemoryPluginSeed = {}): PluginClient {
 	const now = seed.now ?? DEFAULT_NOW;
 	const migrations = (seed.migrations ?? []).map(cloneMigration);
+	// Seeded migrations stand in for legacy rows: they attribute unscoped (legacy) step and
+	// checkpoint rows to an environment, as in the plugin's ledger.
+	const legacyEnvById = new Map<string, string>();
+	for (const m of migrations) legacyEnvById.set(m.id, m.environment);
+	const ownsLegacyRow = (migrationId: string, environment: string): boolean =>
+		legacyEnvById.get(migrationId) === environment;
 	const steps = (seed.steps ?? []).map(cloneStep);
 	const checkpoints = new Map<string, BackfillCheckpointRecord>();
 	for (const c of seed.checkpoints ?? []) {
-		checkpoints.set(checkpointKey(c.migrationId, c.stepIndex), cloneCheckpoint(c));
+		checkpoints.set(legacyCheckpointKey(c.migrationId, c.stepIndex), cloneCheckpoint(c));
 	}
 	let lock: LockRecord | null =
 		seed.lock === undefined ? null : seed.lock === null ? null : cloneLock(seed.lock);
@@ -155,14 +167,24 @@ export function createMemoryPluginClient(seed: MemoryPluginSeed = {}): PluginCli
 			const rows = environment
 				? migrations.filter((m) => m.environment === environment)
 				: migrations;
+			const visibleSteps = steps.filter((s) => {
+				if (environment === undefined) return true;
+				return (s.environment ?? legacyEnvById.get(s.migrationId)) === environment;
+			});
 			return {
 				ok: true,
-				migrations: rows.map(cloneMigration).sort((a, b) => a.id.localeCompare(b.id)),
-				steps: steps
+				migrations: rows
+					.map(cloneMigration)
+					.sort((a, b) =>
+						a.id === b.id ? a.environment.localeCompare(b.environment) : a.id.localeCompare(b.id),
+					),
+				steps: visibleSteps
 					.map(cloneStep)
 					.sort((a, b) =>
 						a.migrationId === b.migrationId
-							? a.stepIndex - b.stepIndex
+							? a.stepIndex === b.stepIndex
+								? (a.environment ?? "").localeCompare(b.environment ?? "")
+								: a.stepIndex - b.stepIndex
 							: a.migrationId.localeCompare(b.migrationId),
 					),
 			};
@@ -182,7 +204,9 @@ export function createMemoryPluginClient(seed: MemoryPluginSeed = {}): PluginCli
 				...(input.approvedBy !== undefined ? { approvedBy: input.approvedBy } : {}),
 				...(input.backupRef !== undefined ? { backupRef: input.backupRef } : {}),
 			};
-			const idx = migrations.findIndex((m) => m.id === input.id);
+			const idx = migrations.findIndex(
+				(m) => m.id === input.id && m.environment === input.environment,
+			);
 			if (idx >= 0) migrations[idx] = migration;
 			else migrations.push(migration);
 			return { ok: true, migration: cloneMigration(migration) };
@@ -192,9 +216,16 @@ export function createMemoryPluginClient(seed: MemoryPluginSeed = {}): PluginCli
 			const fence = requireFence(input.fenceToken);
 			if (fence) return fence;
 
-			const idx = steps.findIndex(
-				(s) => s.migrationId === input.migrationId && s.stepIndex === input.stepIndex,
-			);
+			const { environment } = input;
+			const matches = (s: StepRecord, env: string | undefined): boolean =>
+				s.migrationId === input.migrationId &&
+				s.stepIndex === input.stepIndex &&
+				s.environment === env;
+			let idx = steps.findIndex((s) => matches(s, environment));
+			if (idx < 0 && environment !== undefined && ownsLegacyRow(input.migrationId, environment)) {
+				// Adopt the matching legacy (unscoped) row into this environment.
+				idx = steps.findIndex((s) => matches(s, undefined));
+			}
 			const prev = idx >= 0 ? steps[idx] : undefined;
 			const step: StepRecord = {
 				migrationId: input.migrationId,
@@ -203,33 +234,45 @@ export function createMemoryPluginClient(seed: MemoryPluginSeed = {}): PluginCli
 				attemptCount: (prev?.attemptCount ?? 0) + 1,
 				lastError: input.lastError ?? null,
 				updatedAt: now,
+				...(environment !== undefined ? { environment } : {}),
 			};
 			if (idx >= 0) steps[idx] = step;
 			else steps.push(step);
 			return { ok: true, step: cloneStep(step) };
 		},
 
-		async ledgerGetBackfillCheckpoint({ migrationId, stepIndex }) {
-			const hit = checkpoints.get(checkpointKey(migrationId, stepIndex));
+		async ledgerGetBackfillCheckpoint({ migrationId, stepIndex, environment }) {
+			let hit = checkpoints.get(checkpointKey(migrationId, stepIndex, environment));
+			if (!hit && environment !== undefined && ownsLegacyRow(migrationId, environment)) {
+				hit = checkpoints.get(checkpointKey(migrationId, stepIndex));
+			}
 			return {
 				ok: true,
 				checkpoint: hit ? cloneCheckpoint(hit) : null,
 			};
 		},
 
-		async ledgerPutBackfillCheckpoint({ fenceToken, checkpoint }) {
+		async ledgerPutBackfillCheckpoint({ fenceToken, checkpoint, environment }) {
 			const fence = requireFence(fenceToken);
 			if (fence) return fence;
 			const stored = cloneCheckpoint(checkpoint);
-			checkpoints.set(checkpointKey(checkpoint.migrationId, checkpoint.stepIndex), stored);
+			checkpoints.set(
+				checkpointKey(checkpoint.migrationId, checkpoint.stepIndex, environment),
+				stored,
+			);
+			if (environment !== undefined && ownsLegacyRow(checkpoint.migrationId, environment)) {
+				checkpoints.delete(checkpointKey(checkpoint.migrationId, checkpoint.stepIndex));
+			}
 			return { ok: true, checkpoint: cloneCheckpoint(stored) };
 		},
 
-		async ledgerClearBackfillCheckpoint({ fenceToken, migrationId, stepIndex }) {
+		async ledgerClearBackfillCheckpoint({ fenceToken, migrationId, stepIndex, environment }) {
 			const fence = requireFence(fenceToken);
 			if (fence) return fence;
-			const key = checkpointKey(migrationId, stepIndex);
-			const cleared = checkpoints.delete(key);
+			let cleared = checkpoints.delete(checkpointKey(migrationId, stepIndex, environment));
+			if (environment !== undefined && ownsLegacyRow(migrationId, environment)) {
+				cleared = checkpoints.delete(checkpointKey(migrationId, stepIndex)) || cleared;
+			}
 			return { ok: true, cleared };
 		},
 

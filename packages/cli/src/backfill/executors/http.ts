@@ -29,6 +29,7 @@ export class HttpBackfillRunner implements BackfillRunner {
 		for (const locale of ctx.locales) {
 			let cursor: string | undefined;
 			do {
+				await ctx.renewLock?.();
 				const page = await ctx.content.listContent({
 					collection: step.collection,
 					locale,
@@ -39,6 +40,7 @@ export class HttpBackfillRunner implements BackfillRunner {
 
 				for (const item of page.items) {
 					if (!item.id) continue;
+					await ctx.renewLock?.();
 					const outcome = await processEntry(step, item.id, locale, ctx, tryClaimGroup);
 					foldEntryOutcome(report, outcome);
 				}

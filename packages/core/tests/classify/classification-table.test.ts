@@ -211,7 +211,7 @@ describe("classification §5.4 + M0", () => {
 		["destructive deleteCollection", "deleteCollection", "destructive"],
 		["safe createRelation", "createRelation", "safe"],
 		["safe reorderFields", "reorderFields", "safe"],
-		["safe reorderCollections", "reorderCollections", "safe"],
+		["safe collection sortOrder (exact updateCollection)", "updateCollection", "safe"],
 	] as const)("%s", (_name, expectedOp, expectedClass) => {
 		if (expectedOp === "deleteCollection") {
 			const from = snap(
@@ -311,7 +311,21 @@ describe("classification §5.4 + M0", () => {
 			}),
 		);
 		const plan = planMigration(from, to);
-		expect(plan.ops).toEqual([expect.objectContaining({ op: expectedOp, class: expectedClass })]);
+		// Exact per-collection sortOrder; never reorderCollections (server renumbers 0..n-1).
+		expect(plan.ops).toEqual([
+			expect.objectContaining({
+				op: expectedOp,
+				class: expectedClass,
+				collectionSlug: "pages",
+				patch: { sortOrder: 1 },
+			}),
+			expect.objectContaining({
+				op: expectedOp,
+				class: expectedClass,
+				collectionSlug: "posts",
+				patch: { sortOrder: 0 },
+			}),
+		]);
 	});
 
 	it.each([

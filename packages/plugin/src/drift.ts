@@ -2,6 +2,7 @@ import type { PluginContext } from "emdash/plugin";
 import {
 	type LiveCollection,
 	liveSchemaToNormalized,
+	type NormalizedCollection,
 	type NormalizedSchema,
 	schemasEqualCanonical,
 } from "../../core/src/iso/index.js";
@@ -69,9 +70,56 @@ function collectionToLiveRecord(col: SchemaCollection): Record<string, unknown> 
 	};
 }
 
-export async function loadLiveComparable(
-	ctx: PluginContext,
-): Promise<RouteResult<{ normalized: NormalizedSchema; checksum: string }>> {
+/**
+ * Collection-level properties `ctx.schema` (CollectionSchemaInfo) does not expose.
+ * `liveSchemaToNormalized` fills these with defaults on the live side, so they carry no
+ * signal and must be dropped from BOTH sides before comparing. Every other
+ * NormalizedCollection key (and every NormalizedField key — FieldSchemaInfo exposes all of
+ * them) is observable. Typed so a renamed/removed key fails to compile.
+ */
+const UNOBSERVABLE_COLLECTION_KEYS = [
+	"icon",
+	"group",
+	"sortOrder",
+	"commentsEnabled",
+	"editLocking",
+	"admin",
+] as const satisfies ReadonlyArray<keyof NormalizedCollection>;
+
+type ObservableCollection = Omit<
+	NormalizedCollection,
+	(typeof UNOBSERVABLE_COLLECTION_KEYS)[number]
+>;
+
+function projectCollection(collection: NormalizedCollection): ObservableCollection {
+	const projected: Record<string, unknown> = { ...collection };
+	for (const key of UNOBSERVABLE_COLLECTION_KEYS) delete projected[key];
+	return projected as ObservableCollection;
+}
+
+/**
+ * Project onto what the plugin can observe: collections only (block types and relations are
+ * not on ctx.schema), minus collection props ctx.schema omits. Applied to live AND submitted.
+ */
+function projectObservable(schema: NormalizedSchema): NormalizedSchema {
+	return {
+		// Cast: unobservable keys are absent, so both sides serialize identically.
+		collections: schema.collections.map(projectCollection) as unknown as NormalizedCollection[],
+		blockTypes: [],
+		relations: [],
+	};
+}
+
+export async function loadLiveComparable(ctx: PluginContext): Promise<
+	RouteResult<{
+		/** Full live normalization (defaults filled for unobservable props). */
+		normalized: NormalizedSchema;
+		/** Observable projection used for comparison. */
+		observable: NormalizedSchema;
+		/** Checksum of the observable projection. */
+		checksum: string;
+	}>
+> {
 	if (!ctx.schema) {
 		return fail("SCHEMA_UNAVAILABLE", "schema:read capability required for drift");
 	}
@@ -80,8 +128,9 @@ export async function loadLiveComparable(
 	const normalized = liveSchemaToNormalized({
 		collections: collections.map(collectionToLiveRecord) as LiveCollection[],
 	});
-	const checksum = await checksumOfSchema(normalized);
-	return { ok: true, normalized, checksum };
+	const observable = projectObservable(normalized);
+	const checksum = await checksumOfSchema(observable);
+	return { ok: true, normalized, observable, checksum };
 }
 
 export async function reportDrift(
@@ -115,8 +164,9 @@ export async function reportDrift(
 				"snapshot must include a collections array (snapshot or normalized body)",
 			);
 		}
-		submittedChecksum = await checksumOfSchema(normalized);
-		equal = schemasEqualCanonical(live.normalized, normalized);
+		const submittedObservable = projectObservable(normalized);
+		submittedChecksum = await checksumOfSchema(submittedObservable);
+		equal = schemasEqualCanonical(live.observable, submittedObservable);
 	} else if (typeof input.checksum === "string") {
 		submittedChecksum = input.checksum;
 		equal = live.checksum === input.checksum;
@@ -131,7 +181,7 @@ export async function reportDrift(
 		scope: "collections",
 		details: {
 			liveCollectionSlugs: live.normalized.collections.map((c) => c.slug),
-			note: "M3 drift compares collections only; block types are not exposed on ctx.schema. Uses core/iso slice + WebCrypto checksum.",
+			note: "M3 drift compares collections only, over properties ctx.schema exposes (icon, group, collection sortOrder, admin, editLocking, commentsEnabled, block types and relations are ignored on both sides). Checksums are over that projection. Uses core/iso slice + WebCrypto checksum.",
 		},
 	};
 }

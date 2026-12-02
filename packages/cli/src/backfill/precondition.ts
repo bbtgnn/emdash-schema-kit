@@ -15,6 +15,8 @@ export type PreconditionContentClient = ListContentClient & {
 export type PreconditionCtx = {
 	locales: string[];
 	content: PreconditionContentClient;
+	/** Optional throttled lock-renewal heartbeat for long-running precondition scans. */
+	renewLock?: () => Promise<void>;
 };
 
 export type PreconditionResult =
@@ -35,6 +37,7 @@ async function collectEntries(ctx: PreconditionCtx, collection: string): Promise
 	for (const locale of ctx.locales) {
 		let cursor: string | undefined;
 		do {
+			await ctx.renewLock?.();
 			const page: ListContentPage = await ctx.content.listContent({
 				collection,
 				locale,
@@ -44,6 +47,7 @@ async function collectEntries(ctx: PreconditionCtx, collection: string): Promise
 			} satisfies ListContentParams);
 			for (const item of page.items) {
 				if (!item.id) continue;
+				await ctx.renewLock?.();
 				let translationGroup = item.id;
 				if (ctx.content.getContent) {
 					try {

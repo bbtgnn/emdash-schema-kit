@@ -27,6 +27,30 @@ describe("diffSnapshots", () => {
 		expect(diffSnapshots(a, a).changes).toEqual([]);
 	});
 
+	it("ignores validation key order when another change is present", () => {
+		const posts = (validation: Record<string, unknown>, label: string) =>
+			defineCollection({
+				slug: "posts",
+				label,
+				fields: [
+					defineField({ slug: "title", label: "Title", type: "string" }),
+					defineField({ slug: "related", label: "Related", type: "reference", validation }),
+				],
+			});
+		const from = snap(
+			defineSchema({
+				collections: [posts({ multiple: true, targetCollection: "posts" }, "Posts")],
+			}),
+		);
+		const to = snap(
+			defineSchema({
+				collections: [posts({ targetCollection: "posts", multiple: true }, "Articles")],
+			}),
+		);
+		const changes = diffSnapshots(from, to).changes;
+		expect(changes.map((c) => c.kind)).toEqual(["collectionUpdated"]);
+	});
+
 	it("detects createCollection from empty", () => {
 		const from = emptySnapshot();
 		const to = snap(

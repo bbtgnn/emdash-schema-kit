@@ -9,7 +9,7 @@ export type ExpandPrereqMigration = Pick<
 	"id" | "ops" | "deferredContract" | "expandsFrom"
 >;
 
-function noteMatchesDelete(note: DeferredContractNote, op: MigrationOp): boolean {
+export function noteMatchesDelete(note: DeferredContractNote, op: MigrationOp): boolean {
 	if (op.op === "deleteField") {
 		return (
 			note.kind === "field" &&
@@ -100,4 +100,41 @@ export function resolveExpandPrerequisites(
 		return "n/a";
 	}
 	return found;
+}
+
+export type OutstandingDeferredContract = {
+	/** Id of the expand migration that recorded the note. */
+	migrationId: string;
+	note: DeferredContractNote;
+};
+
+/**
+ * Deferred contracts no later migration has fulfilled: the note's expand migration is listed in a
+ * later migration's `expandsFrom` AND that migration deletes the noted field/collection.
+ * `migrations` must be in id order.
+ */
+export function findOutstandingDeferredContracts(
+	migrations: ExpandPrereqMigration[],
+): OutstandingDeferredContract[] {
+	const outstanding: OutstandingDeferredContract[] = [];
+	migrations.forEach((expand, index) => {
+		for (const note of expand.deferredContract ?? []) {
+			const contracted = migrations
+				.slice(index + 1)
+				.some(
+					(later) =>
+						later.expandsFrom?.includes(expand.id) === true &&
+						later.ops.some((op) => noteMatchesDelete(note, op)),
+				);
+			if (!contracted) outstanding.push({ migrationId: expand.id, note });
+		}
+	});
+	return outstanding;
+}
+
+/** Human-readable label, e.g. `posts.old_name` (field) or `old_collection` (collection). */
+export function describeDeferredTarget(note: DeferredContractNote): string {
+	return note.kind === "field" && note.target.collection !== undefined
+		? `${note.target.collection}.${note.target.slug}`
+		: note.target.slug;
 }

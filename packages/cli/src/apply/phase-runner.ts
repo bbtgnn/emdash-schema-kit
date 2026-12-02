@@ -4,6 +4,7 @@ import type { MigrationDocument, MigrationOp } from "@bbtgnn/emdash-schema-kit-c
 import { createBackfillRunner } from "../backfill/executors/create.js";
 import { createPluginBackfillCheckpointStore } from "../backfill/plugin-checkpoint-store.js";
 import { assertDataPrecondition as defaultAssertDataPrecondition } from "../backfill/precondition.js";
+import { coalesceRenew } from "../backfill/renew-lock.js";
 import type { BackfillCtx } from "../backfill/types.js";
 import { resolveIdempotencyEnabled } from "../idempotency/resolve.js";
 import type { PluginClient } from "../plugin/plugin-client.js";
@@ -93,6 +94,7 @@ async function failAfterStepError(args: StepLedgerFailArgs): Promise<ApplyResult
 	const { plugin, fenceToken, migration, environment, stepIndex, lastError, failMessage } = args;
 	await plugin.ledgerRecordStep({
 		fenceToken,
+		environment,
 		migrationId: migration.id,
 		stepIndex,
 		status: "failed",
@@ -121,7 +123,8 @@ export async function runPhases(
 	migration: MigrationDocument,
 	ctx: PhaseSessionCtx,
 ): Promise<ApplyResult | null> {
-	const { fenceToken, options, doneSteps, messages, ports, hooks, renewLock } = ctx;
+	const { fenceToken, options, doneSteps, messages, ports, hooks } = ctx;
+	const renewLock = coalesceRenew(ctx.renewLock);
 	const { plugin, client, content, applyOp } = ports;
 	const environment = options.environment;
 	const locales = options.locales ?? [];
@@ -145,12 +148,13 @@ export async function runPhases(
 		});
 	const checkpointStore =
 		backfillMode === "batched"
-			? createPluginBackfillCheckpointStore(plugin, fenceToken)
+			? createPluginBackfillCheckpointStore(plugin, fenceToken, environment)
 			: undefined;
 	const backfillCtxBase: BackfillCtx = {
 		locales,
 		content,
 		idempotencyEnabled,
+		renewLock,
 		...(loadCustomModule !== undefined ? { loadCustomModule } : {}),
 		...(hooks.sleep !== undefined ? { sleep: hooks.sleep } : {}),
 		...(options.backfillPageSize !== undefined ? { pageSize: options.backfillPageSize } : {}),
@@ -187,6 +191,7 @@ export async function runPhases(
 			if (op.op === "createRelation") {
 				const skipped = await plugin.ledgerRecordStep({
 					fenceToken,
+					environment,
 					migrationId: migration.id,
 					stepIndex: i,
 					status: "skipped",
@@ -206,6 +211,7 @@ export async function runPhases(
 			});
 			const recorded = await plugin.ledgerRecordStep({
 				fenceToken,
+				environment,
 				migrationId: migration.id,
 				stepIndex: i,
 				status: "applied",
@@ -254,9 +260,8 @@ export async function runPhases(
 			continue;
 		}
 
-		await renewLock();
-
 		try {
+			await renewLock();
 			const backfillCtx: BackfillCtx = {
 				...backfillCtxBase,
 				checkpointKey: {
@@ -281,8 +286,10 @@ export async function runPhases(
 				});
 			}
 
+			await renewLock();
 			const recorded = await plugin.ledgerRecordStep({
 				fenceToken,
+				environment,
 				migrationId: migration.id,
 				stepIndex: backfillStepIndex,
 				status: "applied",
@@ -307,16 +314,34 @@ export async function runPhases(
 
 	const dataPreconditions = migration.dataPreconditions ?? [];
 	for (const pre of dataPreconditions) {
-		await renewLock();
-		const preResult = await assertPrecondition(pre, {
-			locales,
-			content: {
-				listContent: (params) => content.listContent(params),
-				getContent: (params) => content.getContent(params),
-			},
-		});
-		if (!preResult.ok) {
-			const lastError = preResult.message;
+		try {
+			await renewLock();
+			const preResult = await assertPrecondition(pre, {
+				locales,
+				content: {
+					listContent: (params) => content.listContent(params),
+					getContent: (params) => content.getContent(params),
+				},
+				renewLock,
+			});
+			if (!preResult.ok) {
+				const lastError = preResult.message;
+				await plugin.ledgerRecordMigration({
+					fenceToken,
+					id: migration.id,
+					checksum: migration.checksum,
+					status: "failed",
+					environment,
+					lastError,
+				});
+				return fail(
+					"apply",
+					`Migration ${migration.id} data precondition ${pre.id} failed: ${lastError}`,
+					1,
+				);
+			}
+		} catch (err) {
+			const lastError = err instanceof Error ? err.message : String(err);
 			await plugin.ledgerRecordMigration({
 				fenceToken,
 				id: migration.id,

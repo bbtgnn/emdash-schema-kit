@@ -2,8 +2,10 @@ import {
 	applyOpsToSnapshot,
 	checksumMigrationBody,
 	checksumOfCanonicalJson,
+	diffSnapshots,
 	emitSeed,
 	emptySnapshot,
+	formatDriftDiff,
 	type MigrationBody,
 	type MigrationDocument,
 	type SeedExtras,
@@ -13,18 +15,30 @@ import {
 	snapshotBody,
 	snapshotsEquivalent,
 } from "@bbtgnn/emdash-schema-kit-core";
+import {
+	describeDeferredTarget,
+	findOutstandingDeferredContracts,
+	type OutstandingDeferredContract,
+} from "../apply/expand-prereq.js";
 
 /**
  * Observable outcome of LocalKitIntegrity assess (and of the thin check --local facade).
  */
-export type CheckLocalResult = { ok: true } | { ok: false; errors: string[] };
+export type CheckLocalResult =
+	| { ok: true; notices?: string[] }
+	| { ok: false; errors: string[]; notices?: string[] };
 
 /**
  * Loaded kit materials for integrity assessment. FS (or fixtures) supply this;
- * {@link assessLocalKitIntegrity} owns checksum / chain / replay / seed rules.
+ * {@link assessLocalKitIntegrity} owns definitions / checksum / chain / replay / seed rules.
  */
 export type LocalKitState = {
 	readonly committed: SnapshotDocument | null;
+	/**
+	 * Snapshot built from `schema/index.ts`, or a load/validation failure.
+	 * Assess checks definitions ↔ committed snapshot parity and surfaces load/validation errors.
+	 */
+	readonly definitions: { ok: true; snapshot: SnapshotDocument } | { ok: false; error: string };
 	/** Migration documents in id order (same order as on-disk listing). */
 	readonly migrations: readonly MigrationDocument[];
 	readonly seedExtras: SeedExtras;
@@ -35,17 +49,79 @@ export type LocalKitState = {
 	readonly seed: { ok: true; value: unknown } | { ok: false; error: string };
 };
 
+const DEFINITIONS_DRIFT_MESSAGE =
+	"schema/index.ts has changes not captured in a migration; run `schema-kit generate`";
+
+/**
+ * Project the committed snapshot as definitions would declare it mid expand/contract window:
+ * drop fields/collections whose deferredContract is still outstanding (live keeps them until the
+ * contract migration, definitions already omit them). Returns the projection plus the contracts
+ * that were actually present (and therefore pending).
+ */
+function projectOutstandingContracts(
+	committed: SnapshotDocument,
+	outstanding: OutstandingDeferredContract[],
+): { projected: SnapshotDocument; pending: OutstandingDeferredContract[] } {
+	const pending: OutstandingDeferredContract[] = [];
+	let collections = committed.collections;
+	for (const entry of outstanding) {
+		const { note } = entry;
+		let present = false;
+		if (note.kind === "collection") {
+			present = collections.some((c) => c.slug === note.target.slug);
+			collections = collections.filter((c) => c.slug !== note.target.slug);
+		} else {
+			collections = collections.map((c) => {
+				if (note.target.collection !== undefined && c.slug !== note.target.collection) return c;
+				if (!c.fields.some((f) => f.slug === note.target.slug)) return c;
+				present = true;
+				return { ...c, fields: c.fields.filter((f) => f.slug !== note.target.slug) };
+			});
+		}
+		if (present) pending.push(entry);
+	}
+	return { projected: { ...committed, collections }, pending };
+}
+
 /**
  * Deep local kit integrity: callers learn `assessLocalKitIntegrity(kitState) → CheckLocalResult`.
- * Owns migration body checksums, fromSnapshot/toSnapshot chain, empty→tip replay vs committed
- * snapshot, and emitSeed parity. No I/O — FS load stays an edge adapter.
+ * Owns definitions ↔ committed snapshot parity, migration body checksums, fromSnapshot/toSnapshot
+ * chain, empty→tip replay vs committed snapshot, and emitSeed parity. No I/O — FS load stays an
+ * edge adapter.
  */
 export function assessLocalKitIntegrity(kitState: LocalKitState): CheckLocalResult {
 	const errors: string[] = [];
+	const notices: string[] = [];
 	const { committed, migrations } = kitState;
 
 	if (!committed) {
+		if (!kitState.definitions.ok) {
+			return {
+				ok: false,
+				errors: [kitState.definitions.error, "Missing committed schema/snapshot.json"],
+			};
+		}
 		return { ok: false, errors: ["Missing committed schema/snapshot.json"] };
+	}
+
+	if (!kitState.definitions.ok) {
+		errors.push(kitState.definitions.error);
+	} else {
+		// Between expand and contract the committed snapshot still holds the old field (live has it)
+		// while definitions correctly omit it; compare against the committed snapshot minus those.
+		const { projected, pending } = projectOutstandingContracts(
+			committed,
+			findOutstandingDeferredContracts([...migrations]),
+		);
+		for (const { migrationId, note } of pending) {
+			notices.push(`pending contract: ${describeDeferredTarget(note)} (from ${migrationId})`);
+		}
+		if (
+			!schemasEqualCanonical(snapshotBody(projected), snapshotBody(kitState.definitions.snapshot))
+		) {
+			const { changes } = diffSnapshots(projected, kitState.definitions.snapshot);
+			errors.push(DEFINITIONS_DRIFT_MESSAGE, ...formatDriftDiff(changes));
+		}
 	}
 
 	const empty = emptySnapshot();
@@ -98,8 +174,9 @@ export function assessLocalKitIntegrity(kitState: LocalKitState): CheckLocalResu
 		}
 	}
 
+	const withNotices = notices.length > 0 ? { notices } : {};
 	if (errors.length > 0) {
-		return { ok: false, errors };
+		return { ok: false, errors, ...withNotices };
 	}
-	return { ok: true };
+	return { ok: true, ...withNotices };
 }

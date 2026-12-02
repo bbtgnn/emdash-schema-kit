@@ -18,8 +18,10 @@ pnpm add @bbtgnn/emdash-schema-kit
 
 ```ts
 import { buildFromDefinitions } from "@bbtgnn/emdash-schema-kit";
-import schemaKit from "@bbtgnn/emdash-schema-kit/plugin";
+import schemaKit, { schemaKitPlugin } from "@bbtgnn/emdash-schema-kit/plugin";
 ```
+
+`schemaKit` is the sandboxed descriptor; `schemaKitPlugin()` is the trusted in-process one (see [section 4](#register-the-plugin-pick-one-mode)).
 
 ```bash
 pnpm exec schema-kit --help
@@ -68,7 +70,7 @@ export EMDASH_TOKEN="$(cat examples/site/.emdash-token)"   # from repo root
 
 More detail: [`examples/site/README.md`](../examples/site/README.md).
 
-Confirm the plugin is loaded: `astro.config.mjs` already passes `sandboxed: [schemaKit]` from `@bbtgnn/emdash-schema-kit-plugin`.
+Confirm the plugin is loaded: `astro.config.mjs` already passes `sandboxed: [schemaKit]` from `@bbtgnn/emdash-schema-kit-plugin`. To run trusted instead (e.g. Cloudflare Free), see [Register the plugin](#register-the-plugin-pick-one-mode).
 
 ---
 
@@ -152,17 +154,46 @@ From npm (consumer apps) — prefer the umbrella:
 pnpm add @bbtgnn/emdash-schema-kit
 ```
 
-Wire the plugin into EmDash (example already does this):
+### Register the plugin (pick one mode)
+
+The plugin id is always `schema-kit`. Register it in **exactly one** of `sandboxed` or `plugins`, never both. Both modes use the same handlers, storage collections, KV keys and routes, so the CLI works unchanged and a site can switch modes without losing its ledger or lock.
+
+**Sandboxed (default; example site uses this).** Runs in an isolate; needs a sandbox runner (`@emdash-cms/sandbox-workerd` on Node, `worker_loaders` binding `LOADER` on Cloudflare, which requires the Workers **Paid** plan). On Cloudflare, sandboxed routes are capped at 50 ms CPU and 30 bridge subrequests per invocation, which large ledgers can exceed.
 
 ```ts
-import schemaKit from "@bbtgnn/emdash-schema-kit-plugin";
+import schemaKit from "@bbtgnn/emdash-schema-kit/plugin";
 import emdash from "emdash/astro";
 
 emdash({
-  // … database, storage, sandboxRunner …
+  // … database, storage …
+  sandboxRunner: "@emdash-cms/sandbox-workerd/sandbox", // or the Cloudflare runner
   sandboxed: [schemaKit],
 });
 ```
+
+**Trusted, in-process.** No sandbox runner or `worker_loaders` binding; works on Node dev and on Cloudflare **Free**.
+
+```ts
+import { schemaKitPlugin } from "@bbtgnn/emdash-schema-kit/plugin";
+import emdash from "emdash/astro";
+
+emdash({
+  // … database, storage …
+  plugins: [schemaKitPlugin()],
+});
+```
+
+Using the standalone package instead of the umbrella: `import schemaKit from "@bbtgnn/emdash-schema-kit-plugin"` for sandboxed, and `import { schemaKitPlugin } from "@bbtgnn/emdash-schema-kit-plugin/trusted"` for trusted.
+
+| | Sandboxed | Trusted |
+|---|---|---|
+| Needs sandbox runner / `LOADER` (Workers Paid) | yes | no |
+| Isolation | isolate; capabilities enforced at the bridge | **none** — runs with the site's full worker privileges |
+| Cloudflare route limits | 50 ms CPU, 30 bridge subrequests | the worker's normal plan limits |
+| Capabilities (`schema:read`) | enforced | still enforced by EmDash's context factory |
+| Admin dashboard widget | yes | yes |
+
+Choose **sandboxed** when you can (Node with workerd, or Cloudflare Paid). Choose **trusted** on Cloudflare Free, or when sandbox limits break large ledgers. Trusted means you are trusting this package's code in your worker; pin the version and review upgrades. The Free plan has its own CPU and subrequest limits, so verify `schema-kit migrate`/`check` on a realistic ledger.
 
 ---
 
@@ -174,7 +205,7 @@ From the **repo root** (or any cwd), with `EMDASH_URL` / `EMDASH_TOKEN` set:
 # First snapshot + migration from empty → your definitions
 pnpm schema-kit generate --name init_posts --root <kit-root>
 
-# Local consistency (defs ↔ snapshot ↔ migration chain ↔ seed)
+# Local consistency (schema/index.ts ↔ snapshot ↔ migration chain ↔ seed)
 pnpm schema-kit check --local --root <kit-root>
 
 # Preview pending ops / impact (read-only)

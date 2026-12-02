@@ -1,7 +1,15 @@
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { MigrationDocument, SeedExtras } from "@bbtgnn/emdash-schema-kit-core";
+import { loadSnapshotFromDefinitions } from "../fs/load-definitions.js";
 import { resolvePaths } from "../fs/paths.js";
-import { listMigrationIds, readMigration, readSeedExtras, readSnapshot } from "../fs/read-write.js";
+import {
+	listMigrationIds,
+	pathExists,
+	readMigration,
+	readSeedExtras,
+	readSnapshot,
+} from "../fs/read-write.js";
 import {
 	assessLocalKitIntegrity,
 	type CheckLocalResult,
@@ -18,6 +26,26 @@ export { assessLocalKitIntegrity } from "./local-kit-integrity.js";
 export async function loadLocalKitState(root: string): Promise<LocalKitState> {
 	const paths = resolvePaths(root);
 	const committed = await readSnapshot(paths);
+
+	let definitions: LocalKitState["definitions"];
+	const definitionsPath = join(paths.schemaDir, "index.ts");
+	if (!(await pathExists(definitionsPath))) {
+		definitions = {
+			ok: false,
+			error: `Missing schema/index.ts (expected ${definitionsPath})`,
+		};
+	} else {
+		try {
+			const snapshot = await loadSnapshotFromDefinitions(root);
+			definitions = { ok: true, snapshot };
+		} catch (err) {
+			definitions = {
+				ok: false,
+				error: `Failed to load schema/index.ts: ${err instanceof Error ? err.message : String(err)}`,
+			};
+		}
+	}
+
 	const ids = await listMigrationIds(paths);
 	const migrations: MigrationDocument[] = [];
 	for (const id of ids) {
@@ -34,7 +62,7 @@ export async function loadLocalKitState(root: string): Promise<LocalKitState> {
 		seed = { ok: false, error: err instanceof Error ? err.message : String(err) };
 	}
 
-	return { committed, migrations, seedExtras, seed };
+	return { committed, definitions, migrations, seedExtras, seed };
 }
 
 /**

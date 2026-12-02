@@ -38,6 +38,8 @@ export type StepRecord = {
 	attemptCount: number;
 	lastError: string | null;
 	updatedAt: string;
+	/** Present on environment-scoped rows; absent on legacy rows. */
+	environment?: string;
 };
 
 export type BackfillCheckpointRecord = {
@@ -107,19 +109,24 @@ export type PluginClient = {
 		stepIndex: number;
 		status: "applied" | "failed" | "skipped";
 		lastError?: string | null;
+		/** Scopes the row to an environment (omit for legacy unscoped behaviour). */
+		environment?: string;
 	}): Promise<PluginResult<{ step: StepRecord }>>;
 	ledgerGetBackfillCheckpoint(input: {
 		migrationId: string;
 		stepIndex: number;
+		environment?: string;
 	}): Promise<PluginResult<{ checkpoint: BackfillCheckpointRecord | null }>>;
 	ledgerPutBackfillCheckpoint(input: {
 		fenceToken: number;
 		checkpoint: BackfillCheckpointRecord;
+		environment?: string;
 	}): Promise<PluginResult<{ checkpoint: BackfillCheckpointRecord }>>;
 	ledgerClearBackfillCheckpoint(input: {
 		fenceToken: number;
 		migrationId: string;
 		stepIndex: number;
+		environment?: string;
 	}): Promise<PluginResult<{ cleared: boolean }>>;
 	drift(input: { snapshot?: unknown; checksum?: string }): Promise<
 		PluginResult<{

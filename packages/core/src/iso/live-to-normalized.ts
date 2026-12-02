@@ -58,7 +58,65 @@ function nullableNumber(value: unknown): number | null {
 	return typeof value === "number" ? value : null;
 }
 
-function mapField(live: LiveField, options?: { defaultTranslatable?: boolean }): NormalizedField {
+/** Mirrors EmDash `createFieldRelation`: `${collection}_${field}` capped at 63 chars. */
+const RELATION_SLUG_MAX = 63;
+const RELATION_SLUG_MAX_ATTEMPTS = 5;
+
+function autoRelationSlugs(collectionSlug: string, fieldSlug: string): Set<string> {
+	const base = `${collectionSlug}_${fieldSlug}`.slice(0, RELATION_SLUG_MAX);
+	const slugs = new Set<string>([base]);
+	for (let attempt = 1; attempt < RELATION_SLUG_MAX_ATTEMPTS; attempt++) {
+		const suffix = `_${attempt + 1}`;
+		slugs.add(`${base.slice(0, RELATION_SLUG_MAX - suffix.length)}${suffix}`);
+	}
+	return slugs;
+}
+
+/**
+ * EmDash 1.6 `POST .../fields` for a reference field with `targetCollection`
+ * creates a relation behind the scenes and stores `relation` (auto-named
+ * `${collection}_${field}`, `_2`..`_5` on collision), `relationSide: "parent"`
+ * next to the author's `targetCollection`. A field bound to a user relation
+ * gets `relation` + resolved `relationSide` + a derived `targetCollection`
+ * (the other end). Map both back to the shape the definition normalizes to:
+ *
+ * - (a) auto-generated relation → `{ targetCollection, multiple }`
+ * - (b) named relation → `{ relation, relationSide }` (derived target dropped)
+ */
+function mapReferenceValidation(
+	collectionSlug: string,
+	fieldSlug: string,
+	validation: Record<string, unknown>,
+): Record<string, unknown> {
+	const { relation, relationSide, targetCollection, ...rest } = validation;
+	const hasRelation = typeof relation === "string" && relation.length > 0;
+	const hasTarget = typeof targetCollection === "string";
+
+	if (!hasRelation) {
+		return validation;
+	}
+
+	const autoNamed =
+		hasTarget &&
+		(relationSide === undefined || relationSide === "parent") &&
+		autoRelationSlugs(collectionSlug, fieldSlug).has(relation);
+	if (autoNamed) {
+		return {
+			...rest,
+			targetCollection,
+			multiple: rest.multiple === undefined ? false : rest.multiple,
+		};
+	}
+
+	const bound: Record<string, unknown> = { ...rest, relation };
+	if (relationSide !== undefined) bound.relationSide = relationSide;
+	return bound;
+}
+
+function mapField(
+	live: LiveField,
+	options?: { defaultTranslatable?: boolean; collectionSlug?: string },
+): NormalizedField {
 	const sortOrder = typeof live.sortOrder === "number" ? live.sortOrder : 0;
 	const defaultTranslatable = options?.defaultTranslatable ?? true;
 	return {
@@ -73,16 +131,29 @@ function mapField(live: LiveField, options?: { defaultTranslatable?: boolean }):
 			live.translatable === undefined ? defaultTranslatable : Boolean(live.translatable),
 		sortOrder,
 		defaultValue: live.defaultValue === undefined ? null : live.defaultValue,
-		validation:
-			live.validation === undefined || live.validation === null
-				? null
-				: (live.validation as NormalizedField["validation"]),
+		validation: mapValidation(live, options?.collectionSlug),
 		options:
 			live.options === undefined || live.options === null
 				? null
 				: (live.options as NormalizedField["options"]),
 		widget: nullableString(live.widget),
 	};
+}
+
+function mapValidation(live: LiveField, collectionSlug?: string): NormalizedField["validation"] {
+	if (live.validation === undefined || live.validation === null) return null;
+	if (
+		live.type === "reference" &&
+		collectionSlug !== undefined &&
+		typeof live.validation === "object"
+	) {
+		return mapReferenceValidation(
+			collectionSlug,
+			live.slug,
+			live.validation as Record<string, unknown>,
+		);
+	}
+	return live.validation as NormalizedField["validation"];
 }
 
 function sortFields(fields: NormalizedField[]): NormalizedField[] {
@@ -105,7 +176,9 @@ function mapCommentsEnabled(live: LiveCollection): boolean | null {
 }
 
 function mapCollection(live: LiveCollection): NormalizedCollection {
-	const fields = Array.isArray(live.fields) ? live.fields.map((field) => mapField(field)) : [];
+	const fields = Array.isArray(live.fields)
+		? live.fields.map((field) => mapField(field, { collectionSlug: live.slug }))
+		: [];
 	return {
 		slug: live.slug,
 		label: live.label,

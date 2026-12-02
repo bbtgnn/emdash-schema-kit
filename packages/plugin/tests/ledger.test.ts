@@ -74,6 +74,38 @@ describe("ledger routes", () => {
 		});
 	});
 
+	it("keeps the same migration id separate across environments", async () => {
+		host = await createPluginTestHost();
+		const fenceToken = await acquireFence(host);
+
+		for (const [environment, checksum] of [
+			["staging", "aaa"],
+			["prod", "bbb"],
+		] as const) {
+			const recorded = await host.invokeRoute("ledger/record-migration", {
+				fenceToken,
+				id: "20260101_0001",
+				checksum,
+				status: "applied",
+				environment,
+			});
+			expect(recorded).toMatchObject({ ok: true, migration: { environment, checksum } });
+		}
+
+		const staging = await host.invokeRoute("ledger/get", { environment: "staging" });
+		expect(staging).toMatchObject({
+			ok: true,
+			migrations: [expect.objectContaining({ environment: "staging", checksum: "aaa" })],
+		});
+		const prod = await host.invokeRoute("ledger/get", { environment: "prod" });
+		expect(prod).toMatchObject({
+			ok: true,
+			migrations: [expect.objectContaining({ environment: "prod", checksum: "bbb" })],
+		});
+		const all = (await host.invokeRoute("ledger/get", {})) as { migrations: unknown[] };
+		expect(all.migrations).toHaveLength(2);
+	});
+
 	it("rejects ledger writes with a stale or missing fence", async () => {
 		host = await createPluginTestHost();
 

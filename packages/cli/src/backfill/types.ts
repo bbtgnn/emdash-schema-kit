@@ -80,6 +80,8 @@ export type CustomBackfillContext = {
 	collection: string;
 	step: BackfillStep;
 	report: BackfillReport;
+	/** Optional throttled lock-renewal heartbeat for long-running custom backfills. */
+	renewLock?: () => Promise<void>;
 };
 
 export type BackfillCtx = {
@@ -95,6 +97,11 @@ export type BackfillCtx = {
 	resolveBlockTypeCurrentVersion?: (slug: string) => Promise<number | null>;
 	/** Optional sleep for ENTRY_LOCKED backoff (injectable in tests). */
 	sleep?: (ms: number) => Promise<void>;
+	/**
+	 * Optional throttled lock-renewal heartbeat (apply phase-runner wires `renewLock`).
+	 * Runners invoke between pages/entries and abort promptly if renewal fails.
+	 */
+	renewLock?: () => Promise<void>;
 	/** Max conflict retries (default 5). */
 	maxRetries?: number;
 	/** Mid-step checkpoint store (batched resume). */

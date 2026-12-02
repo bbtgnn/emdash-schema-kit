@@ -223,6 +223,7 @@ async function updateWithRetry(
 				attempt += 1;
 				if (isEntryLocked(err)) {
 					await sleep(Math.min(1000 * attempt, 5000));
+					await ctx.renewLock?.();
 				}
 				try {
 					const fresh = await ctx.content.getContent({
@@ -379,6 +380,7 @@ export async function processEntry(
 		}
 	}
 
+	await ctx.renewLock?.();
 	const updated = await updateWithRetry(ctx, step, entryId, listLocale, entry._rev, patch);
 	outcome.conflictsRetried = updated.conflictsRetried;
 	if (!updated.ok) {

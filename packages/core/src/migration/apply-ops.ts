@@ -35,7 +35,8 @@ function applyOp(body: NormalizedSchema, op: MigrationOp): NormalizedSchema {
 				...body,
 				collections: body.collections.map((c) => ({
 					...c,
-					sortOrder: orderMap.get(c.slug) ?? c.sortOrder,
+					// Mirrors EmDash: collections left out of the reorder are cleared.
+					sortOrder: orderMap.get(c.slug) ?? null,
 				})),
 			};
 		}

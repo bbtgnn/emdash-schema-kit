@@ -44,6 +44,7 @@ export async function tryHandlesEnumeration(
 		collection: step.collection,
 		step,
 		report,
+		...(ctx.renewLock !== undefined ? { renewLock: ctx.renewLock } : {}),
 	});
 	return true;
 }

@@ -345,6 +345,8 @@ describe("ApplySession.apply", () => {
 					attemptCount: 1,
 					lastError: null,
 					updatedAt: "2026-01-01T00:00:00.000Z",
+					// Steps are environment-scoped: only this environment's steps count as done.
+					environment: "local",
 				},
 			],
 		});
@@ -374,6 +376,52 @@ describe("ApplySession.apply", () => {
 			const ledger = await readLedger(plugin);
 			expect(ledger.steps).toHaveLength(2);
 		}
+	});
+
+	it("does not treat another environment's applied steps as done", async () => {
+		const snapshot = postsSnapshot();
+		const mig = migrationDoc(
+			"20260101120000_add_posts",
+			[createCollectionOp(), createFieldOp()],
+			"sha256:empty",
+			snapshot.checksum,
+		);
+		const plugin = createMemoryPluginClient({
+			steps: [
+				{
+					migrationId: mig.id,
+					stepIndex: 0,
+					status: "applied",
+					attemptCount: 1,
+					lastError: null,
+					updatedAt: "2026-01-01T00:00:00.000Z",
+					environment: "staging",
+				},
+			],
+		});
+		const applyOp = vi.fn(async () => ({ alreadyHeld: false as const, wrote: true as const }));
+		const result = await applySession(
+			[mig],
+			snapshot,
+			{ environment: "local", locales: ["en"] },
+			{
+				plugin,
+				client: {} as never,
+				applyOp,
+				fetchLiveNormalized: vi
+					.fn()
+					.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
+					.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)),
+				randomUUID: () => "holder-r",
+			},
+		);
+
+		expect(result.ok).toBe(true);
+		expect(applyOp).toHaveBeenCalledTimes(2);
+		const staging = await plugin.ledgerGet({ environment: "staging" });
+		const local = await plugin.ledgerGet({ environment: "local" });
+		expect(staging.ok && staging.steps).toHaveLength(1);
+		expect(local.ok && local.steps.map((s) => s.environment)).toEqual(["local", "local"]);
 	});
 
 	it("exits locked when acquire fails", async () => {
