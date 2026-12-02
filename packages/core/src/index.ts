@@ -83,7 +83,6 @@ export type { BuildMigrationInput } from "./migration/build-migration.js";
 export { buildMigration } from "./migration/build-migration.js";
 export { checksumMigrationBody } from "./migration/checksum.js";
 export { emptySnapshot } from "./migration/empty-snapshot.js";
-export { serializeMigration } from "./migration/serialize.js";
 export { normalizeSchema } from "./normalize/normalize-schema.js";
 export { orderOps } from "./ops/order-ops.js";
 export type {
