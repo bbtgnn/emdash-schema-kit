@@ -5,8 +5,8 @@ import type { ApplyResult } from "../apply/types.js";
 import { resolveBackfillRunOptions } from "../backfill/resolve-options.js";
 import type { BackfillRunnerMode } from "../backfill/types.js";
 import { openRemoteEnv } from "../env/remote-env-context.js";
-import { resolveStagingAuth } from "../env/resolve-auth.js";
-import { createPluginClient, type MigrationRecord } from "../plugin/plugin-client.js";
+import type { MigrationRecord } from "../plugin/plugin-client.js";
+import { loadStagingLedger } from "./staging-ledger-loader.js";
 
 export type RunMigrateOptions = {
 	environment: string;
@@ -26,27 +26,9 @@ export type RunMigrateOptions = {
 
 export type MigrateResult = ApplyResult;
 
-async function fetchStagingLedger(
-	env: NodeJS.ProcessEnv,
-	stagingEnv: string,
-): Promise<MigrationRecord[] | null> {
-	const stagingAuth = resolveStagingAuth({ stagingEnv, env });
-	if (!stagingAuth) {
-		return null;
-	}
-	const stagingPlugin = createPluginClient({
-		baseUrl: stagingAuth.baseUrl,
-		token: stagingAuth.token,
-	});
-	const ledger = await stagingPlugin.ledgerGet({ environment: stagingAuth.environment });
-	if (!ledger.ok) {
-		return null;
-	}
-	return ledger.migrations;
-}
-
 /**
  * Facade: openRemoteEnv → ApplySession (staging + backfill stay here).
+ * Staging auth/plugin/ledger bootstrap sits behind {@link loadStagingLedger}.
  */
 export async function runMigrate(options: RunMigrateOptions): Promise<MigrateResult> {
 	const env = options.env ?? process.env;
@@ -72,7 +54,7 @@ export async function runMigrate(options: RunMigrateOptions): Promise<MigrateRes
 	const stagingEnv = options.stagingEnv?.trim() || "staging";
 	let stagingLedger: MigrationRecord[] | null | undefined;
 	if (isProductionEnvironment(ctx.auth.environment)) {
-		stagingLedger = await fetchStagingLedger(env, stagingEnv);
+		stagingLedger = await loadStagingLedger({ stagingEnv, env });
 	}
 
 	let backfillOpts: {

@@ -56,7 +56,8 @@ export type OpenRemoteEnvResult =
 
 /**
  * Open a remote environment handle: auth + local kit state + wired clients.
- * Staging auth, backfill flags, and session construction stay in command facades.
+ * Staging ledger bootstrap (`loadStagingLedger`), backfill flags, and session
+ * construction stay in migrate / command facades — not here.
  */
 export async function openRemoteEnv(
 	options: OpenRemoteEnvOptions,
