@@ -1,13 +1,4 @@
-import { fetchLiveNormalized } from "../apply/fetch-live.js";
-import { createSchemaKitClient } from "../client.js";
-import { resolveAuth } from "../env/resolve-auth.js";
-import { resolvePaths } from "../fs/paths.js";
-import { readSnapshot } from "../fs/read-write.js";
-import {
-	createMigrationInventory,
-	loadLocalMigrations,
-} from "../inventory/migration-inventory.js";
-import { createPluginClient } from "../plugin/plugin-client.js";
+import { openRemoteEnv } from "../env/remote-env-context.js";
 
 export type CheckEnvResult = { ok: true } | { ok: false; errors: string[] };
 
@@ -21,51 +12,42 @@ const DRIFT_HEADER = "Live schema does not equal committed schema/snapshot.json:
 
 /**
  * Read-only remote check: ledger checksums (P-07) + live schema ≡ snapshot.
+ * Facade: openRemoteEnv → loadInventory → drift.
  */
 export async function runCheckEnv(options: RunCheckEnvOptions): Promise<CheckEnvResult> {
-	const root = options.root ?? process.cwd();
 	const errors: string[] = [];
 
-	let auth: ReturnType<typeof resolveAuth>;
-	try {
-		auth = resolveAuth({
-			environment: options.environment,
-			...(options.env !== undefined ? { env: options.env } : {}),
-		});
-	} catch (err) {
-		return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
+	const opened = await openRemoteEnv({
+		environment: options.environment,
+		...(options.root !== undefined ? { root: options.root } : {}),
+		...(options.env !== undefined ? { env: options.env } : {}),
+	});
+	if (!opened.ok) {
+		return { ok: false, errors: [opened.message] };
 	}
 
-	const paths = resolvePaths(root);
-	const snapshot = await readSnapshot(paths);
-	if (!snapshot) {
-		return { ok: false, errors: ["Missing committed schema/snapshot.json"] };
+	const { ctx } = opened;
+	const loaded = await ctx.loadInventory();
+	if (!loaded.ok) {
+		return { ok: false, errors: [loaded.error] };
 	}
 
-	const migrations = await loadLocalMigrations(root);
-	const plugin = createPluginClient({ baseUrl: auth.baseUrl, token: auth.token });
-	const ledger = await plugin.ledgerGet({ environment: auth.environment });
-	if (!ledger.ok) {
-		return { ok: false, errors: [ledger.error.message] };
-	}
-
-	const inventory = createMigrationInventory(migrations, ledger.migrations);
+	const { inventory } = loaded;
 	if (!inventory.checksum.ok) {
 		errors.push(...inventory.checksum.errors);
 	}
 
 	try {
-		const client = createSchemaKitClient({ baseUrl: auth.baseUrl, token: auth.token });
-		const live = await fetchLiveNormalized(client);
-		const drift = inventory.assessDrift(live, snapshot);
+		const live = await ctx.fetchLiveNormalized();
+		const drift = inventory.assessDrift(live, ctx.snapshot);
 		if (!drift.ok) {
 			errors.push(DRIFT_HEADER, ...drift.lines);
 			// Plugin drift is collections-scoped secondary signal only — skip when CLI
 			// already listed named collection/field diffs to avoid duplicate spam.
 		} else {
-			const pluginDrift = await plugin.drift({
+			const pluginDrift = await ctx.plugin.drift({
 				snapshot: {
-					collections: snapshot.collections,
+					collections: ctx.snapshot.collections,
 					blockTypes: [],
 					relations: [],
 				},

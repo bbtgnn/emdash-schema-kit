@@ -1,16 +1,11 @@
 import { createApplySession } from "../apply/apply-engine.js";
-import { fetchLiveNormalized } from "../apply/fetch-live.js";
 import { applyOp } from "../apply/op-apply.js";
 import { isProductionEnvironment } from "../apply/staging-rehearsal.js";
 import type { ApplyResult } from "../apply/types.js";
 import { resolveBackfillRunOptions } from "../backfill/resolve-options.js";
 import type { BackfillRunnerMode } from "../backfill/types.js";
-import { createSchemaKitClient } from "../client.js";
-import { resolveAuth, resolveStagingAuth } from "../env/resolve-auth.js";
-import { resolveLocales } from "../env/resolve-locales.js";
-import { resolvePaths } from "../fs/paths.js";
-import { readSnapshot } from "../fs/read-write.js";
-import { loadLocalMigrations } from "../inventory/migration-inventory.js";
+import { openRemoteEnv } from "../env/remote-env-context.js";
+import { resolveStagingAuth } from "../env/resolve-auth.js";
 import { createPluginClient, type MigrationRecord } from "../plugin/plugin-client.js";
 
 export type RunMigrateOptions = {
@@ -51,37 +46,32 @@ async function fetchStagingLedger(
 }
 
 /**
- * Facade: resolve auth + local migrations → apply-engine.
+ * Facade: openRemoteEnv → ApplySession (staging + backfill stay here).
  */
 export async function runMigrate(options: RunMigrateOptions): Promise<MigrateResult> {
-	const root = options.root ?? process.cwd();
 	const env = options.env ?? process.env;
-	const auth = resolveAuth({
+
+	const opened = await openRemoteEnv({
 		environment: options.environment,
+		...(options.root !== undefined ? { root: options.root } : {}),
 		env,
 	});
-	const paths = resolvePaths(root);
-	const snapshot = await readSnapshot(paths);
-	if (!snapshot) {
+	if (!opened.ok) {
 		return {
 			ok: false,
 			code: "usage",
-			message: "Missing committed schema/snapshot.json",
-			messages: ["Missing committed schema/snapshot.json"],
+			message: opened.message,
+			messages: [opened.message],
 			exitCode: 1,
 		};
 	}
 
-	const migrations = await loadLocalMigrations(root);
-	const client = createSchemaKitClient({ baseUrl: auth.baseUrl, token: auth.token });
-	const plugin = createPluginClient({ baseUrl: auth.baseUrl, token: auth.token });
-	const { locales } = await resolveLocales(root);
-
+	const { ctx } = opened;
 	const backupRef = options.backupRef?.trim() || env.BACKUP_REF?.trim() || undefined;
 
 	const stagingEnv = options.stagingEnv?.trim() || "staging";
 	let stagingLedger: MigrationRecord[] | null | undefined;
-	if (isProductionEnvironment(auth.environment)) {
+	if (isProductionEnvironment(ctx.auth.environment)) {
 		stagingLedger = await fetchStagingLedger(env, stagingEnv);
 	}
 
@@ -112,9 +102,9 @@ export async function runMigrate(options: RunMigrateOptions): Promise<MigrateRes
 
 	const session = createApplySession({
 		options: {
-			environment: auth.environment,
-			locales,
-			kitRoot: root,
+			environment: ctx.auth.environment,
+			locales: ctx.locales,
+			kitRoot: ctx.root,
 			backfillMode: backfillOpts.mode,
 			...(backfillOpts.concurrency !== undefined
 				? { backfillConcurrency: backfillOpts.concurrency }
@@ -126,12 +116,12 @@ export async function runMigrate(options: RunMigrateOptions): Promise<MigrateRes
 			...(backupRef !== undefined ? { backupRef } : {}),
 		},
 		ports: {
-			plugin,
-			client,
+			plugin: ctx.plugin,
+			client: ctx.client,
 			applyOp,
-			fetchLiveNormalized: () => fetchLiveNormalized(client),
+			fetchLiveNormalized: ctx.fetchLiveNormalized,
 			...(stagingLedger !== undefined ? { stagingLedger } : {}),
 		},
 	});
-	return session.apply(migrations, snapshot);
+	return session.apply(ctx.migrations, ctx.snapshot);
 }
