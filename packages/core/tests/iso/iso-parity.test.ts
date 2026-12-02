@@ -1,0 +1,63 @@
+import { createHash, webcrypto } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import {
+	comparableSnapshotBody,
+	liveSchemaToNormalized,
+	schemasEqualCanonical,
+	serializeCanonical,
+} from "../../src/iso/index.js";
+import { checksumOfCanonicalJson } from "../../src/snapshot/checksum.js";
+
+async function webCryptoChecksum(json: string): Promise<string> {
+	const bytes = new TextEncoder().encode(json);
+	const digest = await webcrypto.subtle.digest("SHA-256", bytes);
+	const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+	return `sha256:${hex}`;
+}
+
+describe("iso normalize + checksum adapters", () => {
+	const live = {
+		collections: [
+			{
+				slug: "posts",
+				label: "Posts",
+				hasSeo: true,
+				fields: [
+					{
+						slug: "title",
+						label: "Title",
+						type: "string",
+						required: true,
+						sortOrder: 0,
+					},
+				],
+			},
+		],
+	};
+
+	it("liveSchemaToNormalized strips hasSeo into supports", () => {
+		const normalized = liveSchemaToNormalized(live);
+		expect(normalized.collections[0]?.supports).toContain("seo");
+		expect(JSON.stringify(normalized)).not.toContain("hasSeo");
+	});
+
+	it("Node and WebCrypto checksum adapters agree on canonical body", async () => {
+		const normalized = liveSchemaToNormalized(live);
+		const json = serializeCanonical(comparableSnapshotBody(normalized));
+		const node = checksumOfCanonicalJson(json);
+		const web = await webCryptoChecksum(json);
+		expect(node).toBe(web);
+		expect(node).toBe(
+			`sha256:${createHash("sha256").update(json, "utf8").digest("hex")}`,
+		);
+	});
+
+	it("schemasEqualCanonical is order-insensitive for collections", () => {
+		const a = liveSchemaToNormalized(live);
+		const b = {
+			...a,
+			collections: [...a.collections].reverse(),
+		};
+		expect(schemasEqualCanonical(a, b)).toBe(true);
+	});
+});
