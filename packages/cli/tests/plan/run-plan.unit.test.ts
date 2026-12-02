@@ -5,8 +5,8 @@ import {
 	defineField,
 	defineSchema,
 	type MigrationDocument,
-	normalizeSchema,
 	type NormalizedSchema,
+	normalizeSchema,
 	type SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";

@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { schemasEqualCanonical } from "../../src/iso/snapshot-body.js";
 import { defineCollection } from "../../src/dsl/define-collection.js";
 import { defineField } from "../../src/dsl/define-field.js";
 import { defineSchema } from "../../src/dsl/define-schema.js";
 import type { LiveSchemaPayload } from "../../src/dsl/types.js";
 import { liveSchemaToNormalized } from "../../src/iso/live-to-normalized.js";
+import { schemasEqualCanonical } from "../../src/iso/snapshot-body.js";
 import { normalizeSchema } from "../../src/normalize/normalize-schema.js";
 
 const fixtureDir = dirname(fileURLToPath(import.meta.url));

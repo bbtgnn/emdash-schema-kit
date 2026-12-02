@@ -110,9 +110,9 @@ describe("assessLocalKitIntegrity", () => {
 		const result = assessLocalKitIntegrity({ ...kit, migrations: [broken] });
 		expect(result.ok).toBe(false);
 		if (!result.ok) {
-			expect(
-				result.errors.some((e) => e.includes("fromSnapshot must match empty snapshot")),
-			).toBe(true);
+			expect(result.errors.some((e) => e.includes("fromSnapshot must match empty snapshot"))).toBe(
+				true,
+			);
 		}
 	});
 

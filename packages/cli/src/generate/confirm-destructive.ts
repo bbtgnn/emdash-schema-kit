@@ -1,8 +1,5 @@
 import type { ClassifiedOp, MigrationApproval } from "@bbtgnn/emdash-schema-kit-core";
-import {
-	type ApprovalImpactMatchEntry,
-	bindDeletes,
-} from "../apply/approval-impact.js";
+import { type ApprovalImpactMatchEntry, bindDeletes } from "../apply/approval-impact.js";
 import type { DestructiveDeleteOp } from "../apply/impact-counter.js";
 
 export type ApprovedImpactInput = {
@@ -20,8 +17,7 @@ export type DestructiveConfirmResult =
 /** Flat CLI `--approved-impact` → ApprovalImpact match rows (infer op from field). */
 function toMatchEntries(impact: ApprovedImpactInput[]): ApprovalImpactMatchEntry[] {
 	return impact.map((entry) => {
-		const op =
-			entry.op ?? (entry.field !== undefined ? "deleteField" : "deleteCollection");
+		const op = entry.op ?? (entry.field !== undefined ? "deleteField" : "deleteCollection");
 		return {
 			...(entry.opIndex !== undefined ? { opIndex: entry.opIndex } : {}),
 			op,
@@ -97,9 +93,7 @@ export function validateDestructiveConfirmation(
 	if (!bound.ok) {
 		const { op, index } = bound.unbound;
 		const key =
-			op.op === "deleteField"
-				? `${op.collectionSlug}:${op.fieldSlug}`
-				: `${op.collectionSlug}:`;
+			op.op === "deleteField" ? `${op.collectionSlug}:${op.fieldSlug}` : `${op.collectionSlug}:`;
 		return {
 			ok: false,
 			error: `No approved impact entry for destructive op ${op.op} at ${key}`,

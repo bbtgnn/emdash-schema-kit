@@ -9,8 +9,7 @@ import type { ApplyOpIdempotencyContext } from "../idempotency/schema-mutate.js"
 import { type OpApplyContext, opHandlers } from "./op-write-handlers.js";
 import type { ApplyOpResult } from "./op-write-policy.js";
 
-export type { ApplyOpResult };
-export type { ApplyOpIdempotencyContext };
+export type { ApplyOpIdempotencyContext, ApplyOpResult };
 
 /**
  * Map a safe MigrationOp to OpenAPI REST with GET-before-write idempotency.

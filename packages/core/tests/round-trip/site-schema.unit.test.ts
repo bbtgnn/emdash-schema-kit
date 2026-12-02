@@ -3,11 +3,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { buildFromDefinitions } from "../../src/build-from-definitions.js";
-import { schemasEqualCanonical } from "../../src/iso/snapshot-body.js";
 import type { SeedExtras } from "../../src/dsl/types.js";
 import { liveSchemaToNormalized } from "../../src/iso/live-to-normalized.js";
-import { checksumOfCanonicalJson } from "../../src/snapshot/checksum.js";
 import { serializeCanonical } from "../../src/iso/serialize.js";
+import { schemasEqualCanonical } from "../../src/iso/snapshot-body.js";
+import { checksumOfCanonicalJson } from "../../src/snapshot/checksum.js";
 import { siteSchemaDefs } from "./fixtures/site-schema.js";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../../..");

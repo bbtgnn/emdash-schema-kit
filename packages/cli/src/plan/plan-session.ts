@@ -200,10 +200,7 @@ async function attachDestructiveImpacts(
 	return out;
 }
 
-function ledgerSummary(
-	ledger: MigrationRecord[],
-	gate: ChecksumGateResult,
-): PlanReport["ledger"] {
+function ledgerSummary(ledger: MigrationRecord[], gate: ChecksumGateResult): PlanReport["ledger"] {
 	return {
 		applied: ledger.filter((m) => m.status === "applied").length,
 		baselined: ledger.filter((m) => m.status === "baselined").length,
@@ -228,12 +225,7 @@ async function planWithSession(
 	let pending = summarizePending(inventory.pending);
 
 	if (pending.some((p) => p.destructive)) {
-		pending = await attachDestructiveImpacts(
-			pending,
-			migrations,
-			options.locales,
-			ports.content,
-		);
+		pending = await attachDestructiveImpacts(pending, migrations, options.locales, ports.content);
 	}
 
 	let driftOk = true;

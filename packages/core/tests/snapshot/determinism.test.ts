@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { defineCollection } from "../../src/dsl/define-collection.js";
 import { defineField } from "../../src/dsl/define-field.js";
 import { defineSchema } from "../../src/dsl/define-schema.js";
-import { normalizeSchema } from "../../src/normalize/normalize-schema.js";
 import { serializeCanonical } from "../../src/iso/serialize.js";
+import { normalizeSchema } from "../../src/normalize/normalize-schema.js";
 import { buildSnapshot } from "../../src/snapshot/build-snapshot.js";
 
 describe("snapshot determinism", () => {

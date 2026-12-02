@@ -5,10 +5,10 @@ import type { PluginClient, StepRecord } from "../plugin/plugin-client.js";
 import { shouldBaseline } from "./baseline.js";
 import {
 	type DestructiveGateDecision,
-	type P03CheckFailure,
 	runDestructiveGate as defaultRunDestructiveGate,
+	type P03CheckFailure,
 } from "./destructive-gate.js";
-import { phaseStepKey, type PhaseSessionCtx, runPhases } from "./phase-runner.js";
+import { type PhaseSessionCtx, phaseStepKey, runPhases } from "./phase-runner.js";
 import { isProductionEnvironment } from "./staging-rehearsal.js";
 import type {
 	ApplyEngineOptions,

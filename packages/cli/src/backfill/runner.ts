@@ -10,14 +10,6 @@ export {
 export { BatchedBackfillRunner } from "./executors/batched.js";
 export { createBackfillRunner } from "./executors/create.js";
 export { HttpBackfillRunner } from "./executors/http.js";
-export type {
-	BackfillRunner,
-	BackfillRunnerMode,
-	BackfillRunnerOptions,
-	BackfillReport,
-	BackfillCtx,
-	EntryOutcome,
-} from "./types.js";
 export {
 	createClaimGroup,
 	emptyReport,
@@ -25,3 +17,11 @@ export {
 	processEntry,
 	type TryClaimGroup,
 } from "./process-entry.js";
+export type {
+	BackfillCtx,
+	BackfillReport,
+	BackfillRunner,
+	BackfillRunnerMode,
+	BackfillRunnerOptions,
+	EntryOutcome,
+} from "./types.js";

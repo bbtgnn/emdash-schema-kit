@@ -50,9 +50,7 @@ describe("iso normalize + checksum adapters", () => {
 		const node = checksumOfCanonicalJson(json);
 		const web = await webCryptoChecksum(json);
 		expect(node).toBe(web);
-		expect(node).toBe(
-			`sha256:${createHash("sha256").update(json, "utf8").digest("hex")}`,
-		);
+		expect(node).toBe(`sha256:${createHash("sha256").update(json, "utf8").digest("hex")}`);
 	});
 
 	it("schemasEqualCanonical is order-insensitive for collections", () => {
@@ -68,9 +66,7 @@ describe("iso normalize + checksum adapters", () => {
 		const a = liveSchemaToNormalized(live);
 		const b = {
 			...a,
-			collections: a.collections.map((c) =>
-				c.slug === "posts" ? { ...c, label: "Articles" } : c,
-			),
+			collections: a.collections.map((c) => (c.slug === "posts" ? { ...c, label: "Articles" } : c)),
 		};
 		expect(schemasEqualCanonical(a, b)).toBe(false);
 	});

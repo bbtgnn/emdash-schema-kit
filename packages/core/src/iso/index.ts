@@ -12,8 +12,8 @@ export type {
 	NormalizedBlockType,
 	NormalizedCollection,
 	NormalizedField,
-	NormalizedSchema,
 	NormalizedRelation,
+	NormalizedSchema,
 } from "../dsl/types.js";
 
 export { omitNullAbsences } from "./emdash-absence.js";

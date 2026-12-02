@@ -2,9 +2,8 @@ import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { createBackfillRunner } from "../../src/backfill/runner.js";
 import type { BackfillCtx } from "../../src/backfill/types.js";
-import type { ContentEntry } from "../../src/content/port.js";
 import { ContentHttpError } from "../../src/content/http-error.js";
-import type { ListContentPage } from "../../src/content/port.js";
+import type { ContentEntry, ListContentPage } from "../../src/content/port.js";
 import { createContentPortSpy } from "../helpers/content-port-spy.js";
 
 function entry(
@@ -93,7 +92,12 @@ describe("BackfillRunner", () => {
 		const publishContent = vi.fn(async ({ id, _rev }: { id: string; _rev: string }) =>
 			entry({ id, data: {}, _rev: `${_rev}-p`, status: "published" }),
 		);
-		const content = createContentPortSpy({ listContent, getContent, updateContent, publishContent });
+		const content = createContentPortSpy({
+			listContent,
+			getContent,
+			updateContent,
+			publishContent,
+		});
 		await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(getContent).toHaveBeenCalledWith(
 			expect.objectContaining({ collection: "posts", id: "01DBID" }),
@@ -119,7 +123,12 @@ describe("BackfillRunner", () => {
 		const publishContent = vi.fn(async () =>
 			entry({ id: "1", data: {}, _rev: "rev-C", status: "published" }),
 		);
-		const content = createContentPortSpy({ listContent, getContent, updateContent, publishContent });
+		const content = createContentPortSpy({
+			listContent,
+			getContent,
+			updateContent,
+			publishContent,
+		});
 		await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(updateContent).toHaveBeenCalledWith(expect.objectContaining({ _rev: "rev-A" }));
 		expect(publishContent).toHaveBeenCalledWith(expect.objectContaining({ _rev: "rev-B" }));
@@ -326,7 +335,12 @@ describe("BackfillRunner", () => {
 			expect(params).not.toHaveProperty("overrideLock");
 			return entry({ id: "1", data: {}, _rev: "r3", status: "published" });
 		});
-		const content = createContentPortSpy({ listContent, getContent, updateContent, publishContent });
+		const content = createContentPortSpy({
+			listContent,
+			getContent,
+			updateContent,
+			publishContent,
+		});
 		await createBackfillRunner().run(copyStep, { locales: ["en"], content });
 		expect(updateContent).toHaveBeenCalled();
 		expect(publishContent).toHaveBeenCalled();

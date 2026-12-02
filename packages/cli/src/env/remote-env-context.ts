@@ -15,7 +15,7 @@ import {
 	type MigrationInventory,
 } from "../inventory/migration-inventory.js";
 import { createPluginClient, type PluginClient } from "../plugin/plugin-client.js";
-import { resolveAuth, type ResolvedAuth } from "./resolve-auth.js";
+import { type ResolvedAuth, resolveAuth } from "./resolve-auth.js";
 import { resolveLocales } from "./resolve-locales.js";
 
 export type OpenRemoteEnvOptions = {
@@ -59,9 +59,7 @@ export type OpenRemoteEnvResult =
  * Staging ledger bootstrap (`loadStagingLedger`), backfill flags, and session
  * construction stay in migrate / command facades — not here.
  */
-export async function openRemoteEnv(
-	options: OpenRemoteEnvOptions,
-): Promise<OpenRemoteEnvResult> {
+export async function openRemoteEnv(options: OpenRemoteEnvOptions): Promise<OpenRemoteEnvResult> {
 	const root = options.root ?? process.cwd();
 
 	let auth: ResolvedAuth;

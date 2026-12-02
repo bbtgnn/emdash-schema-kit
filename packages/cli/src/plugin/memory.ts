@@ -118,7 +118,10 @@ export function createMemoryPluginClient(seed: MemoryPluginSeed = {}): PluginCli
 			if (lock.holderId !== holderId || lock.fenceToken !== fenceToken) {
 				return {
 					ok: false,
-					error: { code: "STALE_FENCE", message: "Fence token or holder does not match current lock" },
+					error: {
+						code: "STALE_FENCE",
+						message: "Fence token or holder does not match current lock",
+					},
 				};
 			}
 			lock = { ...lock, expiresAt: DEFAULT_EXPIRES };
@@ -234,9 +237,7 @@ export function createMemoryPluginClient(seed: MemoryPluginSeed = {}): PluginCli
 			return {
 				ok: true,
 				equal: driftReply.equal,
-				...(driftReply.liveChecksum !== undefined
-					? { liveChecksum: driftReply.liveChecksum }
-					: {}),
+				...(driftReply.liveChecksum !== undefined ? { liveChecksum: driftReply.liveChecksum } : {}),
 				...(driftReply.submittedChecksum !== undefined
 					? { submittedChecksum: driftReply.submittedChecksum }
 					: {}),

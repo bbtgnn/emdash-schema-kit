@@ -1,9 +1,9 @@
 import type { PluginContext } from "emdash/plugin";
 import {
-	liveSchemaToNormalized,
-	schemasEqualCanonical,
 	type LiveCollection,
+	liveSchemaToNormalized,
 	type NormalizedSchema,
+	schemasEqualCanonical,
 } from "../../core/src/iso/index.js";
 import { asNormalizedSchema, checksumOfSchema } from "./drift/normalize-live.js";
 import { fail } from "./errors.js";

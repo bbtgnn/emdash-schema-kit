@@ -124,6 +124,7 @@ export type BackfillReport = {
 };
 
 export type {
+	BackfillStep,
 	CompareContentParams,
 	CompareContentResult,
 	ContentEntry,
@@ -136,4 +137,3 @@ export type {
 	PublishContentParams,
 	UpdateContentParams,
 };
-export type { BackfillStep };

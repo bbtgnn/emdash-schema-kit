@@ -181,7 +181,8 @@ async function generateWithSession(
 	const schemaUnchanged = snapshotsEquivalent(from, to);
 	const now = hooks.now?.() ?? new Date();
 	const idBase =
-		options.name ?? (schemaUnchanged && declared.backfills.length > 0 ? "backfill" : "schema_change");
+		options.name ??
+		(schemaUnchanged && declared.backfills.length > 0 ? "backfill" : "schema_change");
 	const id = await resolveMigrationId(paths, idBase, now);
 
 	const earlierIds = await listMigrationIds(paths);

@@ -10,10 +10,10 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import {
 	decideDestructiveGate,
-	evaluateP03,
-	runDestructiveGate,
 	type EvaluateP03Result,
+	evaluateP03,
 	type P03CheckResult,
+	runDestructiveGate,
 } from "../../src/apply/destructive-gate.js";
 import type { MigrationRecord } from "../../src/plugin/plugin-client.js";
 
@@ -331,9 +331,7 @@ describe("decideDestructiveGate", () => {
 	it("refuses approval-required when checks fail without approved-by", () => {
 		const failed = [{ check: "impact" as const, message: "total=12 > max=0" }];
 		const checks = allPassChecks().map((c) =>
-			c.check === "impact"
-				? { ...c, status: "fail" as const, message: "total=12 > max=0" }
-				: c,
+			c.check === "impact" ? { ...c, status: "fail" as const, message: "total=12 > max=0" } : c,
 		);
 		const gate: EvaluateP03Result = { ok: false, failed, checks };
 		const decision = decideDestructiveGate(migrationId, gate, {
@@ -352,9 +350,7 @@ describe("decideDestructiveGate", () => {
 	it("proceeds with approved-by override when auto checks fail", () => {
 		const failed = [{ check: "approval" as const, message: "missing approval" }];
 		const checks = allPassChecks().map((c) =>
-			c.check === "approval"
-				? { ...c, status: "fail" as const, message: "missing approval" }
-				: c,
+			c.check === "approval" ? { ...c, status: "fail" as const, message: "missing approval" } : c,
 		);
 		const gate: EvaluateP03Result = { ok: false, failed, checks };
 		const decision = decideDestructiveGate(migrationId, gate, {

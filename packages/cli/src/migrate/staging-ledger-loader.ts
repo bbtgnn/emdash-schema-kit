@@ -1,7 +1,7 @@
 import { resolveStagingAuth } from "../env/resolve-auth.js";
 import {
-	createPluginClient,
 	type CreatePluginClientOptions,
+	createPluginClient,
 	type MigrationRecord,
 	type PluginClient,
 } from "../plugin/plugin-client.js";

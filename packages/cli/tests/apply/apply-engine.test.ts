@@ -193,7 +193,6 @@ function emptyLiveFromSnapshot(snapshot: SnapshotDocument) {
 	};
 }
 
-
 type TestApplyBag = Omit<ApplySessionPorts, "content"> &
 	ApplySessionHooks & {
 		content?: ContentPort;

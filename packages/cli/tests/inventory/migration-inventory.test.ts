@@ -8,10 +8,7 @@ import {
 	normalizeSchema,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
-import {
-	checksumGate,
-	createMigrationInventory,
-} from "../../src/inventory/migration-inventory.js";
+import { checksumGate, createMigrationInventory } from "../../src/inventory/migration-inventory.js";
 import type { MigrationRecord } from "../../src/plugin/plugin-client.js";
 
 function migration(id: string, ops: MigrationDocument["ops"] = []): MigrationDocument {
@@ -93,16 +90,19 @@ describe("createMigrationInventory", () => {
 	it("treats baselined as terminal for pending", () => {
 		const baselined = migration("20260101000000_a");
 		const next = migration("20260102000000_b");
-		const inventory = createMigrationInventory([baselined, next], [
-			{
-				id: baselined.id,
-				checksum: baselined.checksum,
-				status: "baselined",
-				appliedAt: "2026-01-01T00:00:00.000Z",
-				environment: "local",
-				lastError: null,
-			},
-		]);
+		const inventory = createMigrationInventory(
+			[baselined, next],
+			[
+				{
+					id: baselined.id,
+					checksum: baselined.checksum,
+					status: "baselined",
+					appliedAt: "2026-01-01T00:00:00.000Z",
+					environment: "local",
+					lastError: null,
+				},
+			],
+		);
 		expect(inventory.pending.map((m) => m.id)).toEqual([next.id]);
 	});
 });

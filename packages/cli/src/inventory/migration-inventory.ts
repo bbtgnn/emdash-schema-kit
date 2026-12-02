@@ -51,10 +51,7 @@ export function schemasEqualIgnoringRelations(
 	live: NormalizedSchema,
 	snapshot: SnapshotDocument,
 ): boolean {
-	return schemasEqualCanonical(
-		withoutRelations(live),
-		withoutRelations(snapshotBody(snapshot)),
-	);
+	return schemasEqualCanonical(withoutRelations(live), withoutRelations(snapshotBody(snapshot)));
 }
 
 /**
@@ -62,10 +59,7 @@ export function schemasEqualIgnoringRelations(
  */
 export function driftDiffLines(live: NormalizedSchema, snapshot: SnapshotDocument): string[] {
 	const changes = filterRelationDiffChanges(
-		diffNormalizedSchemas(
-			withoutRelations(snapshotBody(snapshot)),
-			withoutRelations(live),
-		),
+		diffNormalizedSchemas(withoutRelations(snapshotBody(snapshot)), withoutRelations(live)),
 	);
 	return formatDriftDiff(changes);
 }

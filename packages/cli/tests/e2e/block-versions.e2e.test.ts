@@ -68,9 +68,7 @@ function tipWithBlockAndCollection(
 	if (includeV2) {
 		versions.push({
 			version: 2,
-			fields: [
-				defineField({ slug: "heading", label: "Heading", type: "string", required: true }),
-			],
+			fields: [defineField({ slug: "heading", label: "Heading", type: "string", required: true })],
 		});
 	}
 	const normalized = normalizeSchema(

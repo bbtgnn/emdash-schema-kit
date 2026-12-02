@@ -1,12 +1,7 @@
 import type { BackfillStep } from "@bbtgnn/emdash-schema-kit-core";
 import { tryHandlesEnumeration } from "../handles-enumeration.js";
-import {
-	createClaimGroup,
-	emptyReport,
-	foldEntryOutcome,
-	processEntry,
-} from "../process-entry.js";
-import type { BackfillCtx, BackfillRunner, BackfillReport } from "../types.js";
+import { createClaimGroup, emptyReport, foldEntryOutcome, processEntry } from "../process-entry.js";
+import type { BackfillCtx, BackfillReport, BackfillRunner } from "../types.js";
 
 const DEFAULT_PAGE_SIZE = 100;
 

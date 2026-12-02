@@ -28,9 +28,7 @@ function unwrapPayload(data: unknown): Record<string, unknown> {
 	return envelope as Record<string, unknown>;
 }
 
-function parseReferences(
-	referencesRaw: unknown,
-): ContentEntry["references"] | undefined {
+function parseReferences(referencesRaw: unknown): ContentEntry["references"] | undefined {
 	if (!referencesRaw || typeof referencesRaw !== "object" || Array.isArray(referencesRaw)) {
 		return undefined;
 	}
@@ -58,9 +56,10 @@ function parseContentEntry(
 	fallback: { id: string; _rev?: string; status?: string },
 ): ContentEntry {
 	const payload = unwrapPayload(data);
-	const item = (
-		payload.item && typeof payload.item === "object" ? payload.item : {}
-	) as Record<string, unknown>;
+	const item = (payload.item && typeof payload.item === "object" ? payload.item : {}) as Record<
+		string,
+		unknown
+	>;
 	const rev =
 		typeof payload._rev === "string"
 			? payload._rev
@@ -82,8 +81,7 @@ function parseContentEntry(
 
 	return {
 		id: typeof item.id === "string" ? item.id : fallback.id,
-		status:
-			typeof item.status === "string" ? item.status : (fallback.status ?? "draft"),
+		status: typeof item.status === "string" ? item.status : (fallback.status ?? "draft"),
 		data: item.data && typeof item.data === "object" ? (item.data as Record<string, unknown>) : {},
 		_rev: rev,
 		locale: (item.locale as string | null | undefined) ?? null,

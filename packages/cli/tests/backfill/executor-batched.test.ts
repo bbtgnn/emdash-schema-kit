@@ -4,8 +4,7 @@ import { MemoryBackfillCheckpointStore } from "../../src/backfill/checkpoint.js"
 import { BatchedBackfillRunner } from "../../src/backfill/executors/batched.js";
 import { createBackfillRunner } from "../../src/backfill/executors/create.js";
 import type { BackfillCtx } from "../../src/backfill/types.js";
-import type { ContentEntry } from "../../src/content/port.js";
-import type { ListContentPage } from "../../src/content/port.js";
+import type { ContentEntry, ListContentPage } from "../../src/content/port.js";
 import { createContentPortSpy } from "../helpers/content-port-spy.js";
 
 function entry(

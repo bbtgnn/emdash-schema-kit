@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { schemasEqualCanonical } from "../../src/iso/snapshot-body.js";
 import { defineBlockType } from "../../src/dsl/define-block-type.js";
 import { defineCollection } from "../../src/dsl/define-collection.js";
 import { defineField } from "../../src/dsl/define-field.js";
 import { defineSchema } from "../../src/dsl/define-schema.js";
+import { schemasEqualCanonical } from "../../src/iso/snapshot-body.js";
 import { applyOpsToSnapshot } from "../../src/migration/apply-ops.js";
 import { emptySnapshot } from "../../src/migration/empty-snapshot.js";
 import { normalizeSchema } from "../../src/normalize/normalize-schema.js";

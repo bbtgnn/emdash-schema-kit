@@ -71,14 +71,15 @@ export type {
 } from "./dsl/types.js";
 export { omitNullAbsences } from "./iso/emdash-absence.js";
 export { liveSchemaToNormalized } from "./iso/live-to-normalized.js";
+export { orderNormalizedSchema } from "./iso/order-normalized.js";
+export { serializeCanonical } from "./iso/serialize.js";
+export type { ComparableSnapshotBody } from "./iso/snapshot-body.js";
 export {
 	comparableSnapshotBody,
 	schemasEqualCanonical,
 	snapshotBody,
 	snapshotsEquivalent,
 } from "./iso/snapshot-body.js";
-export type { ComparableSnapshotBody } from "./iso/snapshot-body.js";
-export { orderNormalizedSchema } from "./iso/order-normalized.js";
 export { applyOpsToSnapshot } from "./migration/apply-ops.js";
 export type { BuildMigrationInput } from "./migration/build-migration.js";
 export { buildMigration } from "./migration/build-migration.js";
@@ -106,7 +107,6 @@ export { planMigration } from "./plan-migration.js";
 export { emitSeed } from "./seed/emit-seed.js";
 export { buildSnapshot } from "./snapshot/build-snapshot.js";
 export { checksumOfCanonicalJson } from "./snapshot/checksum.js";
-export { serializeCanonical } from "./iso/serialize.js";
 export type { ValidationError } from "./validate/messages.js";
 export {
 	assertValidSchema,
