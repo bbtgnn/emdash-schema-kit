@@ -161,7 +161,7 @@ Safe migrations in the same pending queue: apply as today. If a later migration 
 
 ### 3.1 Check #1 — Approval record (generate-time)
 
-Pass iff `migration.approval` exists with non-empty `impact[]` covering every destructive op (same matching rules as `confirm-destructive.ts`).
+Pass iff `migration.approval` exists with non-empty `impact[]` covering every destructive op (ApprovalImpact `bindDeletes` / `covers`; generate-time confirm normalizes CLI impact then binds the same way).
 
 ### 3.2 Check #2 — Live impact ≤ approved
 
