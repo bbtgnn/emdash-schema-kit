@@ -25,8 +25,8 @@ import {
 import { rewriteNeedsDataFlips } from "./rewrite-needs-data.js";
 
 /**
- * Deep generate-time planner: snapshots + declared inputs → document | blocked | noop.
- * Callers learn {@link planMigrationGenerate}; rewrite/block/destructive rules stay behind this seam.
+ * Deep generate-time planner (internal to {@link createGenerateSession}): snapshots + declared
+ * inputs → document | blocked | noop. Rewrite/block/destructive rules stay behind this seam.
  * Core {@link planMigration} remains the diff/classify facade used internally.
  */
 export type MigrationPlannerInput = {
