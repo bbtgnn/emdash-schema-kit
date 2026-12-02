@@ -1,9 +1,14 @@
 import type { MigrationOp } from "./types.js";
 
+/**
+ * EmDash requires block types to exist before a `blocks` field can name them in
+ * `allowedTypes`. `createCollection` applies nested fields immediately, so
+ * `createBlockType` must rank before `createCollection` (seed/apply playbook).
+ */
 const OP_ORDER: Record<MigrationOp["op"], number> = {
-	createCollection: 10,
-	createRelation: 20,
-	createBlockType: 30,
+	createBlockType: 10,
+	createCollection: 20,
+	createRelation: 25,
 	createBlockTypeVersion: 35,
 	createField: 40,
 	activateBlockTypeVersion: 45,
@@ -22,12 +27,12 @@ const OP_ORDER: Record<MigrationOp["op"], number> = {
 
 function opSortKey(op: MigrationOp): string {
 	switch (op.op) {
-		case "createCollection":
-			return `10:${op.collection.slug}`;
-		case "createRelation":
-			return `20:${op.relation.slug}`;
 		case "createBlockType":
-			return `30:${op.blockType.slug}`;
+			return `10:${op.blockType.slug}`;
+		case "createCollection":
+			return `20:${op.collection.slug}`;
+		case "createRelation":
+			return `25:${op.relation.slug}`;
 		case "createBlockTypeVersion":
 			return `35:bt:${op.blockTypeSlug}:${op.version}`;
 		case "createField":

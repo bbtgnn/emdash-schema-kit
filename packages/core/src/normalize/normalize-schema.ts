@@ -25,6 +25,14 @@ function normalizeValidation(field: FieldDefinition): NormalizedField["validatio
 		}
 		return validation;
 	}
+	if (field.type === "blocks") {
+		// Match EmDash GET defaults so live ≡ snapshot after create (retiredTypes
+		// is server-managed; authors should not set it, but live always returns it).
+		const validation = { ...field.validation };
+		if (validation.retiredTypes === undefined) validation.retiredTypes = [];
+		if (validation.minItems === undefined) validation.minItems = 0;
+		return validation;
+	}
 	return field.validation;
 }
 

@@ -162,10 +162,14 @@ describeLive("M7 rename-as-copy e2e", () => {
 				{ slug: "new_title", label: "New title" },
 			]),
 		);
-		const withNewOnly = tipWithCollection(
-			liveFrom,
-			collectionWithFields(collectionSlug, [{ slug: "new_title", label: "New title" }]),
-		);
+		// After deleteField, EmDash keeps new_title.sortOrder=1 (normalize always
+		// assigns declaration index — patch after normalize so contract tip matches live).
+		const newOnlyCollection = collectionWithFields(collectionSlug, [
+			{ slug: "new_title", label: "New title" },
+		]);
+		const newTitleField = newOnlyCollection.fields.find((f) => f.slug === "new_title");
+		if (newTitleField) newTitleField.sortOrder = 1;
+		const withNewOnly = tipWithCollection(liveFrom, newOnlyCollection);
 
 		const expandMig = buildMigration({
 			id: `20260101120000_sk_m7_expand_${suffix}`,

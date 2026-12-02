@@ -11,6 +11,8 @@
  * Skips cleanly when EMDASH_URL / EMDASH_TOKEN are absent (CI without secrets).
  */
 import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
 	buildMigration,
 	buildSnapshot,
@@ -57,16 +59,18 @@ function tipWithBlockAndCollection(
 	const versions = [
 		{
 			version: 1,
-			fields: [defineField({ slug: "heading", label: "Heading", type: "string", required: true })],
+			fields: [
+				defineField({ slug: "heading", label: "Heading", type: "string", required: true }),
+				// Optional field removed in v2 — EmDash treats removal as breaking
+				// (additive optional alone amends v1 even with breaking:true).
+				defineField({ slug: "note", label: "Note", type: "string" }),
+			],
 		},
 	];
 	if (includeV2) {
 		versions.push({
 			version: 2,
-			fields: [
-				defineField({ slug: "heading", label: "Heading", type: "string", required: true }),
-				defineField({ slug: "sub", label: "Sub", type: "string" }),
-			],
+			fields: [defineField({ slug: "heading", label: "Heading", type: "string", required: true })],
 		});
 	}
 	const normalized = normalizeSchema(
@@ -201,6 +205,9 @@ describeLive("B1 block versions e2e", () => {
 					collection: collectionSlug,
 					kind: "migrateBlocks",
 					blockTypeSlug: blockSlug,
+					// EmDash migrateBlocks:true alone does not reshape removed fields —
+					// mapEntry must bump _version and drop retired keys while preserving _key.
+					module: "./migrate-blocks-map.mjs",
 				},
 			],
 		});
@@ -266,6 +273,28 @@ describeLive("B1 block versions e2e", () => {
 					snapshot: withV2Active,
 					migrations: [createMig, versionMig, activateMig],
 				});
+				await writeFile(
+					join(phase3.root, "migrate-blocks-map.mjs"),
+					`export function mapEntry(entry) {
+  const blockTypeSlug = ${JSON.stringify(blockSlug)};
+  const data = { ...entry.data };
+  for (const [key, value] of Object.entries(data)) {
+    if (!Array.isArray(value)) continue;
+    data[key] = value.map((block) => {
+      if (!block || typeof block !== "object" || block._type !== blockTypeSlug) return block;
+      return {
+        _type: block._type,
+        _version: 2,
+        _key: block._key,
+        heading: block.heading,
+      };
+    });
+  }
+  return { data };
+}
+`,
+					"utf8",
+				);
 				try {
 					const r3 = await runMigrate({
 						environment,

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	buildMigration,
@@ -18,6 +18,9 @@ import { resolvePaths } from "../../src/fs/paths.js";
 import { writeMigration, writeSnapshot } from "../../src/fs/read-write.js";
 import { createPluginClient } from "../../src/plugin/plugin-client.js";
 import { createTempWorkspace } from "../helpers/workspace.js";
+
+/** Match examples/site i18n so e2e backfills visit every live locale (P-06). */
+const E2E_DEFAULT_LOCALES = ["en", "fr"] as const;
 
 export type LiveAuth = {
 	baseUrl: string;
@@ -83,6 +86,9 @@ export function addDisposableCollection(from: SnapshotDocument, slug: string): S
 export async function writeKitRoot(options: {
 	snapshot: SnapshotDocument;
 	migrations?: MigrationDocument[];
+	/** Locales for resolveLocales (temp kit roots have no Astro config). Default en+fr. */
+	locales?: string[];
+	defaultLocale?: string;
 }): Promise<{ root: string; cleanup: () => Promise<void> }> {
 	const { root, cleanup } = await createTempWorkspace();
 	const paths = resolvePaths(root);
@@ -90,6 +96,15 @@ export async function writeKitRoot(options: {
 	for (const migration of options.migrations ?? []) {
 		await writeMigration(paths, migration.id, migration);
 	}
+	const locales = options.locales ?? [...E2E_DEFAULT_LOCALES];
+	const defaultLocale = options.defaultLocale ?? locales[0] ?? "en";
+	const emdashDir = join(root, ".emdash");
+	await mkdir(emdashDir, { recursive: true });
+	await writeFile(
+		join(emdashDir, "migrations.json"),
+		`${JSON.stringify({ i18n: { defaultLocale, locales } }, null, 2)}\n`,
+		"utf8",
+	);
 	return { root, cleanup };
 }
 

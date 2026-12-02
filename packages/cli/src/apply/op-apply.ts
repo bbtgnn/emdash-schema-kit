@@ -127,6 +127,23 @@ function fieldBody(
 	}) as Record<string, unknown>;
 }
 
+/**
+ * Block-version field body. EmDash `additionalProperties: false` — only slug/label/type
+ * plus optional required/defaultValue/validation/options (no collection-only flags).
+ */
+function blockFieldBody(field: NormalizedField): Record<string, unknown> {
+	const record = field as Record<string, unknown>;
+	return omitNulls({
+		slug: typeof record.slug === "string" ? record.slug : undefined,
+		label: record.label,
+		type: record.type,
+		required: record.required,
+		defaultValue: record.defaultValue,
+		validation: record.validation,
+		options: record.options,
+	}) as Record<string, unknown>;
+}
+
 function blockCreateBody(blockType: NormalizedBlockType): Record<string, unknown> {
 	const version =
 		blockType.versions.find((v: { version: number }) => v.version === blockType.currentVersion) ??
@@ -137,7 +154,7 @@ function blockCreateBody(blockType: NormalizedBlockType): Record<string, unknown
 		description: blockType.description,
 		icon: blockType.icon,
 		category: blockType.category,
-		fields: (version?.fields ?? []).map((f: NormalizedField) => fieldBody(f)),
+		fields: (version?.fields ?? []).map((f: NormalizedField) => blockFieldBody(f)),
 	}) as Record<string, unknown>;
 }
 
@@ -560,7 +577,7 @@ export async function applyOp(
 							expectedFingerprint,
 							...desiredMeta,
 							...(patchActiveFields !== undefined
-								? { fields: patchActiveFields.map((f) => fieldBody(f)) }
+								? { fields: patchActiveFields.map((f) => blockFieldBody(f)) }
 								: {}),
 						} as never,
 					},
@@ -603,7 +620,7 @@ export async function applyOp(
 						params: { path: { slug: op.blockTypeSlug } },
 						body: {
 							expectedFingerprint,
-							fields: op.fields.map((f) => fieldBody(f)),
+							fields: op.fields.map((f) => blockFieldBody(f)),
 							breaking: true,
 						} as never,
 					},

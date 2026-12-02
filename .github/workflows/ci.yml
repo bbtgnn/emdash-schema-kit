@@ -141,7 +141,7 @@ jobs:
         env:
           EMDASH_URL: ${{ env.EMDASH_URL }}
           EMDASH_TOKEN: ${{ env.EMDASH_TOKEN }}
-        run: pnpm exec vitest run tests/e2e
+        run: pnpm exec vitest run tests/e2e --no-file-parallelism
 
       # plan --env is owned by Implementer A (M5 steps 1–3). Wire assumes it exits 0
       # after rendering markdown even when drift/pending exist (PR comment must post).
@@ -171,12 +171,12 @@ jobs:
           if [[ -s "$RUNNER_TEMP/plan.md" ]]; then
             gh pr comment "${{ github.event.pull_request.number }}" --body-file "$RUNNER_TEMP/plan.md"
           else
-            gh pr comment "${{ github.event.pull_request.number }}" --body "$(cat <<'EOF'
-### schema-kit plan — staging rehearsal
-
-_Plan step did not produce output. Check the workflow log for the \`schema-kit plan --env staging\` step._
-EOF
-)"
+            printf '%s\n' \
+              '### schema-kit plan — staging rehearsal' \
+              '' \
+              '_Plan step did not produce output. Check the workflow log for the `schema-kit plan --env staging` step._' \
+              > "$RUNNER_TEMP/plan-fallback.md"
+            gh pr comment "${{ github.event.pull_request.number }}" --body-file "$RUNNER_TEMP/plan-fallback.md"
           fi
 
       - name: Stop site
