@@ -4,22 +4,32 @@ import type { DestructiveDeleteOp } from "./impact-counter.js";
 /** One row of `MigrationApproval.impact` (P-03 cover / max matching). */
 export type ApprovalImpactEntry = MigrationApproval["impact"][number];
 
+/**
+ * Impact row for cover/bind matching. `opIndex` optional so generate-time CLI
+ * `--approved-impact` (flat collection/field, often no index) can bind via the
+ * same rules as stored approval rows.
+ */
+export type ApprovalImpactMatchEntry = Omit<ApprovalImpactEntry, "opIndex"> & {
+	opIndex?: number;
+};
+
 export type BindDeletesResult =
 	| {
 			ok: true;
 			bindings: Array<{
 				deleteIndex: number;
 				entryIndex: number;
-				entry: ApprovalImpactEntry;
+				entry: ApprovalImpactMatchEntry;
 			}>;
 	  }
 	| { ok: false; unbound: { op: DestructiveDeleteOp; index: number } };
 
 /**
  * Whether an approval.impact entry covers a destructive delete op (op + target).
- * Shared by plan (display max) and DestructiveGate (P-03 approval bind).
+ * Shared by plan (display max), DestructiveGate (P-03 approval bind), and
+ * generate-time confirm-destructive (CLI impact → approval).
  */
-export function covers(entry: ApprovalImpactEntry, op: DestructiveDeleteOp): boolean {
+export function covers(entry: ApprovalImpactMatchEntry, op: DestructiveDeleteOp): boolean {
 	if (entry.op !== op.op) return false;
 	if (op.op === "deleteField") {
 		return entry.target.collection === op.collectionSlug && entry.target.field === op.fieldSlug;
@@ -32,7 +42,7 @@ export function covers(entry: ApprovalImpactEntry, op: DestructiveDeleteOp): boo
  * (plan display); gate uses {@link bindDeletes} for exclusive assignment.
  */
 export function resolveMax(
-	impact: ApprovalImpactEntry[] | undefined,
+	impact: ApprovalImpactMatchEntry[] | undefined,
 	op: DestructiveDeleteOp,
 	opIndex: number,
 ): number | undefined {
@@ -46,17 +56,18 @@ export function resolveMax(
 
 /**
  * Exclusively bind each destructive delete to one unused approval.impact entry
- * (opIndex+cover, then cover-only). Used by DestructiveGate P-03 approval check.
+ * (opIndex+cover, then cover-only). Used by DestructiveGate P-03 and generate-time
+ * confirm-destructive after CLI impact is normalized to match entries.
  */
 export function bindDeletes(
 	deletes: Array<{ op: DestructiveDeleteOp; index: number }>,
-	impact: ApprovalImpactEntry[],
+	impact: ApprovalImpactMatchEntry[],
 ): BindDeletesResult {
 	const used = new Set<number>();
 	const bindings: Array<{
 		deleteIndex: number;
 		entryIndex: number;
-		entry: ApprovalImpactEntry;
+		entry: ApprovalImpactMatchEntry;
 	}> = [];
 
 	for (const { op, index } of deletes) {

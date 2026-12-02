@@ -1,4 +1,9 @@
 import type { ClassifiedOp, MigrationApproval } from "@bbtgnn/emdash-schema-kit-core";
+import {
+	type ApprovalImpactMatchEntry,
+	bindDeletes,
+} from "../apply/approval-impact.js";
+import type { DestructiveDeleteOp } from "../apply/impact-counter.js";
 
 export type ApprovedImpactInput = {
 	opIndex?: number;
@@ -12,18 +17,42 @@ export type DestructiveConfirmResult =
 	| { ok: true; approval?: MigrationApproval }
 	| { ok: false; error: string };
 
-function destructiveTargetKey(op: ClassifiedOp): string | null {
-	if (op.op === "deleteField") {
-		return `${op.collectionSlug}:${op.fieldSlug}`;
-	}
-	if (op.op === "deleteCollection") {
-		return `${op.collectionSlug}:`;
-	}
-	return null;
+/** Flat CLI `--approved-impact` → ApprovalImpact match rows (infer op from field). */
+function toMatchEntries(impact: ApprovedImpactInput[]): ApprovalImpactMatchEntry[] {
+	return impact.map((entry) => {
+		const op =
+			entry.op ?? (entry.field !== undefined ? "deleteField" : "deleteCollection");
+		return {
+			...(entry.opIndex !== undefined ? { opIndex: entry.opIndex } : {}),
+			op,
+			target: {
+				collection: entry.collection,
+				...(entry.field !== undefined ? { field: entry.field } : {}),
+			},
+			maxNonEmptyValues: entry.maxNonEmptyValues,
+		};
+	});
 }
 
-function impactTargetKey(entry: ApprovedImpactInput): string {
-	return `${entry.collection}:${entry.field ?? ""}`;
+function approvalImpactFromBinding(
+	op: DestructiveDeleteOp,
+	opIndex: number,
+	maxNonEmptyValues: number,
+): MigrationApproval["impact"][number] {
+	if (op.op === "deleteField") {
+		return {
+			opIndex,
+			op: "deleteField",
+			target: { collection: op.collectionSlug, field: op.fieldSlug },
+			maxNonEmptyValues,
+		};
+	}
+	return {
+		opIndex,
+		op: "deleteCollection",
+		target: { collection: op.collectionSlug },
+		maxNonEmptyValues,
+	};
 }
 
 export function validateDestructiveConfirmation(
@@ -35,11 +64,15 @@ export function validateDestructiveConfirmation(
 		confirmedAt?: string;
 	},
 ): DestructiveConfirmResult {
-	const destructiveIndices = ops
+	const deletes = ops
 		.map((op, index) => ({ op, index }))
-		.filter(({ op }) => op.class === "destructive");
+		.filter(
+			(row): row is { op: DestructiveDeleteOp; index: number } =>
+				row.op.class === "destructive" &&
+				(row.op.op === "deleteField" || row.op.op === "deleteCollection"),
+		);
 
-	if (destructiveIndices.length === 0) {
+	if (deletes.length === 0) {
 		return { ok: true };
 	}
 
@@ -60,57 +93,23 @@ export function validateDestructiveConfirmation(
 		};
 	}
 
-	const usedImpact = new Set<number>();
-	const matched: MigrationApproval["impact"] = [];
-
-	for (const { op, index: opIndex } of destructiveIndices) {
-		const key = destructiveTargetKey(op);
-		if (!key) continue;
-
-		let entryIndex = impact.findIndex(
-			(e, i) =>
-				!usedImpact.has(i) &&
-				(e.opIndex === undefined || e.opIndex === opIndex) &&
-				impactTargetKey(e) === key &&
-				(e.op === undefined || e.op === op.op),
-		);
-
-		if (entryIndex < 0) {
-			entryIndex = impact.findIndex((e, i) => !usedImpact.has(i) && impactTargetKey(e) === key);
-		}
-
-		if (entryIndex < 0) {
-			return {
-				ok: false,
-				error: `No approved impact entry for destructive op ${op.op} at ${key}`,
-			};
-		}
-
-		usedImpact.add(entryIndex);
-		const entry = impact[entryIndex];
-		if (entry === undefined) {
-			return {
-				ok: false,
-				error: `No approved impact entry for destructive op ${op.op} at ${key}`,
-			};
-		}
-
-		if (op.op === "deleteField") {
-			matched.push({
-				opIndex,
-				op: "deleteField",
-				target: { collection: op.collectionSlug, field: op.fieldSlug },
-				maxNonEmptyValues: entry.maxNonEmptyValues,
-			});
-		} else if (op.op === "deleteCollection") {
-			matched.push({
-				opIndex,
-				op: "deleteCollection",
-				target: { collection: op.collectionSlug },
-				maxNonEmptyValues: entry.maxNonEmptyValues,
-			});
-		}
+	const bound = bindDeletes(deletes, toMatchEntries(impact));
+	if (!bound.ok) {
+		const { op, index } = bound.unbound;
+		const key =
+			op.op === "deleteField"
+				? `${op.collectionSlug}:${op.fieldSlug}`
+				: `${op.collectionSlug}:`;
+		return {
+			ok: false,
+			error: `No approved impact entry for destructive op ${op.op} at ${key}`,
+		};
 	}
+
+	const matched: MigrationApproval["impact"] = deletes.map((row, i) => {
+		const binding = bound.bindings[i]!;
+		return approvalImpactFromBinding(row.op, row.index, binding.entry.maxNonEmptyValues);
+	});
 
 	const approval: MigrationApproval = {
 		confirmedAt: options.confirmedAt ?? new Date().toISOString(),
