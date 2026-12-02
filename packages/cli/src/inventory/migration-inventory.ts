@@ -8,6 +8,7 @@ import {
 	type NormalizedSchema,
 	type SnapshotDocument,
 	schemasEqualCanonical,
+	snapshotBody,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { resolvePaths } from "../fs/paths.js";
 import { listMigrationIds, readMigration } from "../fs/read-write.js";
@@ -34,18 +35,8 @@ function isTerminalMigrationStatus(status: MigrationRecord["status"]): boolean {
 	return status === "applied" || status === "baselined";
 }
 
-function snapshotBodyWithoutRelations(snapshot: SnapshotDocument): NormalizedSchema {
-	return {
-		collections: snapshot.collections,
-		blockTypes: snapshot.blockTypes,
-		relations: [],
-	};
-}
-
-function withoutRelations(schema: {
-	collections: NormalizedSchema["collections"];
-	blockTypes: NormalizedSchema["blockTypes"];
-}): NormalizedSchema {
+/** D-04: compare/diff without relation definitions (REST has no relation CRUD). */
+function withoutRelations(schema: NormalizedSchema): NormalizedSchema {
 	return {
 		collections: schema.collections,
 		blockTypes: schema.blockTypes,
@@ -61,8 +52,8 @@ export function schemasEqualIgnoringRelations(
 	snapshot: SnapshotDocument,
 ): boolean {
 	return schemasEqualCanonical(
-		{ collections: live.collections, blockTypes: live.blockTypes, relations: [] },
-		snapshotBodyWithoutRelations(snapshot),
+		withoutRelations(live),
+		withoutRelations(snapshotBody(snapshot)),
 	);
 }
 
@@ -71,7 +62,10 @@ export function schemasEqualIgnoringRelations(
  */
 export function driftDiffLines(live: NormalizedSchema, snapshot: SnapshotDocument): string[] {
 	const changes = filterRelationDiffChanges(
-		diffNormalizedSchemas(withoutRelations(snapshot), withoutRelations(live)),
+		diffNormalizedSchemas(
+			withoutRelations(snapshotBody(snapshot)),
+			withoutRelations(live),
+		),
 	);
 	return formatDriftDiff(changes);
 }
