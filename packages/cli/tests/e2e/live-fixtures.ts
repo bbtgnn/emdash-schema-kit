@@ -65,6 +65,12 @@ export function tipWithCollection(
 	});
 }
 
+function contentPortFor(liveAuth: LiveAuth) {
+	return createOpenApiContentPort(
+		createSchemaKitClient({ baseUrl: liveAuth.baseUrl, token: liveAuth.token }),
+	);
+}
+
 /** Create a draft content entry via ContentPort (OpenAPI adapter). */
 export async function createEntry(
 	liveAuth: LiveAuth,
@@ -76,8 +82,7 @@ export async function createEntry(
 		slug?: string;
 	},
 ): Promise<{ id: string; _rev: string }> {
-	const client = createSchemaKitClient({ baseUrl: liveAuth.baseUrl, token: liveAuth.token });
-	const content = createOpenApiContentPort(client);
+	const content = contentPortFor(liveAuth);
 	const created = await content.createContent({
 		collection,
 		data: body.data,
@@ -88,4 +93,49 @@ export async function createEntry(
 	});
 	if (!created.id) throw new Error("createContent returned no id");
 	return { id: created.id, _rev: created._rev };
+}
+
+/**
+ * Seed published EN (+ best-effort FR translation) for live e2e impact counts.
+ * FR failure degrades to en-only (site may lack the locale).
+ */
+export async function seedPublishedEnFr(
+	liveAuth: LiveAuth,
+	collection: string,
+	options: {
+		en: { data: Record<string, unknown>; slug?: string };
+		fr: { data: Record<string, unknown>; slug?: string };
+	},
+): Promise<{ enId: string; frId?: string; impactCount: number }> {
+	const content = contentPortFor(liveAuth);
+	const en = await content.createContent({
+		collection,
+		data: options.en.data,
+		status: "draft",
+		locale: "en",
+		...(options.en.slug !== undefined ? { slug: options.en.slug } : {}),
+	});
+	if (!en.id) throw new Error("seedPublishedEnFr: create EN returned no id");
+	const enFresh = await content.getContent({ collection, id: en.id });
+	await content.publishContent({ collection, id: en.id, _rev: enFresh._rev });
+
+	let frId: string | undefined;
+	try {
+		const fr = await content.createContent({
+			collection,
+			data: options.fr.data,
+			status: "draft",
+			locale: "fr",
+			translationOf: en.id,
+			...(options.fr.slug !== undefined ? { slug: options.fr.slug } : {}),
+		});
+		if (!fr.id) throw new Error("seedPublishedEnFr: create FR returned no id");
+		frId = fr.id;
+		const frFresh = await content.getContent({ collection, id: fr.id });
+		await content.publishContent({ collection, id: fr.id, _rev: frFresh._rev });
+	} catch {
+		frId = undefined;
+	}
+
+	return { enId: en.id, ...(frId !== undefined ? { frId } : {}), impactCount: frId ? 2 : 1 };
 }

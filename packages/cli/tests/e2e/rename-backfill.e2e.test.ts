@@ -14,21 +14,16 @@ import { randomUUID } from "node:crypto";
 import { buildMigration, type MigrationDocument } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { createSchemaKitClient } from "../../src/client.js";
-import {
-	compareContent,
-	getContent,
-	publishContent,
-	updateContent,
-} from "../../src/content/openapi.js";
+import { compareContent, getContent, updateContent } from "../../src/content/openapi.js";
 import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,
 	buildExpandCopyContractScenario,
-	createEntry,
 	describeLive as liveDescribe,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
 	readLiveAuthFromEnv,
+	seedPublishedEnFr,
 	uniqueEnv,
 	writeKitRoot,
 } from "./helpers.js";
@@ -95,39 +90,14 @@ describeLive("M7 rename-as-copy e2e", () => {
 				expect.fail(`phase1 expand failed: ${r1.code} — ${r1.messages.join(" | ")}`);
 			}
 
-			const en = await createEntry(liveAuth, collectionSlug, {
-				data: { old_title: "Hello EN" },
-				locale: "en",
-				slug: `m7-en-${suffix}`,
+			const {
+				enId,
+				frId,
+				impactCount: oldTitleImpact,
+			} = await seedPublishedEnFr(liveAuth, collectionSlug, {
+				en: { data: { old_title: "Hello EN" }, slug: `m7-en-${suffix}` },
+				fr: { data: { old_title: "Bonjour FR" }, slug: `m7-fr-${suffix}` },
 			});
-			const enFresh = await getContent(client, { collection: collectionSlug, id: en.id });
-			await publishContent(client, {
-				collection: collectionSlug,
-				id: en.id,
-				_rev: enFresh._rev,
-			});
-
-			let frId: string | undefined;
-			try {
-				const fr = await createEntry(liveAuth, collectionSlug, {
-					data: { old_title: "Bonjour FR" },
-					locale: "fr",
-					translationOf: en.id,
-					slug: `m7-fr-${suffix}`,
-				});
-				frId = fr.id;
-				const frFresh = await getContent(client, { collection: collectionSlug, id: fr.id });
-				await publishContent(client, {
-					collection: collectionSlug,
-					id: fr.id,
-					_rev: frFresh._rev,
-				});
-			} catch {
-				frId = undefined;
-			}
-
-			// Copy does not clear old_title — P-03 impact is locale count still holding values.
-			const oldTitleImpact = frId ? 2 : 1;
 			const contractMig: MigrationDocument = buildMigration({
 				id: `20260101120300_sk_m7_contract_${suffix}`,
 				from: withBoth,
@@ -148,10 +118,10 @@ describeLive("M7 rename-as-copy e2e", () => {
 				},
 			});
 
-			const liveEn = await getContent(client, { collection: collectionSlug, id: en.id });
+			const liveEn = await getContent(client, { collection: collectionSlug, id: enId });
 			await updateContent(client, {
 				collection: collectionSlug,
-				id: en.id,
+				id: enId,
 				_rev: liveEn._rev,
 				data: { old_title: "Hello EN (draft pending)" },
 			});
@@ -159,7 +129,7 @@ describeLive("M7 rename-as-copy e2e", () => {
 				(
 					await compareContent(client, {
 						collection: collectionSlug,
-						id: en.id,
+						id: enId,
 					})
 				).draftPending,
 			).toBe(true);
@@ -195,13 +165,13 @@ describeLive("M7 rename-as-copy e2e", () => {
 					if (!r3.ok) {
 						expect.fail(`phase3 backfill failed: ${r3.code} — ${r3.messages.join(" | ")}`);
 					}
-					expect(r3.messages.some((m) => m.includes("draft-preserved") && m.includes(en.id))).toBe(
+					expect(r3.messages.some((m) => m.includes("draft-preserved") && m.includes(enId))).toBe(
 						true,
 					);
 
 					const afterEn = await getContent(client, {
 						collection: collectionSlug,
-						id: en.id,
+						id: enId,
 					});
 					expect(afterEn.data.new_title).toBeTruthy();
 					expect(afterEn._rev.length).toBeGreaterThan(0);
@@ -209,7 +179,7 @@ describeLive("M7 rename-as-copy e2e", () => {
 						(
 							await compareContent(client, {
 								collection: collectionSlug,
-								id: en.id,
+								id: enId,
 							})
 						).draftPending,
 					).toBe(true);

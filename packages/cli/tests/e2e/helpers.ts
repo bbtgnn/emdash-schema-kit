@@ -24,6 +24,7 @@ export {
 	createEntry,
 	describeLive,
 	type LiveFieldSpec,
+	seedPublishedEnFr,
 	tipWithCollection,
 } from "./live-fixtures.js";
 

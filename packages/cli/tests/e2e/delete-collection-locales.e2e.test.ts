@@ -20,16 +20,16 @@ import {
 import { describe, expect, it } from "vitest";
 import { createSchemaKitClient } from "../../src/client.js";
 import { ContentHttpError } from "../../src/content/http-error.js";
-import { getContent, publishContent } from "../../src/content/openapi.js";
+import { getContent } from "../../src/content/openapi.js";
 import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	addDisposableCollection,
 	authEnv,
-	createEntry,
 	describeLive as liveDescribe,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
 	readLiveAuthFromEnv,
+	seedPublishedEnFr,
 	tipSnapshot,
 	uniqueEnv,
 	writeKitRoot,
@@ -98,40 +98,14 @@ describeLive("D deleteCollection × locales e2e", () => {
 				expect.fail(`phase1 create failed: ${r1.code} — ${r1.messages.join(" | ")}`);
 			}
 
-			const en = await createEntry(liveAuth, collectionSlug, {
-				data: { title: "Hello EN" },
-				locale: "en",
-				slug: `d-en-${suffix}`,
+			const {
+				enId,
+				frId,
+				impactCount: collectionImpact,
+			} = await seedPublishedEnFr(liveAuth, collectionSlug, {
+				en: { data: { title: "Hello EN" }, slug: `d-en-${suffix}` },
+				fr: { data: { title: "Bonjour FR" }, slug: `d-fr-${suffix}` },
 			});
-			const enFresh = await getContent(client, { collection: collectionSlug, id: en.id });
-			await publishContent(client, {
-				collection: collectionSlug,
-				id: en.id,
-				_rev: enFresh._rev,
-			});
-
-			let frId: string | undefined;
-			try {
-				const fr = await createEntry(liveAuth, collectionSlug, {
-					data: { title: "Bonjour FR" },
-					locale: "fr",
-					translationOf: en.id,
-					slug: `d-fr-${suffix}`,
-				});
-				frId = fr.id;
-				const frFresh = await getContent(client, { collection: collectionSlug, id: fr.id });
-				await publishContent(client, {
-					collection: collectionSlug,
-					id: fr.id,
-					_rev: frFresh._rev,
-				});
-			} catch {
-				// Site may lack fr; impact/asserts degrade to en-only (rename-backfill pattern).
-				frId = undefined;
-			}
-
-			// deleteCollection impact counts items per locale (status=all), not field values.
-			const collectionImpact = frId ? 2 : 1;
 			const deleteMig: MigrationDocument = buildMigration({
 				id: `20260101120100_sk_d_delete_${suffix}`,
 				from: withCollection,
@@ -172,7 +146,7 @@ describeLive("D deleteCollection × locales e2e", () => {
 				expect(liveAfter.collections.some((c) => c.slug === collectionSlug)).toBe(false);
 
 				await expect(
-					getContent(client, { collection: collectionSlug, id: en.id }),
+					getContent(client, { collection: collectionSlug, id: enId }),
 				).rejects.toBeInstanceOf(ContentHttpError);
 
 				if (frId) {
