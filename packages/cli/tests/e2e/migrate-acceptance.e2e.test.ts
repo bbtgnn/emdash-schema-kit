@@ -17,8 +17,8 @@ import { runCheckEnv } from "../../src/check/run-check-env.js";
 import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,
-	describeLive as liveDescribe,
 	fetchLiveSnapshot,
+	describeLive as liveDescribe,
 	mutateAppliedMigrationChecksum,
 	pluginClient,
 	prepareBaselineWorkspace,

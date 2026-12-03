@@ -12,11 +12,7 @@ function page(
 	return partial;
 }
 
-function entry(
-	id: string,
-	data: Record<string, unknown>,
-	translationGroup = id,
-): ContentEntry {
+function entry(id: string, data: Record<string, unknown>, translationGroup = id): ContentEntry {
 	return {
 		id,
 		_rev: "r0",
@@ -81,9 +77,7 @@ describe("assertDataPrecondition", () => {
 
 	it("fieldNonEmpty prefers getContent over live list (P-04 draft working revision)", async () => {
 		const listContent = vi.fn(async () => page({ items: [{ id: "1", data: { title_v2: "" } }] }));
-		const getContent = vi.fn(async () =>
-			entry("1", { title_v2: "Hello draft" }),
-		);
+		const getContent = vi.fn(async () => entry("1", { title_v2: "Hello draft" }));
 		const pre: DataPrecondition = {
 			id: "p1",
 			collection: "posts",

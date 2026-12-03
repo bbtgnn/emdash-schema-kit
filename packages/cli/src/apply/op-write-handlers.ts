@@ -556,11 +556,7 @@ export function deleteCollectionForceWrite(
 	const path = { slug: op.collectionSlug };
 	return client.DELETE(
 		"/_emdash/api/schema/collections/{slug}",
-		withSchemaIdempotency(
-			{ params: { path, query: { force: true } } },
-			op,
-			idempotency,
-		) as never,
+		withSchemaIdempotency({ params: { path, query: { force: true } } }, op, idempotency) as never,
 	);
 }
 

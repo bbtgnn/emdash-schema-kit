@@ -25,9 +25,9 @@ import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	addDisposableCollection,
 	authEnv,
-	describeLive as liveDescribe,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
+	describeLive as liveDescribe,
 	readLiveAuthFromEnv,
 	seedPublishedEnFr,
 	tipSnapshot,

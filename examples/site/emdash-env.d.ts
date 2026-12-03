@@ -35,9 +35,146 @@ export interface Post {
   terms?: Record<string, TaxonomyTerm[]>;
 }
 
+export interface SkM40edd1e95b7 {
+  id: string;
+  slug: string | null;
+  status: string;
+  title: string;
+  sk_drift_a05669c0?: string;
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  byline?: BylineSummary | null;
+  bylines?: ContentBylineCredit[];
+  terms?: Record<string, TaxonomyTerm[]>;
+}
+
+export interface SkM482d8416df5 {
+  id: string;
+  slug: string | null;
+  status: string;
+  title: string;
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  byline?: BylineSummary | null;
+  bylines?: ContentBylineCredit[];
+  terms?: Record<string, TaxonomyTerm[]>;
+}
+
+export interface SkM4B16a379c49d2LayoutSkB16a379c49d2V1Block {
+  _type: "sk_b1_6a379c49d2";
+  _version: 1;
+  _key: string;
+  "heading": string;
+  "note"?: string | null;
+}
+
+export interface SkM4B16a379c49d2LayoutSkB16a379c49d2V2Block {
+  _type: "sk_b1_6a379c49d2";
+  _version: 2;
+  _key: string;
+  "heading": string;
+}
+
+export type SkM4B16a379c49d2LayoutSkB16a379c49d2Block = SkM4B16a379c49d2LayoutSkB16a379c49d2V1Block | SkM4B16a379c49d2LayoutSkB16a379c49d2V2Block;
+
+export type SkM4B16a379c49d2LayoutBlock = SkM4B16a379c49d2LayoutSkB16a379c49d2Block;
+
+export interface SkM4B16a379c49d2 {
+  id: string;
+  slug: string | null;
+  status: string;
+  layout?: SkM4B16a379c49d2LayoutBlock[];
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  byline?: BylineSummary | null;
+  bylines?: ContentBylineCredit[];
+  terms?: Record<string, TaxonomyTerm[]>;
+}
+
+export interface SkM4CB346a853ebLayoutSkCB346a853ebV1Block {
+  _type: "sk_c_b346a853eb";
+  _version: 1;
+  _key: string;
+  "heading": string;
+  "note"?: string | null;
+}
+
+export interface SkM4CB346a853ebLayoutSkCB346a853ebV2Block {
+  _type: "sk_c_b346a853eb";
+  _version: 2;
+  _key: string;
+  "heading": string;
+}
+
+export type SkM4CB346a853ebLayoutSkCB346a853ebBlock = SkM4CB346a853ebLayoutSkCB346a853ebV1Block | SkM4CB346a853ebLayoutSkCB346a853ebV2Block;
+
+export type SkM4CB346a853ebLayoutBlock = SkM4CB346a853ebLayoutSkCB346a853ebBlock;
+
+export interface SkM4CB346a853eb {
+  id: string;
+  slug: string | null;
+  status: string;
+  layout?: SkM4CB346a853ebLayoutBlock[];
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  byline?: BylineSummary | null;
+  bylines?: ContentBylineCredit[];
+  terms?: Record<string, TaxonomyTerm[]>;
+}
+
+export interface SkM4M7B2a8a4f77c {
+  id: string;
+  slug: string | null;
+  status: string;
+  new_title?: string;
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  byline?: BylineSummary | null;
+  bylines?: ContentBylineCredit[];
+  terms?: Record<string, TaxonomyTerm[]>;
+}
+
+export interface SkM4Nd645345f048 {
+  id: string;
+  slug: string | null;
+  status: string;
+  title_v2: string;
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  byline?: BylineSummary | null;
+  bylines?: ContentBylineCredit[];
+  terms?: Record<string, TaxonomyTerm[]>;
+}
+
+export interface SkM4Phase45fbe487d9 {
+  id: string;
+  slug: string | null;
+  status: string;
+  new_title?: string;
+  createdAt: Date;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  byline?: BylineSummary | null;
+  bylines?: ContentBylineCredit[];
+  terms?: Record<string, TaxonomyTerm[]>;
+}
+
 declare module "emdash" {
   interface EmDashCollections {
     pages: Page;
     posts: Post;
+    sk_m4_0edd1e95b7: SkM40edd1e95b7;
+    sk_m4_82d8416df5: SkM482d8416df5;
+    sk_m4_b1_6a379c49d2: SkM4B16a379c49d2;
+    sk_m4_c_b346a853eb: SkM4CB346a853eb;
+    sk_m4_m7_b2a8a4f77c: SkM4M7B2a8a4f77c;
+    sk_m4_nd_645345f048: SkM4Nd645345f048;
+    sk_m4_phase_45fbe487d9: SkM4Phase45fbe487d9;
   }
 }

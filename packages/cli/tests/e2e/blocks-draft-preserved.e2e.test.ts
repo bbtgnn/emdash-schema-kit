@@ -30,9 +30,9 @@ import {
 import {
 	authEnv,
 	createEntry,
-	describeLive as liveDescribe,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
+	describeLive as liveDescribe,
 	readLiveAuthFromEnv,
 	uniqueEnv,
 	writeKitRoot,

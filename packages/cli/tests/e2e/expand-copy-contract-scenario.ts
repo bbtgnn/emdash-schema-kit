@@ -57,10 +57,7 @@ export function buildExpandCopyContractScenario(options: {
 		contractSurvivorSortOrder = 1,
 	} = options;
 
-	const withOld = tipWithCollection(
-		liveFrom,
-		collectionWithFields(collectionSlug, [fromField]),
-	);
+	const withOld = tipWithCollection(liveFrom, collectionWithFields(collectionSlug, [fromField]));
 	const withBoth = tipWithCollection(
 		liveFrom,
 		collectionWithFields(collectionSlug, [fromField, toField]),

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type SnapshotDocument, buildSnapshot } from "@bbtgnn/emdash-schema-kit-core";
+import { buildSnapshot, type SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
 import { fetchLiveNormalized } from "../../src/apply/fetch-live.js";
 import { createSchemaKitClient } from "../../src/client.js";
 import { createPluginClient } from "../../src/plugin/plugin-client.js";

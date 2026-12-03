@@ -22,10 +22,10 @@ import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,
 	collectionWithFields,
-	describeLive as liveDescribe,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
 	type LiveAuth,
+	describeLive as liveDescribe,
 	pluginClient,
 	readLiveAuthFromEnv,
 	tipWithCollection,

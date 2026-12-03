@@ -20,9 +20,9 @@ import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,
 	buildExpandCopyContractScenario,
-	describeLive as liveDescribe,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
+	describeLive as liveDescribe,
 	readLiveAuthFromEnv,
 	seedPublishedEnFr,
 	uniqueEnv,

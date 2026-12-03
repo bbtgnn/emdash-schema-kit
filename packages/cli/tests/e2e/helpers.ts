@@ -1,14 +1,15 @@
-export { addDisposableCollection, tipSnapshot } from "./snapshot-fixture.js";
-
 export {
-	type LiveAuth,
-	authEnv,
-	disposableCollectionSlug,
-	fetchLiveSnapshot,
-	pluginClient,
-	readLiveAuthFromEnv,
-	uniqueEnv,
-} from "./live-env.js";
+	type BlockVersionScenario,
+	buildBlockVersionScenario,
+	disposableBlockSlug,
+	migrateBlocksMapModuleSource,
+	tipWithBlockAndCollection,
+} from "./block-version-scenario.js";
+export {
+	buildExpandCopyContractScenario,
+	type ExpandCopyContractField,
+	type ExpandCopyContractScenario,
+} from "./expand-copy-contract-scenario.js";
 
 export {
 	buildSafeMigration,
@@ -16,8 +17,15 @@ export {
 	prepareFreshApplyWorkspace,
 	writeKitRoot,
 } from "./kit-workspace.js";
-
-export { mutateAppliedMigrationChecksum, mutateLiveAddField } from "./live-mutations.js";
+export {
+	authEnv,
+	disposableCollectionSlug,
+	fetchLiveSnapshot,
+	type LiveAuth,
+	pluginClient,
+	readLiveAuthFromEnv,
+	uniqueEnv,
+} from "./live-env.js";
 
 export {
 	collectionWithFields,
@@ -27,17 +35,5 @@ export {
 	seedPublishedEnFr,
 	tipWithCollection,
 } from "./live-fixtures.js";
-
-export {
-	buildExpandCopyContractScenario,
-	type ExpandCopyContractField,
-	type ExpandCopyContractScenario,
-} from "./expand-copy-contract-scenario.js";
-
-export {
-	buildBlockVersionScenario,
-	type BlockVersionScenario,
-	disposableBlockSlug,
-	migrateBlocksMapModuleSource,
-	tipWithBlockAndCollection,
-} from "./block-version-scenario.js";
+export { mutateAppliedMigrationChecksum, mutateLiveAddField } from "./live-mutations.js";
+export { addDisposableCollection, tipSnapshot } from "./snapshot-fixture.js";

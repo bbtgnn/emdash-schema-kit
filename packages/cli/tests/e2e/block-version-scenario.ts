@@ -129,14 +129,7 @@ export function buildBlockVersionScenario(options: {
 	const { liveFrom, blockSlug, collectionSlug, suffix, idStem, labelPrefix } = options;
 	const tipOpts = labelPrefix !== undefined ? { labelPrefix } : undefined;
 
-	const withV1 = tipWithBlockAndCollection(
-		liveFrom,
-		blockSlug,
-		collectionSlug,
-		1,
-		false,
-		tipOpts,
-	);
+	const withV1 = tipWithBlockAndCollection(liveFrom, blockSlug, collectionSlug, 1, false, tipOpts);
 	const withV2Inactive = tipWithBlockAndCollection(
 		liveFrom,
 		blockSlug,

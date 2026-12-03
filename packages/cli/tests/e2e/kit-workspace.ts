@@ -10,13 +10,13 @@ import {
 import { resolvePaths } from "../../src/fs/paths.js";
 import { writeMigration, writeSnapshot } from "../../src/fs/read-write.js";
 import { createTempWorkspace } from "../helpers/workspace.js";
-import { addDisposableCollection } from "./snapshot-fixture.js";
 import {
-	type LiveAuth,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
+	type LiveAuth,
 	uniqueEnv,
 } from "./live-env.js";
+import { addDisposableCollection } from "./snapshot-fixture.js";
 
 /** Match examples/site i18n so e2e backfills visit every live locale (P-06). */
 const E2E_DEFAULT_LOCALES = ["en", "fr"] as const;
