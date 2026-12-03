@@ -104,7 +104,7 @@ export async function countDestructiveImpact(
 	locales: string[],
 	deps: CountDestructiveImpactDeps,
 ): Promise<DestructiveImpact> {
-	if (!destructiveDeletePolicy.requiresLiveContentCount(op) || op.op === "deleteMenu") {
+	if (!destructiveDeletePolicy.requiresLiveContentCount(op)) {
 		return destructiveDeletePolicy.zeroImpact(locales);
 	}
 
@@ -116,7 +116,9 @@ export async function countDestructiveImpact(
 		const count =
 			op.op === "deleteField"
 				? await countDeleteFieldLocale(content, op.collectionSlug, op.fieldSlug, locale)
-				: await countDeleteCollectionLocale(content, op.collectionSlug, locale);
+				: op.op === "deleteCollection"
+					? await countDeleteCollectionLocale(content, op.collectionSlug, locale)
+					: 0;
 		perLocale[locale] = count;
 		total += count;
 	}
