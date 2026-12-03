@@ -134,16 +134,8 @@ function summarizeOp(op: MigrationOp): PlanOpSummary {
 				classification,
 				summary: `update relation \`${op.relationSlug}\``,
 			};
-		case "createMenu":
-		case "updateMenu":
-		case "replaceMenuItems":
-		case "deleteMenu": {
-			const summary = menusKind.summarizeOp?.(op);
-			if (summary == null) {
-				throw new Error(`menusKind.summarizeOp returned null for ${op.op}`);
-			}
-			return summary;
-		}
+		default:
+			throw new Error(`unhandled migration op: ${op.op}`);
 	}
 }
 
