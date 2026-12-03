@@ -184,7 +184,9 @@ async function applyWithSession(
 			);
 		}
 
-		if (shouldBaseline(ledgerMigrations, await ports.fetchLiveNormalized(), snapshot)) {
+		if (
+			shouldBaseline(ledgerMigrations, (await ports.fetchLiveNormalized()).normalized, snapshot)
+		) {
 			const baselinedMigrationIds: string[] = [];
 			for (const migration of migrations) {
 				await renewLock();
@@ -202,7 +204,7 @@ async function applyWithSession(
 			}
 			messages.push(`Baselined ${baselinedMigrationIds.length} migration(s)`);
 
-			const live = await ports.fetchLiveNormalized();
+			const live = (await ports.fetchLiveNormalized()).normalized;
 			if (!inventory.assessDrift(live, snapshot).ok) {
 				return fail("drift", "Live schema does not match committed snapshot after baseline", 1);
 			}
@@ -299,7 +301,7 @@ async function applyWithSession(
 			messages.push(`Applied ${migration.id}`);
 		}
 
-		const live = await ports.fetchLiveNormalized();
+		const live = (await ports.fetchLiveNormalized()).normalized;
 		const drift = inventory.assessDrift(live, snapshot);
 		if (!drift.ok) {
 			const detail = drift.lines.length > 0 ? `: ${drift.lines.join("; ")}` : "";

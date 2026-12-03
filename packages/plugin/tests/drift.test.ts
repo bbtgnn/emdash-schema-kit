@@ -147,6 +147,26 @@ describe("drift route", () => {
 			expect(result).toMatchObject({ ok: true, equal: true });
 		});
 
+		it("ignores submitted menus outside COLLECTIONS_DRIFT_SCOPE", async () => {
+			host = await createPluginTestHost();
+			await host.createCollection({
+				slug: "posts",
+				label: "Posts",
+				fields: [{ slug: "title", label: "Title", type: "string" }],
+			});
+			const live = await liveCollections(host);
+
+			const result = await host.invokeRoute("drift", {
+				snapshot: {
+					collections: live,
+					blockTypes: [],
+					relations: [],
+					menus: [{ name: "main", label: "Main", items: [] }],
+				},
+			});
+			expect(result).toMatchObject({ ok: true, equal: true, scope: "collections" });
+		});
+
 		it("still reports drift for an observable collection difference", async () => {
 			host = await createPluginTestHost();
 			await host.createCollection({

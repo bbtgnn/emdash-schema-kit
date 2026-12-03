@@ -1,6 +1,6 @@
 import type {
+	DriftObservation,
 	MigrationDocument,
-	NormalizedSchema,
 	OpClass,
 	SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
@@ -78,7 +78,7 @@ export type PlanSessionOptions = {
  */
 export type PlanSessionPorts = {
 	plugin: PluginClient;
-	fetchLiveNormalized: () => Promise<NormalizedSchema>;
+	fetchLiveNormalized: () => Promise<DriftObservation>;
 	content: ListContentClient;
 };
 

@@ -1,5 +1,9 @@
-import type { LiveMenu, LiveSchemaPayload, NormalizedSchema } from "@bbtgnn/emdash-schema-kit-core";
-import { liveSchemaToNormalized } from "@bbtgnn/emdash-schema-kit-core";
+import type { DriftObservation, LiveMenu, LiveSchemaPayload } from "@bbtgnn/emdash-schema-kit-core";
+import {
+	liveSchemaToNormalized,
+	projectToScope,
+	REST_LIVE_DRIFT_SCOPE,
+} from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitClient } from "../client.js";
 
 function unwrapItems<T>(envelope: unknown): T[] {
@@ -38,12 +42,14 @@ export type FetchLiveOptions = {
 
 /**
  * Fetch live collections (+ fields), block types, and menus via OpenAPI GET only (A-02).
- * Maps through IsoNormalize (`liveSchemaToNormalized`) — same path as plugin drift.
+ * Maps through `liveSchemaToNormalized`, then wraps a DriftObservation with
+ * REST_LIVE_DRIFT_SCOPE. Plugin drift uses the same normalize path but
+ * COLLECTIONS_DRIFT_SCOPE — scopes differ by design (menus in for CLI, out for plugin).
  */
 export async function fetchLiveNormalized(
 	client: SchemaKitClient,
 	options: FetchLiveOptions = {},
-): Promise<NormalizedSchema> {
+): Promise<DriftObservation> {
 	const collectionsRes = await client.GET("/_emdash/api/schema/collections");
 	if (collectionsRes.error || !collectionsRes.data) {
 		throw new Error("Failed to list collections from EmDash schema API");
@@ -99,5 +105,8 @@ export async function fetchLiveNormalized(
 		...(options.defaultLocale !== undefined ? { defaultLocale: options.defaultLocale } : {}),
 	};
 
-	return liveSchemaToNormalized(live);
+	return {
+		scope: REST_LIVE_DRIFT_SCOPE,
+		normalized: projectToScope(liveSchemaToNormalized(live), REST_LIVE_DRIFT_SCOPE),
+	};
 }

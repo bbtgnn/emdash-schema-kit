@@ -20,6 +20,12 @@ export type {
 	NormalizedSchema,
 } from "../dsl/types.js";
 
+export type { DriftObservation, DriftScope } from "./drift-observation.js";
+export {
+	COLLECTIONS_DRIFT_SCOPE,
+	projectToScope,
+	REST_LIVE_DRIFT_SCOPE,
+} from "./drift-observation.js";
 export { omitNullAbsences } from "./emdash-absence.js";
 export { liveSchemaToNormalized } from "./live-to-normalized.js";
 export { compare, nest, toWire } from "./menu-item-shape.js";

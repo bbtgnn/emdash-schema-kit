@@ -4,6 +4,7 @@ import {
 	defineField,
 	defineSchema,
 	normalizeSchema,
+	REST_LIVE_DRIFT_SCOPE,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { runCheckEnv } from "../../src/check/run-check-env.js";
@@ -110,7 +111,10 @@ describe("driftDiffLines / runCheckEnv named drift", () => {
 				],
 			}),
 		);
-		vi.mocked(fetchLiveNormalized).mockResolvedValue(live);
+		vi.mocked(fetchLiveNormalized).mockResolvedValue({
+			scope: REST_LIVE_DRIFT_SCOPE,
+			normalized: live,
+		});
 
 		const { root, cleanup } = await createTempWorkspace();
 		try {

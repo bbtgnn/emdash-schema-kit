@@ -251,7 +251,7 @@ async function planWithSession(
 	let driftOk = true;
 	let driftLines: string[] = [];
 	try {
-		const live = await ports.fetchLiveNormalized();
+		const live = (await ports.fetchLiveNormalized()).normalized;
 		const drift = inventory.assessDrift(live, snapshot);
 		driftOk = drift.ok;
 		if (!drift.ok) {

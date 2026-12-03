@@ -1,6 +1,6 @@
 import type {
+	DriftObservation,
 	MigrationDocument,
-	NormalizedSchema,
 	SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { fetchLiveNormalized } from "../apply/fetch-live.js";
@@ -45,7 +45,7 @@ export type RemoteEnvContext = {
 	client: SchemaKitClient;
 	locales: string[];
 	content: ContentPort;
-	fetchLiveNormalized: () => Promise<NormalizedSchema>;
+	fetchLiveNormalized: () => Promise<DriftObservation>;
 	/** Ledger get + MigrationInventory (check). Sessions still build their own inventory. */
 	loadInventory: () => Promise<LoadInventoryResult>;
 };

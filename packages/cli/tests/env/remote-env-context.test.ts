@@ -4,6 +4,7 @@ import {
 	defineField,
 	defineSchema,
 	normalizeSchema,
+	REST_LIVE_DRIFT_SCOPE,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
 import { openRemoteEnv } from "../../src/env/remote-env-context.js";
@@ -26,10 +27,18 @@ vi.mock("../../src/client.js", () => ({
 
 vi.mock("../../src/apply/fetch-live.js", () => ({
 	fetchLiveNormalized: vi.fn(async (_client: unknown, _options?: { defaultLocale?: string }) => ({
-		collections: [],
-		blockTypes: [],
-		relations: [],
-		menus: [],
+		scope: {
+			collections: true,
+			blockTypes: true,
+			relations: false,
+			menus: true,
+		},
+		normalized: {
+			collections: [],
+			blockTypes: [],
+			relations: [],
+			menus: [],
+		},
 	})),
 }));
 
@@ -107,7 +116,11 @@ describe("openRemoteEnv", () => {
 
 			const { fetchLiveNormalized } = await import("../../src/apply/fetch-live.js");
 			const live = await ctx.fetchLiveNormalized();
-			expect(live).toEqual({ collections: [], blockTypes: [], relations: [], menus: [] });
+			expect(live).toEqual({
+				scope: REST_LIVE_DRIFT_SCOPE,
+				normalized: { collections: [], blockTypes: [], relations: [], menus: [] },
+			});
+			expect(live.scope.menus).toBe(true);
 			expect(fetchLiveNormalized).toHaveBeenCalledWith(
 				{ mocked: true },
 				expect.objectContaining({ defaultLocale: expect.any(String) }),

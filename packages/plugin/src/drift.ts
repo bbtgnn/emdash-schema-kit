@@ -1,9 +1,11 @@
 import type { PluginContext } from "emdash/plugin";
 import {
+	COLLECTIONS_DRIFT_SCOPE,
 	type LiveCollection,
 	liveSchemaToNormalized,
 	type NormalizedCollection,
 	type NormalizedSchema,
+	projectToScope,
 	schemasEqualCanonical,
 } from "../../core/src/iso/index.js";
 import { asNormalizedSchema, checksumOfSchema } from "./drift/normalize-live.js";
@@ -98,16 +100,16 @@ function projectCollection(collection: NormalizedCollection): ObservableCollecti
 }
 
 /**
- * Project onto what the plugin can observe: collections only (block types and relations are
- * not on ctx.schema), minus collection props ctx.schema omits. Applied to live AND submitted.
+ * Strip collection props ctx.schema omits. Resource-kind scope is owned by
+ * `projectToScope(..., COLLECTIONS_DRIFT_SCOPE)` before this runs.
  */
 function projectObservable(schema: NormalizedSchema): NormalizedSchema {
 	return {
 		// Cast: unobservable keys are absent, so both sides serialize identically.
 		collections: schema.collections.map(projectCollection) as unknown as NormalizedCollection[],
-		blockTypes: [],
-		relations: [],
-		menus: [],
+		blockTypes: schema.blockTypes,
+		relations: schema.relations,
+		menus: schema.menus ?? [],
 	};
 }
 
@@ -125,10 +127,13 @@ export async function loadLiveComparable(ctx: PluginContext): Promise<
 		return fail("SCHEMA_UNAVAILABLE", "schema:read capability required for drift");
 	}
 	const collections = (await ctx.schema.listCollections()) as SchemaCollection[];
-	// Collections-scoped live → normalized (block types empty — ctx.schema limit).
-	const normalized = liveSchemaToNormalized({
-		collections: collections.map(collectionToLiveRecord) as LiveCollection[],
-	});
+	// Live payload → full normalize → COLLECTIONS_DRIFT_SCOPE (menus/block types out by design).
+	const normalized = projectToScope(
+		liveSchemaToNormalized({
+			collections: collections.map(collectionToLiveRecord) as LiveCollection[],
+		}),
+		COLLECTIONS_DRIFT_SCOPE,
+	);
 	const observable = projectObservable(normalized);
 	const checksum = await checksumOfSchema(observable);
 	return { ok: true, normalized, observable, checksum };
@@ -158,14 +163,14 @@ export async function reportDrift(
 	let equal = false;
 
 	if (input.snapshot !== undefined) {
-		const normalized = asNormalizedSchema(input.snapshot);
-		if (!normalized) {
+		const parsed = asNormalizedSchema(input.snapshot);
+		if (!parsed) {
 			return fail(
 				"VALIDATION_ERROR",
 				"snapshot must include a collections array (snapshot or normalized body)",
 			);
 		}
-		const submittedObservable = projectObservable(normalized);
+		const submittedObservable = projectObservable(projectToScope(parsed, COLLECTIONS_DRIFT_SCOPE));
 		submittedChecksum = await checksumOfSchema(submittedObservable);
 		equal = schemasEqualCanonical(live.observable, submittedObservable);
 	} else if (typeof input.checksum === "string") {
@@ -182,7 +187,7 @@ export async function reportDrift(
 		scope: "collections",
 		details: {
 			liveCollectionSlugs: live.normalized.collections.map((c) => c.slug),
-			note: "M3 drift compares collections only, over properties ctx.schema exposes (icon, group, collection sortOrder, admin, editLocking, commentsEnabled, block types and relations are ignored on both sides). Checksums are over that projection. Uses core/iso slice + WebCrypto checksum.",
+			note: "DriftObservation uses COLLECTIONS_DRIFT_SCOPE (menus/block types/relations out); then strips collection props ctx.schema omits (icon, group, sortOrder, admin, editLocking, commentsEnabled). Checksums are over that projection. CLI REST observation uses REST_LIVE_DRIFT_SCOPE (menus in) — scopes differ by design. Uses core/iso DriftObservation + WebCrypto checksum.",
 		},
 	};
 }

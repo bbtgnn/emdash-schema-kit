@@ -75,6 +75,12 @@ export type {
 	SnapshotDocument,
 	SupportToken,
 } from "./dsl/types.js";
+export type { DriftObservation, DriftScope } from "./iso/drift-observation.js";
+export {
+	COLLECTIONS_DRIFT_SCOPE,
+	projectToScope,
+	REST_LIVE_DRIFT_SCOPE,
+} from "./iso/drift-observation.js";
 export { omitNullAbsences } from "./iso/emdash-absence.js";
 export { liveSchemaToNormalized } from "./iso/live-to-normalized.js";
 export { orderNormalizedSchema } from "./iso/order-normalized.js";

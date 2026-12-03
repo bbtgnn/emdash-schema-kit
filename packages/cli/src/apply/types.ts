@@ -94,7 +94,7 @@ export type ApplySessionPorts = {
 		client: SchemaKitClient,
 		idempotency?: ApplyOpIdempotencyContext,
 	) => Promise<ApplyOpResult>;
-	fetchLiveNormalized: () => Promise<import("@bbtgnn/emdash-schema-kit-core").NormalizedSchema>;
+	fetchLiveNormalized: () => Promise<import("@bbtgnn/emdash-schema-kit-core").DriftObservation>;
 	/** Staging ledger rows for production rehearsal; null = unavailable. */
 	stagingLedger?: MigrationRecord[] | null;
 };
