@@ -164,9 +164,7 @@ describeLive("B needs-data-required expand→backfill→contract e2e", () => {
 
 		const withOld = tipWithCollection(
 			liveFrom,
-			collectionWithFields(collectionSlug, [
-				{ slug: "title", label: "Title", required: false },
-			]),
+			collectionWithFields(collectionSlug, [{ slug: "title", label: "Title", required: false }]),
 		);
 		const withBoth = tipWithCollection(
 			liveFrom,

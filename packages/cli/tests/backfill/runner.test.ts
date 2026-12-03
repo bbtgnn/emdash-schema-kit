@@ -338,13 +338,14 @@ describe("BackfillRunner", () => {
 			draft: id === "en1" ? { title: "editor" } : null,
 			draftPending: id === "en1",
 		}));
-		const updateContent = vi.fn(async ({ id, _rev, data }: { id: string; _rev: string; data?: Record<string, unknown> }) =>
-			entry({
-				id,
-				data: data ?? {},
-				_rev: `${_rev}-u`,
-				locale: id === "en1" ? "en" : "fr",
-			}),
+		const updateContent = vi.fn(
+			async ({ id, _rev, data }: { id: string; _rev: string; data?: Record<string, unknown> }) =>
+				entry({
+					id,
+					data: data ?? {},
+					_rev: `${_rev}-u`,
+					locale: id === "en1" ? "en" : "fr",
+				}),
 		);
 		const publishContent = vi.fn(async ({ id, _rev }: { id: string; _rev: string }) =>
 			entry({ id, data: {}, _rev: `${_rev}-p`, status: "published" }),
