@@ -9,7 +9,7 @@ Notes for **this repository’s** GitHub Actions — not a consumer site guide. 
 | Job | Role |
 |-----|------|
 | `monorepo` | lint, build, typecheck, test, plugin validate, `check --local` on the **ci-kit fixture** |
-| `emdash-e2e` | boot `examples/site`, OpenAPI sync, CLI e2e; on PRs, post `plan --env staging` as a comment |
+| `emdash-e2e` | boot `examples/site`, OpenAPI sync, CLI e2e; on PRs, post `plan --env staging` as a comment. Content-feature coverage map: [migrate-content-matrix](./migrate-content-matrix.md). |
 
 **“Staging” in PR jobs** means the ephemeral site on `http://127.0.0.1:4321` (token from `examples/site/scripts/create-api-token.sh`). No remote staging secrets. Plan comments must say: *Rehearsal target: ephemeral local site (no remote staging secrets).*
 
