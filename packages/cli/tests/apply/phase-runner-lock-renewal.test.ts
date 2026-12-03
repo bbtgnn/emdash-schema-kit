@@ -7,6 +7,7 @@ import {
 	defineSchema,
 	type MigrationDocument,
 	normalizeSchema,
+	REST_LIVE_DRIFT_SCOPE,
 	type SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
@@ -16,6 +17,23 @@ import { BACKFILL_LEDGER_STEP_BASE } from "../../src/apply/types.js";
 import type { ContentEntry, ListContentPage } from "../../src/content/port.js";
 import { createMemoryPluginClient } from "../../src/plugin/memory.js";
 import { createContentPortSpy } from "../helpers/content-port-spy.js";
+
+function restObservation(normalized: {
+	collections: SnapshotDocument["collections"];
+	blockTypes: SnapshotDocument["blockTypes"];
+	relations?: SnapshotDocument["relations"];
+	menus?: NonNullable<SnapshotDocument["menus"]>;
+}) {
+	return {
+		scope: REST_LIVE_DRIFT_SCOPE,
+		normalized: {
+			collections: normalized.collections,
+			blockTypes: normalized.blockTypes,
+			relations: normalized.relations ?? [],
+			menus: normalized.menus ?? [],
+		},
+	};
+}
 
 function postsSnapshot(): SnapshotDocument {
 	return buildSnapshot(
@@ -119,12 +137,17 @@ describe("phase-runner mid-backfill lock renewal", () => {
 				applyOp: async () => ({ alreadyHeld: false, wrote: true }),
 				fetchLiveNormalized: vi
 					.fn()
-					.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
-					.mockResolvedValueOnce({
-						collections: snapshot.collections,
-						blockTypes: snapshot.blockTypes,
-						relations: [],
-					}),
+					.mockResolvedValueOnce(
+						restObservation({ collections: [], blockTypes: [], relations: [], menus: [] }),
+					)
+					.mockResolvedValueOnce(
+						restObservation({
+							collections: snapshot.collections,
+							blockTypes: snapshot.blockTypes,
+							relations: [],
+							menus: [],
+						}),
+					),
 			},
 			hooks: {
 				now: () => now,
@@ -192,12 +215,17 @@ describe("phase-runner mid-backfill lock renewal", () => {
 				applyOp: async () => ({ alreadyHeld: false, wrote: true }),
 				fetchLiveNormalized: vi
 					.fn()
-					.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
-					.mockResolvedValueOnce({
-						collections: snapshot.collections,
-						blockTypes: snapshot.blockTypes,
-						relations: [],
-					}),
+					.mockResolvedValueOnce(
+						restObservation({ collections: [], blockTypes: [], relations: [], menus: [] }),
+					)
+					.mockResolvedValueOnce(
+						restObservation({
+							collections: snapshot.collections,
+							blockTypes: snapshot.blockTypes,
+							relations: [],
+							menus: [],
+						}),
+					),
 			},
 			hooks: {
 				now: () => now,
@@ -336,11 +364,11 @@ describe("phase-runner mid-backfill lock renewal", () => {
 				client: {} as never,
 				content,
 				applyOp: async () => ({ alreadyHeld: false, wrote: true }),
-				fetchLiveNormalized: vi.fn().mockResolvedValue({
-					collections: [],
-					blockTypes: [],
-					relations: [],
-				}),
+				fetchLiveNormalized: vi
+					.fn()
+					.mockResolvedValue(
+						restObservation({ collections: [], blockTypes: [], relations: [], menus: [] }),
+					),
 			},
 			hooks: {
 				now: () => now,

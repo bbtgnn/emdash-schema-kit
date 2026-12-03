@@ -1,5 +1,8 @@
-import type { MigrationApproval } from "@bbtgnn/emdash-schema-kit-core";
-import type { DestructiveDeleteOp } from "./impact-counter.js";
+import type {
+	DestructiveDeleteOp,
+	MigrationApproval,
+	MigrationApprovalImpact,
+} from "@bbtgnn/emdash-schema-kit-core";
 
 /** One row of `MigrationApproval.impact` (P-03 cover / max matching). */
 export type ApprovalImpactEntry = MigrationApproval["impact"][number];
@@ -7,11 +10,18 @@ export type ApprovalImpactEntry = MigrationApproval["impact"][number];
 /**
  * Impact row for cover/bind matching. `opIndex` optional so generate-time CLI
  * `--approved-impact` (flat collection/field, often no index) can bind via the
- * same rules as stored approval rows.
+ * same rules as stored approval rows. Target remains discriminated by `op`.
  */
-export type ApprovalImpactMatchEntry = Omit<ApprovalImpactEntry, "opIndex"> & {
-	opIndex?: number;
-};
+export type ApprovalImpactMatchEntry =
+	| (Omit<Extract<MigrationApprovalImpact, { op: "deleteField" }>, "opIndex"> & {
+			opIndex?: number;
+	  })
+	| (Omit<Extract<MigrationApprovalImpact, { op: "deleteCollection" }>, "opIndex"> & {
+			opIndex?: number;
+	  })
+	| (Omit<Extract<MigrationApprovalImpact, { op: "deleteMenu" }>, "opIndex"> & {
+			opIndex?: number;
+	  });
 
 export type BindDeletesResult =
 	| {
@@ -31,10 +41,16 @@ export type BindDeletesResult =
  */
 export function covers(entry: ApprovalImpactMatchEntry, op: DestructiveDeleteOp): boolean {
 	if (entry.op !== op.op) return false;
-	if (op.op === "deleteField") {
+	if (entry.op === "deleteField" && op.op === "deleteField") {
 		return entry.target.collection === op.collectionSlug && entry.target.field === op.fieldSlug;
 	}
-	return entry.target.collection === op.collectionSlug && entry.target.field === undefined;
+	if (entry.op === "deleteMenu" && op.op === "deleteMenu") {
+		return entry.target.menu === op.menuName;
+	}
+	if (entry.op === "deleteCollection" && op.op === "deleteCollection") {
+		return entry.target.collection === op.collectionSlug;
+	}
+	return false;
 }
 
 /**

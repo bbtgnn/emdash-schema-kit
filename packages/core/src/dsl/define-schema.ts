@@ -7,5 +7,6 @@ export function defineSchema<const T extends SchemaDefinitionsInput>(
 		...input,
 		blockTypes: input.blockTypes ?? [],
 		relations: input.relations ?? [],
+		menus: input.menus ?? [],
 	};
 }

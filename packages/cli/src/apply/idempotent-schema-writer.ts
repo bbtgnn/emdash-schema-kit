@@ -1,7 +1,7 @@
 /**
  * IdempotentSchemaWriter — GET-before-write / alreadyHeld schema apply over SchemaKitClient.
- * Body shaping: OpBodyMapper. Write strategies: OpWritePolicy. Per-op binding: opHandlers.
- * Idempotency-Key attachment: idempotency/schema-mutate.
+ * Body shaping: OpBodyMapper. Write strategies: OpWritePolicy. Menu REST: MenuApply.
+ * Per-op binding: opHandlers. Idempotency-Key attachment: idempotency/schema-mutate.
  */
 import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitClient } from "../client.js";

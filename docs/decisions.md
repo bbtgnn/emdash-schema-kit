@@ -15,6 +15,7 @@
 | D-06 | Menus, redirects, widget areas, sections and bylines are out of v1 migrations (seed passthrough only). | They're site data, not content-model schema. |
 | D-07 | **MVP = M0–M7** (schema pipeline + content backfills). Simple backfills are automated; complex ones may be human/agent-authored under kit guidance. | Schema-only first was provisional; backfills are required for expand→contract renames and needs-data-migration ops. |
 | D-08 | Block types: create plus compatible update in MVP; **B1 delivered** version activation (`activateBlockTypeVersion`) and content `migrateBlocks` backfills (renderer → activate → migrate). Do not reopen broader MVP wording beyond this extension. | Breaking block changes need a coordinated renderer deploy. |
+| D-09 | **Menus** participate in typed DSL (`defineMenu` / `defineMenuItem`), normalized snapshots, migration ops (`createMenu` / `updateMenu` / `replaceMenuItems` / `deleteMenu`), CLI REST apply, and seed emit. Redirects, widget areas, sections, and bylines remain seed passthrough only. **D-06 stays on record** as the prior exclusion; D-09 opens **menus only** and does not reopen the rest of D-06. | EmDash exposes full menu REST; seed already treats menus as structural. Maintainers need code-owned nav on live sites without re-seeding. |
 
 ## Architecture
 

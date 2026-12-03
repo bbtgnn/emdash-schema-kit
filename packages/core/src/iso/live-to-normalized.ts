@@ -3,14 +3,17 @@ import type {
 	LiveBlockType,
 	LiveCollection,
 	LiveField,
+	LiveMenu,
 	LiveSchemaPayload,
 	NormalizedBlockType,
 	NormalizedCollection,
 	NormalizedCollectionAdmin,
 	NormalizedField,
+	NormalizedMenu,
 	NormalizedSchema,
 	SupportToken,
 } from "../dsl/types.js";
+import { nest } from "./menu-item-shape.js";
 
 function asSupportTokens(supports: unknown): SupportToken[] {
 	if (!Array.isArray(supports)) return [];
@@ -236,10 +239,41 @@ function mapBlockType(live: LiveBlockType): NormalizedBlockType {
 	};
 }
 
+function pickMenuRows(menus: LiveMenu[], defaultLocale?: string): LiveMenu[] {
+	const byName = new Map<string, LiveMenu[]>();
+	for (const menu of menus) {
+		const list = byName.get(menu.name) ?? [];
+		list.push(menu);
+		byName.set(menu.name, list);
+	}
+	const picked: LiveMenu[] = [];
+	for (const [, rows] of byName) {
+		const first = rows[0];
+		if (first === undefined) continue;
+		if (rows.length === 1) {
+			picked.push(first);
+			continue;
+		}
+		const preferred =
+			(defaultLocale ? rows.find((row) => row.locale === defaultLocale) : undefined) ?? first;
+		picked.push(preferred);
+	}
+	return picked;
+}
+
+function mapMenu(live: LiveMenu): NormalizedMenu {
+	return {
+		name: live.name,
+		label: live.label,
+		items: nest(Array.isArray(live.items) ? live.items : []),
+	};
+}
+
 /**
  * REST / plugin schema payload → NormalizedSchema for compare / drift.
  * Strips runtime-only fields (`id`, `createdAt`, `hasSeo`, fingerprints, …).
  * Does not invent relations (no public GET — plan §7.5).
+ * Menus: flat live items (`parentId` + `sortOrder`) → nested `children` trees.
  */
 export function liveSchemaToNormalized(live: LiveSchemaPayload): NormalizedSchema {
 	const collections = [...(live.collections ?? [])]
@@ -250,9 +284,14 @@ export function liveSchemaToNormalized(live: LiveSchemaPayload): NormalizedSchem
 		.map(mapBlockType)
 		.sort((a, b) => a.slug.localeCompare(b.slug));
 
+	const menus = pickMenuRows(live.menus ?? [], live.defaultLocale)
+		.map(mapMenu)
+		.sort((a, b) => a.name.localeCompare(b.name));
+
 	return {
 		collections,
 		blockTypes,
 		relations: [],
+		menus,
 	};
 }

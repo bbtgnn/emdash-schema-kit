@@ -1,6 +1,7 @@
 import type { NormalizedSchema, SnapshotDocument } from "../dsl/types.js";
 import { serializeCanonical } from "../iso/serialize.js";
 import { schemasEqualCanonical, snapshotBody } from "../iso/snapshot-body.js";
+import { menusKind } from "../kinds/menus-kind.js";
 import type { DiffChange, DiffResult } from "./types.js";
 
 function collectionScalarKeys(): Set<string> {
@@ -252,6 +253,7 @@ export function diffNormalizedSchemas(from: NormalizedSchema, to: NormalizedSche
 	diffCollections(from, to, changes);
 	diffBlockTypes(from, to, changes);
 	diffRelations(from, to, changes);
+	changes.push(...menusKind.diff(from, to));
 	return changes;
 }
 

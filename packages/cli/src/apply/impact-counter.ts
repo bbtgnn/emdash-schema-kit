@@ -1,13 +1,15 @@
-import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
+import {
+	type DestructiveDeleteOp,
+	type DestructiveImpact,
+	destructiveDeletePolicy,
+	destructiveOpTargetKey,
+	isDestructiveDeleteOp,
+} from "@bbtgnn/emdash-schema-kit-core";
 import { isNonEmptyFieldValue } from "../content/field-value.js";
 import type { ListContentClient, ListContentItem } from "../content/port.js";
 
-export type DestructiveDeleteOp = Extract<MigrationOp, { op: "deleteField" | "deleteCollection" }>;
-
-export type DestructiveImpact = {
-	perLocale: Record<string, number>;
-	total: number;
-};
+export type { DestructiveDeleteOp, DestructiveImpact };
+export { destructiveOpTargetKey, isDestructiveDeleteOp };
 
 /** Defensive cap across all pages for one locale (plan §3.2). */
 export const IMPACT_PAGE_ITEM_CAP = 10_000;
@@ -95,12 +97,17 @@ async function countDeleteCollectionLocale(
 /**
  * Count live non-empty values for a destructive delete across locales (P-03 check #2).
  * Callers supply content at the edge — impact-counter does not build ContentPort adapters.
+ * Structure-only deletes (policy) return zero without listing content.
  */
 export async function countDestructiveImpact(
 	op: DestructiveDeleteOp,
 	locales: string[],
 	deps: CountDestructiveImpactDeps,
 ): Promise<DestructiveImpact> {
+	if (!destructiveDeletePolicy.requiresLiveContentCount(op)) {
+		return destructiveDeletePolicy.zeroImpact(locales);
+	}
+
 	const { content } = deps;
 	const perLocale: Record<string, number> = {};
 	let total = 0;
@@ -109,7 +116,9 @@ export async function countDestructiveImpact(
 		const count =
 			op.op === "deleteField"
 				? await countDeleteFieldLocale(content, op.collectionSlug, op.fieldSlug, locale)
-				: await countDeleteCollectionLocale(content, op.collectionSlug, locale);
+				: op.op === "deleteCollection"
+					? await countDeleteCollectionLocale(content, op.collectionSlug, locale)
+					: 0;
 		perLocale[locale] = count;
 		total += count;
 	}

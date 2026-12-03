@@ -8,12 +8,13 @@ import type {
 	SnapshotDocument,
 } from "../dsl/types.js";
 import { omitNullAbsences } from "../iso/emdash-absence.js";
+import { menusKind } from "../kinds/menus-kind.js";
 import { mergeExtras } from "./merge-extras.js";
 
 /**
  * Snapshot → seed mapping. EmDashAbsence (`omitNullAbsences`) turns snapshot
- * null optionals into absent keys. Empty `blockTypes` / `relations` arrays
- * are also omitted here (optional seed roots — not part of EmDashAbsence).
+ * null optionals into absent keys. Empty `blockTypes` / `relations` / `menus`
+ * arrays are also omitted here (optional seed roots — not part of EmDashAbsence).
  */
 
 function emitField(field: NormalizedField): Record<string, unknown> {
@@ -100,6 +101,10 @@ export function emitSeed(snapshot: SnapshotDocument, extras?: SeedExtras): SeedJ
 	}
 	if (snapshot.relations.length > 0) {
 		seed.relations = snapshot.relations.map(emitRelation);
+	}
+	const menus = menusKind.emitSeed(snapshot);
+	if (menus !== undefined) {
+		seed.menus = menus;
 	}
 
 	return mergeExtras(seed, extras);

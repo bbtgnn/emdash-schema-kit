@@ -1,4 +1,5 @@
 import type { MigrationOp, SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
+import { isDestructiveDeleteOp } from "./impact-counter.js";
 
 export type DefinitionsAbsentResult = { ok: true } | { ok: false; reason: string };
 
@@ -35,6 +36,17 @@ export function assertDeletedAbsentFromSnapshot(
 		return { ok: true };
 	}
 
+	if (op.op === "deleteMenu") {
+		const stillPresent = (tipSnapshot.menus ?? []).some((m) => m.name === op.menuName);
+		if (stillPresent) {
+			return {
+				ok: false,
+				reason: `Menu ${op.menuName} still present in tip snapshot`,
+			};
+		}
+		return { ok: true };
+	}
+
 	return { ok: true };
 }
 
@@ -46,7 +58,7 @@ export function assertDestructiveDeletesAbsentFromSnapshot(
 	tipSnapshot: SnapshotDocument,
 ): DefinitionsAbsentResult {
 	for (const op of ops) {
-		if (op.op !== "deleteField" && op.op !== "deleteCollection") continue;
+		if (!isDestructiveDeleteOp(op)) continue;
 		const result = assertDeletedAbsentFromSnapshot(op, tipSnapshot);
 		if (!result.ok) return result;
 	}

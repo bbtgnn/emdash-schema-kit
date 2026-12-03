@@ -167,4 +167,19 @@ describe("countDestructiveImpact", () => {
 		);
 		expect(listContent.mock.calls).toHaveLength(1);
 	});
+
+	it("returns zero impact for deleteMenu without listing content", async () => {
+		const listContent = vi.fn(async () => page({ items: [] }));
+		const result = await countDestructiveImpact(
+			{
+				op: "deleteMenu",
+				class: "destructive",
+				menuName: "primary",
+			},
+			["en", "fr"],
+			{ content: { listContent } },
+		);
+		expect(result).toEqual({ perLocale: { en: 0, fr: 0 }, total: 0 });
+		expect(listContent).not.toHaveBeenCalled();
+	});
 });

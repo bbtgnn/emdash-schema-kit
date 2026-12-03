@@ -9,6 +9,7 @@ export type ComparableSnapshotBody = {
 	collections: NormalizedSchema["collections"];
 	blockTypes: NormalizedSchema["blockTypes"];
 	relations: NormalizedSchema["relations"];
+	menus: NormalizedSchema["menus"];
 };
 
 export function comparableSnapshotBody(schema: NormalizedSchema): ComparableSnapshotBody {
@@ -19,13 +20,14 @@ export function comparableSnapshotBody(schema: NormalizedSchema): ComparableSnap
 		collections: ordered.collections,
 		blockTypes: ordered.blockTypes,
 		relations: ordered.relations,
+		menus: ordered.menus,
 	};
 }
 
 /** Strip envelope fields; returns the NormalizedSchema body for compare/diff/replay. */
 export function snapshotBody(snapshot: SnapshotDocument): NormalizedSchema {
 	const { format: _f, formatVersion: _v, checksum: _c, ...body } = snapshot;
-	return body;
+	return { ...body, menus: body.menus ?? [] };
 }
 
 /** Equality via canonical JSON of ordered snapshot bodies (no hashing). */

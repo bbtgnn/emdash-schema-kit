@@ -1,5 +1,5 @@
 /**
- * Op write handlers — per-op adapters over OpWritePolicy + OpBodyMapper.
+ * Op write handlers — per-op adapters over OpWritePolicy + OpBodyMapper (+ MenuApply).
  * Dispatched by IdempotentSchemaWriter.applyOp (handler table).
  */
 import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
@@ -9,6 +9,12 @@ import {
 	type ApplyOpIdempotencyContext,
 	withSchemaIdempotency,
 } from "../idempotency/schema-mutate.js";
+import {
+	deleteMenu as applyDeleteMenu,
+	ensureMenu,
+	replaceItems,
+	updateMenuLabel,
+} from "./menu-apply.js";
 import {
 	collectionUpdateExpectation,
 	fieldsEquivalent,
@@ -559,6 +565,27 @@ const deleteCollection: OpHandler<Extract<MigrationOp, { op: "deleteCollection" 
 	});
 };
 
+function menuDeps(ctx: OpApplyContext) {
+	return {
+		client: ctx.client,
+		...(ctx.idempotency !== undefined ? { idempotency: ctx.idempotency } : {}),
+	};
+}
+
+const createMenu: OpHandler<Extract<MigrationOp, { op: "createMenu" }>> = async (op, ctx) =>
+	ensureMenu(op.menu, menuDeps(ctx), op);
+
+const updateMenu: OpHandler<Extract<MigrationOp, { op: "updateMenu" }>> = async (op, ctx) =>
+	updateMenuLabel(op.menuName, op.patch.label, menuDeps(ctx), op);
+
+const replaceMenuItems: OpHandler<Extract<MigrationOp, { op: "replaceMenuItems" }>> = async (
+	op,
+	ctx,
+) => replaceItems(op.menuName, op.items, menuDeps(ctx), op);
+
+const deleteMenu: OpHandler<Extract<MigrationOp, { op: "deleteMenu" }>> = async (op, ctx) =>
+	applyDeleteMenu(op.menuName, menuDeps(ctx), op);
+
 type OpName = MigrationOp["op"];
 
 type HandlerTable = {
@@ -581,6 +608,10 @@ export const opHandlers: HandlerTable = {
 	activateBlockTypeVersion,
 	deleteField,
 	deleteCollection,
+	createMenu,
+	updateMenu,
+	replaceMenuItems,
+	deleteMenu,
 	deleteBlockType: async (op) => unsupported(op.op),
 	deleteRelation: async (op) => unsupported(op.op),
 	updateRelation: async (op) => unsupported(op.op),

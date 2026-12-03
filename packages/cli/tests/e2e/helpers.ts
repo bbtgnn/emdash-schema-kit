@@ -47,7 +47,7 @@ export function disposableCollectionSlug(suffix: string): string {
 export async function fetchLiveSnapshot(auth: LiveAuth): Promise<SnapshotDocument> {
 	const client = createSchemaKitClient({ baseUrl: auth.baseUrl, token: auth.token });
 	const live = await fetchLiveNormalized(client);
-	return buildSnapshot(live);
+	return buildSnapshot(live.normalized);
 }
 
 export function addDisposableCollection(from: SnapshotDocument, slug: string): SnapshotDocument {

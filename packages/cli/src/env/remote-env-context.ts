@@ -1,6 +1,6 @@
 import type {
+	DriftObservation,
 	MigrationDocument,
-	NormalizedSchema,
 	SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { fetchLiveNormalized } from "../apply/fetch-live.js";
@@ -45,7 +45,7 @@ export type RemoteEnvContext = {
 	client: SchemaKitClient;
 	locales: string[];
 	content: ContentPort;
-	fetchLiveNormalized: () => Promise<NormalizedSchema>;
+	fetchLiveNormalized: () => Promise<DriftObservation>;
 	/** Ledger get + MigrationInventory (check). Sessions still build their own inventory. */
 	loadInventory: () => Promise<LoadInventoryResult>;
 };
@@ -93,7 +93,7 @@ export async function openRemoteEnv(options: OpenRemoteEnvOptions): Promise<Open
 	const client = createSchemaKitClient({ baseUrl: auth.baseUrl, token: auth.token });
 	const plugin = createPluginClient({ baseUrl: auth.baseUrl, token: auth.token });
 	const content = createOpenApiContentPort(client);
-	const { locales } = await resolveLocales(root);
+	const { locales, defaultLocale } = await resolveLocales(root);
 
 	const ctx: RemoteEnvContext = {
 		auth,
@@ -104,7 +104,7 @@ export async function openRemoteEnv(options: OpenRemoteEnvOptions): Promise<Open
 		client,
 		locales,
 		content,
-		fetchLiveNormalized: () => fetchLiveNormalized(client),
+		fetchLiveNormalized: () => fetchLiveNormalized(client, { defaultLocale }),
 		async loadInventory() {
 			const ledger = await plugin.ledgerGet({ environment: auth.environment });
 			if (!ledger.ok) {

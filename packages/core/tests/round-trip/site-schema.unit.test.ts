@@ -21,7 +21,17 @@ describe("round-trip site-schema fixture (pure)", () => {
 		expect(seed.version).toBe("1");
 		expect(seed.collections).toHaveLength(2);
 		expect(seed.taxonomies).toEqual(extras.taxonomies);
-		expect(seed.menus).toEqual(extras.menus);
+		expect(seed.menus).toEqual([
+			{
+				name: "primary",
+				label: "Primary Navigation",
+				items: [
+					{ type: "custom", label: "Home", url: "/" },
+					{ type: "custom", label: "Posts", url: "/posts" },
+					{ type: "custom", label: "About", url: "/about" },
+				],
+			},
+		]);
 		expect(seed.widgetAreas).toEqual(extras.widgetAreas);
 		expect(seed.meta).toEqual(extras.meta);
 		expect(seed.settings).toEqual(extras.settings);
@@ -44,6 +54,9 @@ describe("round-trip site-schema fixture (pure)", () => {
 				"utf8",
 			),
 		);
-		expect(schemasEqualCanonical(normalized, liveSchemaToNormalized(live))).toBe(true);
+		// REST fixture is collections-only; menus are DSL→seed (not in this live shape).
+		expect(schemasEqualCanonical({ ...normalized, menus: [] }, liveSchemaToNormalized(live))).toBe(
+			true,
+		);
 	});
 });

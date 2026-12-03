@@ -1,12 +1,14 @@
 import {
 	buildSnapshot,
 	checksumMigrationBody,
+	type DriftObservation,
 	defineCollection,
 	defineField,
 	defineSchema,
 	type MigrationDocument,
 	type MigrationOp,
 	normalizeSchema,
+	REST_LIVE_DRIFT_SCOPE,
 	type SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
@@ -185,13 +187,32 @@ async function expectUnlocked(plugin: PluginClient): Promise<void> {
 	expect(status).toMatchObject({ ok: true, held: false });
 }
 
-function emptyLiveFromSnapshot(snapshot: SnapshotDocument) {
+function restObservation(normalized: {
+	collections: SnapshotDocument["collections"];
+	blockTypes: SnapshotDocument["blockTypes"];
+	relations?: SnapshotDocument["relations"];
+	menus?: NonNullable<SnapshotDocument["menus"]>;
+}): DriftObservation {
 	return {
-		collections: snapshot.collections,
-		blockTypes: snapshot.blockTypes,
-		relations: [] as never[],
+		scope: REST_LIVE_DRIFT_SCOPE,
+		normalized: {
+			collections: normalized.collections,
+			blockTypes: normalized.blockTypes,
+			relations: normalized.relations ?? [],
+			menus: normalized.menus ?? [],
+		},
 	};
 }
+
+function emptyLiveFromSnapshot(snapshot: SnapshotDocument) {
+	return restObservation({
+		collections: snapshot.collections,
+		blockTypes: snapshot.blockTypes,
+		relations: [],
+	});
+}
+
+const EMPTY_LIVE = restObservation({ collections: [], blockTypes: [], relations: [] });
 
 type TestApplyBag = Omit<ApplySessionPorts, "content"> &
 	ApplySessionHooks & {
@@ -259,13 +280,13 @@ describe("ApplySession.apply", () => {
 			plugin,
 			client: {} as never,
 			applyOp,
-			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
+			fetchLiveNormalized: async () => EMPTY_LIVE,
 			randomUUID: () => "holder-1",
 		};
 		// After apply, drift check uses live === snapshot
 		bag.fetchLiveNormalized = vi
 			.fn()
-			.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] }) // baseline probe
+			.mockResolvedValueOnce(EMPTY_LIVE) // baseline probe
 			.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)); // drift
 
 		const result = await applySession(
@@ -357,7 +378,7 @@ describe("ApplySession.apply", () => {
 			applyOp,
 			fetchLiveNormalized: vi
 				.fn()
-				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
+				.mockResolvedValueOnce(EMPTY_LIVE)
 				.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)),
 			randomUUID: () => "holder-r",
 		};
@@ -410,7 +431,7 @@ describe("ApplySession.apply", () => {
 				applyOp,
 				fetchLiveNormalized: vi
 					.fn()
-					.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
+					.mockResolvedValueOnce(EMPTY_LIVE)
 					.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)),
 				randomUUID: () => "holder-r",
 			},
@@ -471,7 +492,7 @@ describe("ApplySession.apply", () => {
 			runDestructiveGate,
 			fetchLiveNormalized: vi
 				.fn()
-				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
+				.mockResolvedValueOnce(EMPTY_LIVE)
 				.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)),
 			randomUUID: () => "holder-auto",
 		};
@@ -523,7 +544,7 @@ describe("ApplySession.apply", () => {
 					failedChecks: failed,
 				},
 			}),
-			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
+			fetchLiveNormalized: async () => EMPTY_LIVE,
 			randomUUID: () => "holder-ar",
 		};
 
@@ -571,7 +592,7 @@ describe("ApplySession.apply", () => {
 			}),
 			fetchLiveNormalized: vi
 				.fn()
-				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
+				.mockResolvedValueOnce(EMPTY_LIVE)
 				.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)),
 			randomUUID: () => "holder-override",
 		};
@@ -622,7 +643,7 @@ describe("ApplySession.apply", () => {
 				},
 			}),
 			stagingLedger: null,
-			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
+			fetchLiveNormalized: async () => EMPTY_LIVE,
 			randomUUID: () => "holder-prod",
 		};
 
@@ -655,7 +676,7 @@ describe("ApplySession.apply", () => {
 			applyOp,
 			// Real runDestructiveGate — do not mock.
 			stagingLedger: null,
-			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
+			fetchLiveNormalized: async () => EMPTY_LIVE,
 			randomUUID: () => "holder-real-null",
 		};
 
@@ -701,7 +722,7 @@ describe("ApplySession.apply", () => {
 					lastError: null,
 				},
 			],
-			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
+			fetchLiveNormalized: async () => EMPTY_LIVE,
 			randomUUID: () => "holder-real-mismatch",
 		};
 
@@ -749,7 +770,7 @@ describe("ApplySession.apply", () => {
 					message: "backup-ref required for destructive apply (--backup-ref or BACKUP_REF)",
 				},
 			}),
-			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
+			fetchLiveNormalized: async () => EMPTY_LIVE,
 			randomUUID: () => "holder-no-backup",
 		};
 
@@ -789,11 +810,7 @@ describe("ApplySession.apply", () => {
 			plugin,
 			client: {} as never,
 			applyOp,
-			fetchLiveNormalized: async () => ({
-				collections: [],
-				blockTypes: [],
-				relations: [],
-			}),
+			fetchLiveNormalized: async () => EMPTY_LIVE,
 			randomUUID: () => "holder-needs-data",
 		};
 
@@ -850,11 +867,7 @@ describe("ApplySession.apply", () => {
 			client: {} as never,
 			applyOp,
 			backfillRunner: { mode: "http", run: backfillRun },
-			fetchLiveNormalized: async () => ({
-				collections: [],
-				blockTypes: [],
-				relations: [],
-			}),
+			fetchLiveNormalized: async () => EMPTY_LIVE,
 			randomUUID: () => "holder-backed",
 		};
 
@@ -942,7 +955,7 @@ describe("ApplySession.apply", () => {
 			content: createMemoryContentPort(),
 			fetchLiveNormalized: vi
 				.fn()
-				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
+				.mockResolvedValueOnce(EMPTY_LIVE)
 				.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)),
 			randomUUID: () => "holder-b1-order",
 		};
@@ -1011,7 +1024,7 @@ describe("ApplySession.apply", () => {
 			content: createMemoryContentPort(),
 			fetchLiveNormalized: vi
 				.fn()
-				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
+				.mockResolvedValueOnce(EMPTY_LIVE)
 				.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)),
 			randomUUID: () => "holder-order",
 		};
@@ -1135,9 +1148,7 @@ describe("ApplySession.apply phase selection", () => {
 			applyOp,
 			backfillRunner: { mode: "http", run: backfillRun },
 			content: createMemoryContentPort(),
-			fetchLiveNormalized: vi
-				.fn()
-				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] }),
+			fetchLiveNormalized: vi.fn().mockResolvedValueOnce(EMPTY_LIVE),
 			randomUUID: () => "holder-phase-pre",
 		};
 
@@ -1198,7 +1209,7 @@ describe("ApplySession.apply phase selection", () => {
 			}),
 			fetchLiveNormalized: vi
 				.fn()
-				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
+				.mockResolvedValueOnce(EMPTY_LIVE)
 				.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)),
 			randomUUID: () => "holder-phase-post",
 		};
@@ -1237,7 +1248,7 @@ describe("ApplySession.apply phase selection", () => {
 			plugin,
 			client: {} as never,
 			applyOp,
-			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
+			fetchLiveNormalized: async () => EMPTY_LIVE,
 			randomUUID: () => "holder-phase-blocked",
 		};
 
@@ -1290,7 +1301,7 @@ describe("ApplySession.apply phase selection", () => {
 			}),
 			fetchLiveNormalized: vi
 				.fn()
-				.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
+				.mockResolvedValueOnce(EMPTY_LIVE)
 				.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)),
 			randomUUID: () => "holder-phase-all",
 		};
@@ -1327,7 +1338,7 @@ describe("ApplySession.apply phase selection", () => {
 			plugin,
 			client: {} as never,
 			applyOp,
-			fetchLiveNormalized: async () => ({ collections: [], blockTypes: [], relations: [] }),
+			fetchLiveNormalized: async () => EMPTY_LIVE,
 			randomUUID: () => "holder-phase-empty",
 		};
 

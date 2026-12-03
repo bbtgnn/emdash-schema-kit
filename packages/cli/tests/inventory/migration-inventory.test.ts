@@ -64,6 +64,7 @@ describe("createMigrationInventory", () => {
 			collections: snapshot.collections,
 			blockTypes: snapshot.blockTypes,
 			relations: [],
+			menus: [],
 		};
 		expect(inventory.assessDrift(liveMatch, snapshot)).toEqual({ ok: true });
 

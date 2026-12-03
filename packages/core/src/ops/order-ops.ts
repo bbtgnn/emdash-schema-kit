@@ -1,4 +1,5 @@
 import type { NormalizedField } from "../dsl/types.js";
+import { menusKind } from "../kinds/menus-kind.js";
 import type { MigrationOp } from "./types.js";
 
 type CreateCollectionOp = Extract<MigrationOp, { op: "createCollection" }>;
@@ -12,6 +13,7 @@ const OP_ORDER: Record<MigrationOp["op"], number> = {
 	createBlockType: 10,
 	createCollection: 20,
 	createRelation: 25,
+	createMenu: 30,
 	createBlockTypeVersion: 35,
 	createField: 40,
 	activateBlockTypeVersion: 45,
@@ -19,6 +21,8 @@ const OP_ORDER: Record<MigrationOp["op"], number> = {
 	updateCollection: 50,
 	updateField: 50,
 	retypeField: 50,
+	updateMenu: 50,
+	replaceMenuItems: 50,
 	// Reorders reflect the final set: after every create/update/delete they list.
 	reorderFields: 62,
 	reorderCollections: 72,
@@ -27,9 +31,13 @@ const OP_ORDER: Record<MigrationOp["op"], number> = {
 	deleteCollection: 70,
 	deleteBlockType: 65,
 	deleteRelation: 55,
+	deleteMenu: 70,
 };
 
 function opSortKey(op: MigrationOp, collectionRank?: Map<MigrationOp, number>): string {
+	const menuKey = menusKind.opSortKey(op);
+	if (menuKey !== null) return menuKey;
+
 	switch (op.op) {
 		case "createBlockType":
 			return `10:${op.blockType.slug}`;

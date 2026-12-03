@@ -6,5 +6,6 @@ export function emptySnapshot(): SnapshotDocument {
 		collections: [],
 		blockTypes: [],
 		relations: [],
+		menus: [],
 	});
 }

@@ -38,7 +38,7 @@ export async function runCheckEnv(options: RunCheckEnvOptions): Promise<CheckEnv
 	}
 
 	try {
-		const live = await ctx.fetchLiveNormalized();
+		const live = (await ctx.fetchLiveNormalized()).normalized;
 		const drift = inventory.assessDrift(live, ctx.snapshot);
 		if (!drift.ok) {
 			errors.push(DRIFT_HEADER, ...drift.lines);
@@ -50,6 +50,7 @@ export async function runCheckEnv(options: RunCheckEnvOptions): Promise<CheckEnv
 					collections: ctx.snapshot.collections,
 					blockTypes: [],
 					relations: [],
+					menus: [],
 				},
 			});
 			if (pluginDrift.ok && pluginDrift.equal === false) {

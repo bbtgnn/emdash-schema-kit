@@ -1,5 +1,9 @@
-import type { LiveSchemaPayload, NormalizedSchema } from "@bbtgnn/emdash-schema-kit-core";
-import { liveSchemaToNormalized } from "@bbtgnn/emdash-schema-kit-core";
+import type { DriftObservation, LiveMenu, LiveSchemaPayload } from "@bbtgnn/emdash-schema-kit-core";
+import {
+	liveSchemaToNormalized,
+	projectToScope,
+	REST_LIVE_DRIFT_SCOPE,
+} from "@bbtgnn/emdash-schema-kit-core";
 import type { SchemaKitClient } from "../client.js";
 
 function unwrapItems<T>(envelope: unknown): T[] {
@@ -17,11 +21,35 @@ function unwrapItems<T>(envelope: unknown): T[] {
 	throw new Error("Expected list envelope with data.items");
 }
 
+function unwrapResource<T extends Record<string, unknown>>(envelope: unknown): T {
+	const data = unwrapDataish(envelope);
+	if (data && typeof data === "object" && "item" in data) {
+		return (data as { item: T }).item;
+	}
+	return data as T;
+}
+
+function unwrapDataish(envelope: unknown): unknown {
+	if (!envelope || typeof envelope !== "object") return envelope;
+	const root = envelope as Record<string, unknown>;
+	return "data" in root ? root.data : root;
+}
+
+export type FetchLiveOptions = {
+	/** Kit default locale — iso `pickMenuRows` prefers matching locale when names collide. */
+	defaultLocale?: string;
+};
+
 /**
- * Fetch live collections (+ fields) and block types via OpenAPI GET only (A-02).
- * Maps through IsoNormalize (`liveSchemaToNormalized`) — same path as plugin drift.
+ * Fetch live collections (+ fields), block types, and menus via OpenAPI GET only (A-02).
+ * Maps through `liveSchemaToNormalized`, then wraps a DriftObservation with
+ * REST_LIVE_DRIFT_SCOPE. Plugin drift uses the same normalize path but
+ * COLLECTIONS_DRIFT_SCOPE — scopes differ by design (menus in for CLI, out for plugin).
  */
-export async function fetchLiveNormalized(client: SchemaKitClient): Promise<NormalizedSchema> {
+export async function fetchLiveNormalized(
+	client: SchemaKitClient,
+	options: FetchLiveOptions = {},
+): Promise<DriftObservation> {
 	const collectionsRes = await client.GET("/_emdash/api/schema/collections");
 	if (collectionsRes.error || !collectionsRes.data) {
 		throw new Error("Failed to list collections from EmDash schema API");
@@ -50,12 +78,35 @@ export async function fetchLiveNormalized(client: SchemaKitClient): Promise<Norm
 	}
 
 	const blockTypes = unwrapItems<Record<string, unknown>>(blockTypesRes.data);
+
+	const menusRes = await client.GET("/_emdash/api/menus");
+	if (menusRes.error || !menusRes.data) {
+		throw new Error("Failed to list menus from EmDash API");
+	}
+	const menuList = unwrapItems<Record<string, unknown> & { name: string }>(menusRes.data);
+	const distinctNames = [...new Set(menuList.map((m) => m.name))];
+	const menus: LiveMenu[] = [];
+	for (const name of distinctNames) {
+		const menuRes = await client.GET("/_emdash/api/menus/{name}", {
+			params: { path: { name } },
+		});
+		if (menuRes.error || !menuRes.data) {
+			throw new Error(`Failed to get menu ${name} from EmDash API`);
+		}
+		menus.push(unwrapResource<LiveMenu>(menuRes.data));
+	}
+
 	const live: LiveSchemaPayload = {
 		collections: collections as LiveSchemaPayload["collections"],
 		...(blockTypes.length > 0
 			? { blockTypes: blockTypes as NonNullable<LiveSchemaPayload["blockTypes"]> }
 			: {}),
+		menus,
+		...(options.defaultLocale !== undefined ? { defaultLocale: options.defaultLocale } : {}),
 	};
 
-	return liveSchemaToNormalized(live);
+	return {
+		scope: REST_LIVE_DRIFT_SCOPE,
+		normalized: projectToScope(liveSchemaToNormalized(live), REST_LIVE_DRIFT_SCOPE),
+	};
 }

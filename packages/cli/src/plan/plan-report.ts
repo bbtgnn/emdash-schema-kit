@@ -1,6 +1,6 @@
 import type {
+	DriftObservation,
 	MigrationDocument,
-	NormalizedSchema,
 	OpClass,
 	SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
@@ -15,8 +15,8 @@ export type PlanOpSummary = {
 
 /** Live impact for one destructive delete op (plan §5). */
 export type PlanOpImpact = {
-	op: "deleteField" | "deleteCollection";
-	/** Display target: `posts.legacy` or collection slug. */
+	op: "deleteField" | "deleteCollection" | "deleteMenu";
+	/** Display target: `posts.legacy`, collection slug, or menu name. */
 	target: string;
 	perLocale: Record<string, number>;
 	total: number;
@@ -78,7 +78,7 @@ export type PlanSessionOptions = {
  */
 export type PlanSessionPorts = {
 	plugin: PluginClient;
-	fetchLiveNormalized: () => Promise<NormalizedSchema>;
+	fetchLiveNormalized: () => Promise<DriftObservation>;
 	content: ListContentClient;
 };
 

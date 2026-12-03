@@ -55,7 +55,20 @@ function planSession(input: {
 }) {
 	const ports: PlanSessionPorts = {
 		plugin: input.plugin,
-		fetchLiveNormalized: async () => input.live,
+		fetchLiveNormalized: async () => ({
+			scope: {
+				collections: true,
+				blockTypes: true,
+				relations: false,
+				menus: true,
+			},
+			normalized: {
+				collections: input.live.collections,
+				blockTypes: input.live.blockTypes,
+				relations: input.live.relations,
+				menus: input.live.menus ?? [],
+			},
+		}),
 		content: input.content ?? { listContent: async () => ({ items: [] }) },
 	};
 	return createPlanSession({
