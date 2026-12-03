@@ -1,6 +1,7 @@
 import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { applyOp } from "../../src/apply/idempotent-schema-writer.js";
+import { deleteCollectionForceWrite } from "../../src/apply/op-write-handlers.js";
 
 type Call = { method: string; path: string; body?: unknown; init?: unknown };
 
@@ -163,6 +164,28 @@ describe("applyOp deletes", () => {
 		const deleteCall = calls.find((c) => c.method === "DELETE");
 		expect(deleteCall?.init).toMatchObject({
 			params: { query: { force: true } },
+		});
+	});
+
+	it("deleteCollectionForceWrite always sends force=true", async () => {
+		const { calls, client } = mockClient(async (call) => {
+			if (call.method === "DELETE") {
+				return {
+					data: { success: true },
+					response: new Response(null, { status: 204 }),
+				};
+			}
+			throw new Error(`unexpected ${call.method}`);
+		});
+		const op: Extract<MigrationOp, { op: "deleteCollection" }> = {
+			op: "deleteCollection",
+			class: "destructive",
+			collectionSlug: "legacy_posts",
+		};
+		await deleteCollectionForceWrite(client as never, op);
+		expect(calls).toHaveLength(1);
+		expect(calls[0]?.init).toMatchObject({
+			params: { path: { slug: "legacy_posts" }, query: { force: true } },
 		});
 	});
 
