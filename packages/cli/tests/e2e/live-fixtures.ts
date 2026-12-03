@@ -7,6 +7,7 @@ import {
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe } from "vitest";
 import { createSchemaKitClient } from "../../src/client.js";
+import { createOpenApiContentPort } from "../../src/content/openapi.js";
 import type { LiveAuth } from "./live-env.js";
 import { tipSnapshot } from "./snapshot-fixture.js";
 
@@ -64,9 +65,7 @@ export function tipWithCollection(
 	});
 }
 
-/**
- * Create a draft content entry via SchemaKit OpenAPI (not ContentPort — live seed only).
- */
+/** Create a draft content entry via ContentPort (OpenAPI adapter). */
 export async function createEntry(
 	liveAuth: LiveAuth,
 	collection: string,
@@ -78,33 +77,15 @@ export async function createEntry(
 	},
 ): Promise<{ id: string; _rev: string }> {
 	const client = createSchemaKitClient({ baseUrl: liveAuth.baseUrl, token: liveAuth.token });
-	const created = await client.POST("/_emdash/api/content/{collection}", {
-		params: { path: { collection } },
-		body: {
-			status: "draft",
-			data: body.data,
-			...(body.locale !== undefined ? { locale: body.locale } : {}),
-			...(body.translationOf !== undefined ? { translationOf: body.translationOf } : {}),
-			...(body.slug !== undefined ? { slug: body.slug } : {}),
-		} as never,
+	const content = createOpenApiContentPort(client);
+	const created = await content.createContent({
+		collection,
+		data: body.data,
+		status: "draft",
+		...(body.locale !== undefined ? { locale: body.locale } : {}),
+		...(body.translationOf !== undefined ? { translationOf: body.translationOf } : {}),
+		...(body.slug !== undefined ? { slug: body.slug } : {}),
 	});
-	if (created.error || !created.data) {
-		throw new Error(`createContent failed: ${JSON.stringify(created.error)}`);
-	}
-	const envelope = created.data as unknown as {
-		data?: { item?: { id?: string }; _rev?: string };
-		item?: { id?: string; _rev?: string };
-		_rev?: string;
-	};
-	const payload = envelope.data ?? envelope;
-	const item = (payload.item ?? {}) as { id?: string; _rev?: string };
-	const id = typeof item.id === "string" ? item.id : "";
-	const rev =
-		typeof payload._rev === "string"
-			? payload._rev
-			: typeof item._rev === "string"
-				? item._rev
-				: "";
-	if (!id) throw new Error("createContent returned no id");
-	return { id, _rev: rev };
+	if (!created.id) throw new Error("createContent returned no id");
+	return { id: created.id, _rev: created._rev };
 }

@@ -3,6 +3,7 @@ import type {
 	CompareContentResult,
 	ContentEntry,
 	ContentPort,
+	CreateContentParams,
 	GetContentParams,
 	ListContentPage,
 	ListContentParams,
@@ -71,7 +72,27 @@ export function createMemoryContentPort(seed: MemoryContentSeed[] = []): Content
 		return undefined;
 	}
 
+	let nextId = 1;
+
 	return {
+		async createContent(params: CreateContentParams): Promise<ContentEntry> {
+			const id = `mem-${nextId++}`;
+			const entry: ContentEntry = {
+				id,
+				status: params.status ?? "draft",
+				data: { ...params.data },
+				_rev: "r0",
+				locale: params.locale ?? null,
+				translationGroup: params.translationOf ?? id,
+				...(params.slug !== undefined ? { slug: params.slug } : {}),
+			};
+			store.set(entryKey(params.collection, id, entry.locale), {
+				collection: params.collection,
+				entry,
+			});
+			return cloneEntry(entry);
+		},
+
 		async listContent(params: ListContentParams): Promise<ListContentPage> {
 			const items = [...store.values()]
 				.filter((row) => {

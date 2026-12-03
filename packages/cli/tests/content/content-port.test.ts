@@ -7,6 +7,7 @@ describe("ContentPort", () => {
 	it("OpenAPI adapter exposes the ContentPort shape", () => {
 		const fakeClient = {} as Parameters<typeof createOpenApiContentPort>[0];
 		const openApi: ContentPort = createOpenApiContentPort(fakeClient);
+		expect(openApi).toHaveProperty("createContent");
 		expect(openApi).toHaveProperty("listContent");
 		expect(openApi).toHaveProperty("getContent");
 		expect(openApi).toHaveProperty("updateContent");
@@ -15,20 +16,17 @@ describe("ContentPort", () => {
 		expect(openApi).toHaveProperty("listTranslations");
 	});
 
-	it("memory adapter lists, updates, and publishes seeded entries", async () => {
-		const port = createMemoryContentPort([
-			{
-				collection: "posts",
-				entry: {
-					id: "p1",
-					status: "draft",
-					data: { title: "Hello" },
-					_rev: "r0",
-					locale: "en",
-					translationGroup: "p1",
-				},
-			},
-		]);
+	it("memory adapter creates, lists, updates, and publishes entries", async () => {
+		const port = createMemoryContentPort();
+
+		const created = await port.createContent({
+			collection: "posts",
+			data: { title: "Hello" },
+			locale: "en",
+		});
+		expect(created.status).toBe("draft");
+		expect(created.data.title).toBe("Hello");
+		expect(created._rev).toBe("r0");
 
 		const page = await port.listContent({ collection: "posts", locale: "en" });
 		expect(page.items).toHaveLength(1);
@@ -36,8 +34,8 @@ describe("ContentPort", () => {
 
 		const updated = await port.updateContent({
 			collection: "posts",
-			id: "p1",
-			_rev: "r0",
+			id: created.id,
+			_rev: created._rev,
 			locale: "en",
 			data: { title: "Hi" },
 		});
@@ -46,12 +44,12 @@ describe("ContentPort", () => {
 
 		const published = await port.publishContent({
 			collection: "posts",
-			id: "p1",
+			id: created.id,
 			_rev: updated._rev,
 		});
 		expect(published.status).toBe("published");
 
-		const compare = await port.compareContent({ collection: "posts", id: "p1" });
+		const compare = await port.compareContent({ collection: "posts", id: created.id });
 		expect(compare.draftPending).toBe(false);
 	});
 });

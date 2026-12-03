@@ -18,6 +18,16 @@ function entry(
  */
 export function createContentPortSpy(overrides: Partial<ContentPort> = {}): ContentPort {
 	return {
+		createContent: vi.fn(async ({ data, locale, slug }) =>
+			entry({
+				id: "created",
+				data,
+				_rev: "r0",
+				status: "draft",
+				...(locale !== undefined ? { locale } : {}),
+				...(slug !== undefined ? { slug } : {}),
+			}),
+		),
 		listContent: vi.fn(async () => ({ items: [] })),
 		getContent: vi.fn(async ({ id }) => entry({ id, data: {}, _rev: "r0" })),
 		updateContent: vi.fn(async ({ id, _rev, data }) =>
