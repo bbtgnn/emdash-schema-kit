@@ -6,6 +6,7 @@ import { resolveBackfillRunOptions } from "../backfill/resolve-options.js";
 import type { BackfillRunnerMode } from "../backfill/types.js";
 import { openRemoteEnv } from "../env/remote-env-context.js";
 import type { MigrationRecord } from "../plugin/plugin-client.js";
+import type { MigrationPhase } from "./migrate-phase.js";
 import { loadStagingLedger } from "./staging-ledger-loader.js";
 
 export type RunMigrateOptions = {
@@ -22,6 +23,8 @@ export type RunMigrateOptions = {
 	backfillMode?: string;
 	backfillConcurrency?: string;
 	backfillPageSize?: string;
+	/** Deploy sandwich phase; omit to apply all pending. */
+	phase?: MigrationPhase;
 };
 
 export type MigrateResult = ApplyResult;
@@ -96,6 +99,7 @@ export async function runMigrate(options: RunMigrateOptions): Promise<MigrateRes
 			...(options.holderId !== undefined ? { holderId: options.holderId } : {}),
 			...(options.approvedBy !== undefined ? { approvedBy: options.approvedBy } : {}),
 			...(backupRef !== undefined ? { backupRef } : {}),
+			...(options.phase !== undefined ? { phase: options.phase } : {}),
 		},
 		ports: {
 			plugin: ctx.plugin,

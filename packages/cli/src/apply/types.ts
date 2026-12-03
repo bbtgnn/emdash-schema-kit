@@ -8,6 +8,7 @@ import type { PreconditionCtx, PreconditionResult } from "../backfill/preconditi
 import type { BackfillCtx, BackfillRunner, BackfillRunnerMode } from "../backfill/types.js";
 import type { SchemaKitClient } from "../client.js";
 import type { ContentPort } from "../content/port.js";
+import type { MigrationPhase } from "../migrate/migrate-phase.js";
 import type { MigrationRecord, PluginClient } from "../plugin/plugin-client.js";
 import type {
 	DestructiveGateDecision,
@@ -78,6 +79,8 @@ export type ApplyEngineOptions = {
 	 * Also enabled via env EMDASH_SCHEMA_KIT_IDEMPOTENCY=1|true.
 	 */
 	idempotencyKeys?: boolean;
+	/** When set, apply only pending migrations for this deploy sandwich phase. */
+	phase?: MigrationPhase;
 };
 
 /**

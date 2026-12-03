@@ -44,6 +44,11 @@ Destructive migrate:
   --staging-env <label>       Staging ledger label (default: staging).
   STAGING_EMDASH_URL/TOKEN    Staging plugin auth for production rehearsal.
 
+Deploy sandwich (migrate --phase):
+  --phase pre|post            Apply only pre (additive/backfill) or post (destructive)
+                              pending migrations. Omit to apply all pending.
+                              post fails if an earlier pre is still pending.
+
 Large-site backfills (B2; default remains HTTP sequential):
   --backfill-mode http|batched   Or SCHEMA_KIT_BACKFILL_MODE (default http).
   --backfill-concurrency <n>     Or SCHEMA_KIT_BACKFILL_CONCURRENCY (batched; default 8).
@@ -240,12 +245,19 @@ async function main(): Promise<void> {
 		.option("--backfill-mode <http|batched>", "Backfill executor mode")
 		.option("--backfill-concurrency <n>", "Batched backfill concurrency")
 		.option("--backfill-page-size <n>", "Backfill list page size")
+		.option("--phase <pre|post>", "Apply only pre or post pending migrations")
 		.action(async (options) => {
 			const environment = options.env as string | undefined;
 			if (!environment) {
 				console.error("migrate requires --env <label>");
 				process.exit(1);
 			}
+			const phaseRaw = options.phase as string | undefined;
+			if (phaseRaw !== undefined && phaseRaw !== "pre" && phaseRaw !== "post") {
+				console.error("migrate --phase must be pre or post");
+				process.exit(1);
+			}
+			const phase = phaseRaw as "pre" | "post" | undefined;
 			const root = options.root as string | undefined;
 			const holderId = options.holderId as string | undefined;
 			const approvedBy = options.approvedBy as string | undefined;
@@ -266,6 +278,7 @@ async function main(): Promise<void> {
 				...(backfillMode !== undefined ? { backfillMode } : {}),
 				...(backfillConcurrency !== undefined ? { backfillConcurrency } : {}),
 				...(backfillPageSize !== undefined ? { backfillPageSize } : {}),
+				...(phase !== undefined ? { phase } : {}),
 				wait,
 			});
 			if (!result.ok) {
