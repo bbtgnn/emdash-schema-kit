@@ -15,7 +15,6 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	buildMigration,
-	buildSnapshot,
 	defineBlockType,
 	defineCollection,
 	defineField,
@@ -39,6 +38,7 @@ import {
 	fetchLiveSnapshot,
 	type LiveAuth,
 	readLiveAuthFromEnv,
+	tipSnapshot,
 	uniqueEnv,
 	writeKitRoot,
 } from "./helpers.js";
@@ -106,14 +106,13 @@ function tipWithBlockAndCollection(
 	const blockType = normalized.blockTypes[0];
 	const collection = normalized.collections[0];
 	if (!blockType || !collection) throw new Error("normalize failed");
-	return buildSnapshot({
+	return tipSnapshot(base, {
 		collections: [...base.collections.filter((c) => c.slug !== collectionSlug), collection].sort(
 			(a, b) => a.slug.localeCompare(b.slug),
 		),
 		blockTypes: [...base.blockTypes.filter((b) => b.slug !== blockSlug), blockType].sort((a, b) =>
 			a.slug.localeCompare(b.slug),
 		),
-		relations: base.relations,
 	});
 }
 

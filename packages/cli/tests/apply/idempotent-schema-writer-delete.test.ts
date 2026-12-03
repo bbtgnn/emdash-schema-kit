@@ -2,24 +2,29 @@ import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { applyOp } from "../../src/apply/idempotent-schema-writer.js";
 
-type Call = { method: string; path: string; body?: unknown };
+type Call = { method: string; path: string; body?: unknown; init?: unknown };
 
 function mockClient(
 	handler: (call: Call) => Promise<{ data?: unknown; error?: unknown; response: Response }>,
 ) {
 	const calls: Call[] = [];
 	const invoke = async (method: string, path: string, init?: { body?: unknown }) => {
-		const call: Call = { method, path, ...(init?.body !== undefined ? { body: init.body } : {}) };
+		const call: Call = {
+			method,
+			path,
+			...(init?.body !== undefined ? { body: init.body } : {}),
+			...(init !== undefined ? { init } : {}),
+		};
 		calls.push(call);
 		return handler(call);
 	};
 	return {
 		calls,
 		client: {
-			GET: (path: string) => invoke("GET", path),
+			GET: (path: string, init?: { body?: unknown }) => invoke("GET", path, init),
 			POST: (path: string, init?: { body?: unknown }) => invoke("POST", path, init),
 			PUT: (path: string, init?: { body?: unknown }) => invoke("PUT", path, init),
-			DELETE: (path: string) => invoke("DELETE", path),
+			DELETE: (path: string, init?: { body?: unknown }) => invoke("DELETE", path, init),
 		},
 	};
 }
@@ -126,7 +131,7 @@ describe("applyOp deletes", () => {
 		expect(calls).toHaveLength(1);
 	});
 
-	it("deleteCollection: GET exists → DELETE success", async () => {
+	it("deleteCollection: GET exists → DELETE success with force", async () => {
 		const { calls, client } = mockClient(async (call) => {
 			if (call.method === "GET") {
 				return {
@@ -155,6 +160,10 @@ describe("applyOp deletes", () => {
 			"GET /_emdash/api/schema/collections/{slug}",
 			"DELETE /_emdash/api/schema/collections/{slug}",
 		]);
+		const deleteCall = calls.find((c) => c.method === "DELETE");
+		expect(deleteCall?.init).toMatchObject({
+			params: { query: { force: true } },
+		});
 	});
 
 	it("still blocks unsupported destructive ops", async () => {

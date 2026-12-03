@@ -559,7 +559,13 @@ const deleteCollection: OpHandler<Extract<MigrationOp, { op: "deleteCollection" 
 		write: () =>
 			ctx.client.DELETE(
 				"/_emdash/api/schema/collections/{slug}",
-				withSchemaIdempotency({ params: { path } }, op, ctx.idempotency) as never,
+				// EmDash refuses non-empty deletes without force; P-02/P-03 already gated content.
+				// force is live API (pinned openapi.json omits the query).
+				withSchemaIdempotency(
+					{ params: { path, query: { force: true } } },
+					op,
+					ctx.idempotency,
+				) as never,
 			),
 		writeFailedMessage: `Failed to delete collection ${op.collectionSlug}`,
 	});

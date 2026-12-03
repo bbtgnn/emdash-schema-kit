@@ -50,6 +50,27 @@ export async function fetchLiveSnapshot(auth: LiveAuth): Promise<SnapshotDocumen
 	return buildSnapshot(live.normalized);
 }
 
+/**
+ * Rebuild a tip from a live/base snapshot, preserving facets the caller does not replace.
+ * Omitting `menus` (post menus-as-migrations) would plan `deleteMenu` against live seed menus.
+ */
+export function tipSnapshot(
+	base: SnapshotDocument,
+	patch: {
+		collections?: SnapshotDocument["collections"];
+		blockTypes?: SnapshotDocument["blockTypes"];
+		relations?: SnapshotDocument["relations"];
+		menus?: NonNullable<SnapshotDocument["menus"]>;
+	},
+): SnapshotDocument {
+	return buildSnapshot({
+		collections: patch.collections ?? base.collections,
+		blockTypes: patch.blockTypes ?? base.blockTypes,
+		relations: patch.relations ?? base.relations,
+		menus: patch.menus ?? base.menus ?? [],
+	});
+}
+
 export function addDisposableCollection(from: SnapshotDocument, slug: string): SnapshotDocument {
 	const added = normalizeSchema(
 		defineSchema({
@@ -76,10 +97,8 @@ export function addDisposableCollection(from: SnapshotDocument, slug: string): S
 	if (!added) {
 		throw new Error("Failed to normalize disposable collection");
 	}
-	return buildSnapshot({
+	return tipSnapshot(from, {
 		collections: [...from.collections, added].sort((a, b) => a.slug.localeCompare(b.slug)),
-		blockTypes: from.blockTypes,
-		relations: from.relations,
 	});
 }
 

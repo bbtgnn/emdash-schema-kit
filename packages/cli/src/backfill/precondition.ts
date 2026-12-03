@@ -48,10 +48,14 @@ async function collectEntries(ctx: PreconditionCtx, collection: string): Promise
 			for (const item of page.items) {
 				if (!item.id) continue;
 				await ctx.renewLock?.();
+				// Prefer getContent: list status=all returns live/published data, while P-04
+				// backfills write the working revision (draft when draftPending).
+				let data = item.data;
 				let translationGroup = item.id;
 				if (ctx.content.getContent) {
 					try {
 						const full = await ctx.content.getContent({ collection, id: item.id });
+						data = full.data;
 						translationGroup = full.translationGroup || item.id;
 					} catch {
 						translationGroup = item.id;
@@ -60,7 +64,7 @@ async function collectEntries(ctx: PreconditionCtx, collection: string): Promise
 				rows.push({
 					id: item.id,
 					locale,
-					data: item.data,
+					data,
 					translationGroup,
 				});
 			}

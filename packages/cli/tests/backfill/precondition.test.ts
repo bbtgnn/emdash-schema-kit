@@ -48,6 +48,30 @@ describe("assertDataPrecondition", () => {
 		}
 	});
 
+	it("fieldNonEmpty prefers getContent over live list (P-04 draft working revision)", async () => {
+		const listContent = vi.fn(async () => page({ items: [{ id: "1", data: { title_v2: "" } }] }));
+		const getContent = vi.fn(async () => ({
+			id: "1",
+			_rev: "r1",
+			data: { title_v2: "Hello draft" },
+			status: "published",
+			translationGroup: "1",
+		}));
+		const pre: DataPrecondition = {
+			id: "p1",
+			collection: "posts",
+			assert: "fieldNonEmpty",
+			field: "title_v2",
+		};
+		await expect(
+			assertDataPrecondition(pre, {
+				locales: ["en"],
+				content: { listContent, getContent },
+			}),
+		).resolves.toEqual({ ok: true });
+		expect(getContent).toHaveBeenCalled();
+	});
+
 	it("fieldUnique fails on duplicate within locale", async () => {
 		const listContent = vi.fn(async () =>
 			page({

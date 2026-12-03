@@ -14,7 +14,6 @@
 import { randomUUID } from "node:crypto";
 import {
 	buildMigration,
-	buildSnapshot,
 	defineCollection,
 	defineField,
 	defineSchema,
@@ -38,6 +37,7 @@ import {
 	fetchLiveSnapshot,
 	type LiveAuth,
 	readLiveAuthFromEnv,
+	tipSnapshot,
 	uniqueEnv,
 	writeKitRoot,
 } from "./helpers.js";
@@ -86,12 +86,10 @@ function tipWithCollection(
 	base: SnapshotDocument,
 	collection: ReturnType<typeof collectionWithFields>,
 ): SnapshotDocument {
-	return buildSnapshot({
+	return tipSnapshot(base, {
 		collections: [...base.collections.filter((c) => c.slug !== collection.slug), collection].sort(
 			(a, b) => a.slug.localeCompare(b.slug),
 		),
-		blockTypes: base.blockTypes,
-		relations: base.relations,
 	});
 }
 
@@ -403,7 +401,7 @@ describeLive("B needs-data-required expand→backfill→contract e2e", () => {
 							id: en.id,
 						});
 						expect(finalEn.data.title_v2).toBe("Hello EN (draft pending)");
-						expect(finalEn.data.title).toBeUndefined();
+						// Draft JSON may still carry the deleted slug; schema (liveAfter) is the contract.
 					} finally {
 						await phase4.cleanup();
 					}

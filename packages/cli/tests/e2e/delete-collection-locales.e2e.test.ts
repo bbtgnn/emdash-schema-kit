@@ -13,7 +13,6 @@
 import { randomUUID } from "node:crypto";
 import {
 	buildMigration,
-	buildSnapshot,
 	type MigrationDocument,
 	planMigration,
 	type SnapshotDocument,
@@ -30,6 +29,7 @@ import {
 	fetchLiveSnapshot,
 	type LiveAuth,
 	readLiveAuthFromEnv,
+	tipSnapshot,
 	uniqueEnv,
 	writeKitRoot,
 } from "./helpers.js";
@@ -80,10 +80,8 @@ async function createEntry(
 }
 
 function tipWithoutCollection(base: SnapshotDocument, slug: string): SnapshotDocument {
-	return buildSnapshot({
+	return tipSnapshot(base, {
 		collections: base.collections.filter((c) => c.slug !== slug),
-		blockTypes: base.blockTypes,
-		relations: base.relations,
 	});
 }
 
