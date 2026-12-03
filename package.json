@@ -12,6 +12,7 @@
 		"lint:fix": "biome check --write .",
 		"typecheck": "tsc -b",
 		"test": "vitest run && pnpm --filter @bbtgnn/emdash-schema-kit-plugin test",
+		"test:e2e": "node scripts/test-e2e.mjs",
 		"schema-kit": "node scripts/schema-kit.mjs",
 		"openapi:gen": "bash scripts/openapi-gen.sh",
 		"openapi:check": "node scripts/check-openapi-sync.mjs"
