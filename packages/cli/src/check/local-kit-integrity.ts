@@ -83,37 +83,58 @@ function projectOutstandingContracts(
 	return { projected: { ...committed, collections }, pending };
 }
 
+export type AssessLocalKitIntegrityOptions = {
+	/** When true, any `wip: true` migration is an error (exit 1 via check --local). Default: notice only. */
+	forbidWip?: boolean;
+};
+
 /**
  * Deep local kit integrity: callers learn `assessLocalKitIntegrity(kitState) → CheckLocalResult`.
  * Owns definitions ↔ committed snapshot parity, migration body checksums, fromSnapshot/toSnapshot
  * chain, empty→tip replay vs committed snapshot, and emitSeed parity. No I/O — FS load stays an
  * edge adapter.
  */
-export function assessLocalKitIntegrity(kitState: LocalKitState): CheckLocalResult {
+export function assessLocalKitIntegrity(
+	kitState: LocalKitState,
+	options: AssessLocalKitIntegrityOptions = {},
+): CheckLocalResult {
 	const errors: string[] = [];
 	const notices: string[] = [];
 	const { committed, migrations } = kitState;
+	const forbidWip = options.forbidWip === true;
 
 	const wipIds = migrations.filter((m) => m.wip === true).map((m) => m.id);
 	if (wipIds.length === 1) {
-		notices.push(
-			`WIP migration present (${wipIds[0]}); run \`schema-kit finalize\` before a normal generate, or \`schema-kit generate --wip\` to rewrite.`,
-		);
+		const msg = `WIP migration present (${wipIds[0]}); run \`schema-kit finalize\` before merge, or \`schema-kit generate --wip\` to rewrite.`;
+		if (forbidWip) {
+			errors.push(msg);
+		} else {
+			notices.push(msg);
+		}
 	} else if (wipIds.length > 1) {
-		notices.push(`Multiple WIP migrations present (${wipIds.join(", ")}); keep at most one.`);
+		const msg = `Multiple WIP migrations present (${wipIds.join(", ")}); keep at most one.`;
+		if (forbidWip) {
+			errors.push(msg);
+		} else {
+			notices.push(msg);
+		}
 	}
 
 	if (!committed) {
 		if (!kitState.definitions.ok) {
 			return {
 				ok: false,
-				errors: [kitState.definitions.error, "Missing committed schema/snapshot.json"],
+				errors: [
+					...errors,
+					kitState.definitions.error,
+					"Missing committed schema/snapshot.json",
+				],
 				...(notices.length > 0 ? { notices } : {}),
 			};
 		}
 		return {
 			ok: false,
-			errors: ["Missing committed schema/snapshot.json"],
+			errors: [...errors, "Missing committed schema/snapshot.json"],
 			...(notices.length > 0 ? { notices } : {}),
 		};
 	}

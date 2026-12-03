@@ -36,3 +36,16 @@ EMDASH_URL=http://127.0.0.1:4321 pnpm --dir ../.. openapi:check
 ```
 
 Note: EmDash 1.6.0 requires auth for `/_emdash/api/openapi.json` (session cookie, or Bearer with `admin` scope).
+
+## Schema hot reload (WIP)
+
+`astro.config.mjs` registers `schemaKitDev` from `@bbtgnn/emdash-schema-kit/vite` under `vite.plugins`. While `pnpm dev` runs, edits under `schema/` trigger `generate --wip` and, when the change is all-safe, `migrate --env local`.
+
+Set credentials in the dev shell (same as schema-kit CLI):
+
+```bash
+export EMDASH_URL=http://127.0.0.1:4321
+export EMDASH_TOKEN="$(cat .emdash-token)"
+```
+
+Destructive or blocked plans are not auto-applied — use the [WIP CLI](../../docs/getting-started.md#wip-cli). Kit root defaults to this directory (`examples/site`); add a `schema/` tree when you exercise migrations here.

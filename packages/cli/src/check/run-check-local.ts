@@ -69,8 +69,12 @@ export async function loadLocalKitState(root: string): Promise<LocalKitState> {
  * Thin check --local facade: load kit state from FS, then assess integrity.
  * Callers that already hold kit materials should use {@link assessLocalKitIntegrity}.
  */
-export async function runCheckLocal(options: { root?: string } = {}): Promise<CheckLocalResult> {
+export async function runCheckLocal(
+	options: { root?: string; forbidWip?: boolean } = {},
+): Promise<CheckLocalResult> {
 	const root = options.root ?? process.cwd();
 	const kitState = await loadLocalKitState(root);
-	return assessLocalKitIntegrity(kitState);
+	return assessLocalKitIntegrity(kitState, {
+		...(options.forbidWip === true ? { forbidWip: true } : {}),
+	});
 }

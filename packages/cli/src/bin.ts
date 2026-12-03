@@ -172,18 +172,31 @@ async function main(): Promise<void> {
 		.option("--root <path>", "Kit root directory")
 		.option("--local", "Compare definitions to committed snapshot")
 		.option("--env <label>", "Compare live schema + ledger for an environment")
+		.option(
+			"--forbid-wip",
+			"With --local: fail if any migration has wip: true (use on main / merge CI)",
+		)
 		.action(async (options) => {
 			const root = options.root as string | undefined;
 			const local = Boolean(options.local);
 			const environment = options.env as string | undefined;
+			const forbidWip = Boolean(options.forbidWip);
 
 			if (local === Boolean(environment)) {
 				console.error("check requires exactly one of --local or --env <label>");
 				process.exit(1);
 			}
 
+			if (forbidWip && !local) {
+				console.error("--forbid-wip only applies with check --local");
+				process.exit(1);
+			}
+
 			if (local) {
-				const result = await runCheckLocal(root !== undefined ? { root } : {});
+				const result = await runCheckLocal({
+					...(root !== undefined ? { root } : {}),
+					...(forbidWip ? { forbidWip: true } : {}),
+				});
 				for (const line of result.notices ?? []) {
 					console.log(line);
 				}
