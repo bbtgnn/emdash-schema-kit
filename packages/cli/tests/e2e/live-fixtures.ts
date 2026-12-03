@@ -7,7 +7,7 @@ import {
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe } from "vitest";
 import { createSchemaKitClient } from "../../src/client.js";
-import type { LiveAuth } from "./helpers.js";
+import type { LiveAuth } from "./live-env.js";
 import { tipSnapshot } from "./snapshot-fixture.js";
 
 export type LiveFieldSpec = {
