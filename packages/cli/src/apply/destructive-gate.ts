@@ -1,21 +1,19 @@
-import type {
-	MigrationDocument,
-	MigrationOp,
-	SnapshotDocument,
+import {
+	type DestructiveDeleteOp,
+	type DestructiveImpact,
+	destructiveDeletePolicy,
+	destructiveOpTargetKey,
+	isDestructiveDeleteOp,
+	type MigrationDocument,
+	type MigrationOp,
+	type SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import type { ListContentClient } from "../content/port.js";
 import type { MigrationRecord } from "../plugin/plugin-client.js";
 import { bindDeletes } from "./approval-impact.js";
 import { assertDestructiveDeletesAbsentFromSnapshot } from "./definitions-absent.js";
 import { resolveExpandPrerequisites } from "./expand-prereq.js";
-import {
-	type CountDestructiveImpactDeps,
-	countDestructiveImpact,
-	type DestructiveDeleteOp,
-	type DestructiveImpact,
-	destructiveOpTargetKey,
-	isDestructiveDeleteOp,
-} from "./impact-counter.js";
+import { type CountDestructiveImpactDeps, countDestructiveImpact } from "./impact-counter.js";
 import { assertStagingApplied } from "./staging-rehearsal.js";
 
 export type P03CheckId =
@@ -124,6 +122,18 @@ function checkApproval(migration: MigrationDocument): P03CheckResult {
 		};
 	}
 
+	for (const binding of bound.bindings) {
+		const deleteRow = deletes.find((row) => row.index === binding.deleteIndex);
+		if (!deleteRow) continue;
+		const maxOk = destructiveDeletePolicy.assertApprovalMax(
+			deleteRow.op,
+			binding.entry.maxNonEmptyValues,
+		);
+		if (!maxOk.ok) {
+			return { check: "approval", status: "fail", message: maxOk.reason };
+		}
+	}
+
 	return {
 		check: "approval",
 		status: "pass",
@@ -142,15 +152,6 @@ async function checkImpact(ctx: EvaluateP03Context): Promise<P03CheckResult> {
 	}
 
 	const countImpact = ctx.deps?.countImpact ?? countDestructiveImpact;
-	const content = ctx.deps?.contentClient;
-	if (!content) {
-		return {
-			check: "impact",
-			status: "fail",
-			message: "content client required for live impact counts",
-		};
-	}
-
 	const lines: string[] = [];
 	for (const entry of approval.impact) {
 		const op: DestructiveDeleteOp =
@@ -173,7 +174,26 @@ async function checkImpact(ctx: EvaluateP03Context): Promise<P03CheckResult> {
 							collectionSlug: entry.target.collection,
 						};
 
-		const impact = await countImpact(op, ctx.locales, { content });
+		const maxOk = destructiveDeletePolicy.assertApprovalMax(op, entry.maxNonEmptyValues);
+		if (!maxOk.ok) {
+			return { check: "impact", status: "fail", message: maxOk.reason };
+		}
+
+		let impact: DestructiveImpact;
+		if (!destructiveDeletePolicy.requiresLiveContentCount(op)) {
+			impact = destructiveDeletePolicy.zeroImpact(ctx.locales);
+		} else {
+			const content = ctx.deps?.contentClient;
+			if (!content) {
+				return {
+					check: "impact",
+					status: "fail",
+					message: "content client required for live impact counts",
+				};
+			}
+			impact = await countImpact(op, ctx.locales, { content });
+		}
+
 		const localeSummary = Object.entries(impact.perLocale)
 			.map(([locale, count]) => `${locale}=${count}`)
 			.join(", ");

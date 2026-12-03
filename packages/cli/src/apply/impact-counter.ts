@@ -1,27 +1,15 @@
-import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
+import {
+	type DestructiveDeleteOp,
+	type DestructiveImpact,
+	destructiveDeletePolicy,
+	destructiveOpTargetKey,
+	isDestructiveDeleteOp,
+} from "@bbtgnn/emdash-schema-kit-core";
 import { isNonEmptyFieldValue } from "../content/field-value.js";
 import type { ListContentClient, ListContentItem } from "../content/port.js";
 
-export type DestructiveDeleteOp = Extract<
-	MigrationOp,
-	{ op: "deleteField" | "deleteCollection" | "deleteMenu" }
->;
-
-export function isDestructiveDeleteOp(op: MigrationOp): op is DestructiveDeleteOp {
-	return op.op === "deleteField" || op.op === "deleteCollection" || op.op === "deleteMenu";
-}
-
-/** Display / bind key for a destructive delete (collection.field, slug, or menu name). */
-export function destructiveOpTargetKey(op: DestructiveDeleteOp): string {
-	if (op.op === "deleteField") return `${op.collectionSlug}.${op.fieldSlug}`;
-	if (op.op === "deleteMenu") return op.menuName;
-	return op.collectionSlug;
-}
-
-export type DestructiveImpact = {
-	perLocale: Record<string, number>;
-	total: number;
-};
+export type { DestructiveDeleteOp, DestructiveImpact };
+export { destructiveOpTargetKey, isDestructiveDeleteOp };
 
 /** Defensive cap across all pages for one locale (plan §3.2). */
 export const IMPACT_PAGE_ITEM_CAP = 10_000;
@@ -109,17 +97,15 @@ async function countDeleteCollectionLocale(
 /**
  * Count live non-empty values for a destructive delete across locales (P-03 check #2).
  * Callers supply content at the edge — impact-counter does not build ContentPort adapters.
+ * Structure-only deletes (policy) return zero without listing content.
  */
 export async function countDestructiveImpact(
 	op: DestructiveDeleteOp,
 	locales: string[],
 	deps: CountDestructiveImpactDeps,
 ): Promise<DestructiveImpact> {
-	// Menu delete is structure-only (widgets reference menu name, not item ids).
-	if (op.op === "deleteMenu") {
-		const perLocale: Record<string, number> = {};
-		for (const locale of locales) perLocale[locale] = 0;
-		return { perLocale, total: 0 };
+	if (!destructiveDeletePolicy.requiresLiveContentCount(op) || op.op === "deleteMenu") {
+		return destructiveDeletePolicy.zeroImpact(locales);
 	}
 
 	const { content } = deps;

@@ -1,5 +1,8 @@
-import type { MigrationApproval, MigrationApprovalImpact } from "@bbtgnn/emdash-schema-kit-core";
-import type { DestructiveDeleteOp } from "./impact-counter.js";
+import type {
+	DestructiveDeleteOp,
+	MigrationApproval,
+	MigrationApprovalImpact,
+} from "@bbtgnn/emdash-schema-kit-core";
 
 /** One row of `MigrationApproval.impact` (P-03 cover / max matching). */
 export type ApprovalImpactEntry = MigrationApproval["impact"][number];

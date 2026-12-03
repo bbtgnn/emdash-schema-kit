@@ -328,11 +328,63 @@ describe("evaluateP03", () => {
 			}),
 		);
 		expect(result.ok).toBe(true);
-		expect(countImpact).toHaveBeenCalledWith(
-			expect.objectContaining({ op: "deleteMenu", menuName: "primary" }),
-			["en"],
-			expect.anything(),
+		expect(countImpact).not.toHaveBeenCalled();
+	});
+
+	it("passes structureOnly deleteMenu without contentClient", async () => {
+		const migration = destructiveMigration({
+			approval: {
+				confirmedAt: "2026-01-01T00:00:00.000Z",
+				confirmedBy: "tester",
+				impact: [
+					{
+						opIndex: 0,
+						op: "deleteMenu",
+						target: { menu: "primary" },
+						maxNonEmptyValues: 0,
+					},
+				],
+			},
+			ops: [{ op: "deleteMenu", class: "destructive", menuName: "primary" }],
+			expandsFrom: undefined,
+		});
+		const result = await evaluateP03(
+			baseCtx({
+				migration,
+				deps: {},
+			}),
 		);
+		expect(result.ok).toBe(true);
+	});
+
+	it("fails when structureOnly deleteMenu binds maxNonEmptyValues !== 0", async () => {
+		const migration = destructiveMigration({
+			approval: {
+				confirmedAt: "2026-01-01T00:00:00.000Z",
+				confirmedBy: "tester",
+				impact: [
+					{
+						opIndex: 0,
+						op: "deleteMenu",
+						target: { menu: "primary" },
+						maxNonEmptyValues: 5,
+					},
+				],
+			},
+			ops: [{ op: "deleteMenu", class: "destructive", menuName: "primary" }],
+			expandsFrom: undefined,
+		});
+		const result = await evaluateP03(baseCtx({ migration, deps: {} }));
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(result.failed).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({
+						message: expect.stringMatching(/structureOnly.*maxNonEmptyValues must be 0/),
+					}),
+				]),
+			);
+		}
 	});
 
 	it("fails approval when deleteMenu impact target does not bind", async () => {
@@ -361,6 +413,24 @@ describe("evaluateP03", () => {
 					message: expect.stringMatching(/deleteMenu primary/),
 				}),
 			]);
+		}
+	});
+
+	it("fails deleteMenu without approval (approval-required path)", async () => {
+		const migration = destructiveMigration({
+			approval: undefined,
+			ops: [{ op: "deleteMenu", class: "destructive", menuName: "primary" }],
+			expandsFrom: undefined,
+		});
+		const decision = await runDestructiveGate(
+			baseCtx({
+				migration,
+				deps: {},
+			}),
+		);
+		expect(decision.proceed).toBe(false);
+		if (!decision.proceed) {
+			expect(decision.refuse.code).toBe("approval-required");
 		}
 	});
 });

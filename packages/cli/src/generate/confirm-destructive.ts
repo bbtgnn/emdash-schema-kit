@@ -1,10 +1,12 @@
-import type { ClassifiedOp, MigrationApproval } from "@bbtgnn/emdash-schema-kit-core";
-import { type ApprovalImpactMatchEntry, bindDeletes } from "../apply/approval-impact.js";
 import {
+	type ClassifiedOp,
 	type DestructiveDeleteOp,
+	destructiveDeletePolicy,
 	destructiveOpTargetKey,
 	isDestructiveDeleteOp,
-} from "../apply/impact-counter.js";
+	type MigrationApproval,
+} from "@bbtgnn/emdash-schema-kit-core";
+import { type ApprovalImpactMatchEntry, bindDeletes } from "../apply/approval-impact.js";
 
 export type ApprovedImpactInput = {
 	opIndex?: number;
@@ -131,6 +133,18 @@ export function validateDestructiveConfirmation(
 			ok: false,
 			error: `No approved impact entry for destructive op ${op.op} at ${destructiveOpTargetKey(op)}`,
 		};
+	}
+
+	for (const binding of bound.bindings) {
+		const deleteRow = deletes.find((row) => row.index === binding.deleteIndex);
+		if (!deleteRow) continue;
+		const maxOk = destructiveDeletePolicy.assertApprovalMax(
+			deleteRow.op,
+			binding.entry.maxNonEmptyValues,
+		);
+		if (!maxOk.ok) {
+			return { ok: false, error: maxOk.reason };
+		}
 	}
 
 	const matched: MigrationApproval["impact"] = deletes.map((row, i) => {

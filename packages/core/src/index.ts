@@ -100,6 +100,15 @@ export { buildMigration } from "./migration/build-migration.js";
 export { checksumMigrationBody } from "./migration/checksum.js";
 export { emptySnapshot } from "./migration/empty-snapshot.js";
 export { normalizeSchema } from "./normalize/normalize-schema.js";
+export {
+	type DeleteImpactClass,
+	type DestructiveDeleteOp,
+	type DestructiveDeletePolicy,
+	type DestructiveImpact,
+	destructiveDeletePolicy,
+	destructiveOpTargetKey,
+	isDestructiveDeleteOp,
+} from "./ops/destructive-delete-policy.js";
 export { orderOps } from "./ops/order-ops.js";
 export type {
 	BackfillStep,
