@@ -12,11 +12,7 @@
  * Skips cleanly when EMDASH_URL / EMDASH_TOKEN are absent (CI without secrets).
  */
 import { randomUUID } from "node:crypto";
-import {
-	buildMigration,
-	type MigrationDocument,
-	planMigration,
-} from "@bbtgnn/emdash-schema-kit-core";
+import { buildMigration, type MigrationDocument } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { createSchemaKitClient } from "../../src/client.js";
 import {
@@ -28,13 +24,12 @@ import {
 import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,
-	collectionWithFields,
+	buildExpandCopyContractScenario,
 	createEntry,
 	describeLive as liveDescribe,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
 	readLiveAuthFromEnv,
-	tipWithCollection,
 	uniqueEnv,
 	writeKitRoot,
 } from "./helpers.js";
@@ -67,60 +62,25 @@ describeLive("B needs-data-required expand→backfill→contract e2e", () => {
 			token: liveAuth.token,
 		});
 
-		const withOld = tipWithCollection(
+		const {
+			withOld,
+			withBoth,
+			withContract: withV2Only,
+			expandMig,
+			expandAddFieldId: expandReplaceId,
+			expandAddFieldMig: expandReplaceMig,
+			backfillMig,
+			contractOps,
+			deleteFieldIndex: deleteIndex,
+		} = buildExpandCopyContractScenario({
 			liveFrom,
-			collectionWithFields(collectionSlug, [{ slug: "title", label: "Title", required: false }]),
-		);
-		const withBoth = tipWithCollection(
-			liveFrom,
-			collectionWithFields(collectionSlug, [
-				{ slug: "title", label: "Title", required: false },
-				{ slug: "title_v2", label: "Title required", required: true },
-			]),
-		);
-		// After deleteField, EmDash keeps title_v2.sortOrder=1 (normalize always
-		// assigns declaration index — patch after normalize so contract tip matches live).
-		const v2OnlyCollection = collectionWithFields(collectionSlug, [
-			{ slug: "title_v2", label: "Title required", required: true },
-		]);
-		const v2Field = v2OnlyCollection.fields.find((f) => f.slug === "title_v2");
-		if (v2Field) v2Field.sortOrder = 1;
-		const withV2Only = tipWithCollection(liveFrom, v2OnlyCollection);
-
-		const expandMig = buildMigration({
-			id: `20260101120000_sk_nd_expand_${suffix}`,
-			from: liveFrom,
-			to: withOld,
-			ops: planMigration(liveFrom, withOld).ops,
-		});
-		const expandReplaceId = `20260101120100_sk_nd_add_v2_${suffix}`;
-		const expandReplaceMig = buildMigration({
-			id: expandReplaceId,
-			from: withOld,
-			to: withBoth,
-			ops: planMigration(withOld, withBoth).ops,
-			deferredContract: [
-				{
-					kind: "field",
-					target: { collection: collectionSlug, slug: "title" },
-					message: "After backfill from title to title_v2, delete field title.",
-				},
-			],
-		});
-		const backfillMig = buildMigration({
-			id: `20260101120200_sk_nd_copy_${suffix}`,
-			from: withBoth,
-			to: withBoth,
-			ops: [],
-			backfills: [
-				{
-					id: "copy_title_to_v2",
-					collection: collectionSlug,
-					kind: "copy",
-					fromField: "title",
-					toField: "title_v2",
-				},
-			],
+			collectionSlug,
+			suffix,
+			idStem: "sk_nd",
+			fromField: { slug: "title", label: "Title", required: false },
+			toField: { slug: "title_v2", label: "Title required", required: true },
+			backfillId: "copy_title_to_v2",
+			deferredMessage: "After backfill from title to title_v2, delete field title.",
 			dataPreconditions: [
 				{
 					id: "title_v2_non_empty",
@@ -130,12 +90,6 @@ describeLive("B needs-data-required expand→backfill→contract e2e", () => {
 				},
 			],
 		});
-
-		const contractOps = planMigration(withBoth, withV2Only).ops;
-		const deleteIndex = Math.max(
-			0,
-			contractOps.findIndex((o) => o.op === "deleteField"),
-		);
 
 		const phase1 = await writeKitRoot({ snapshot: withOld, migrations: [expandMig] });
 		try {

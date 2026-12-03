@@ -264,3 +264,9 @@ export {
 	type LiveFieldSpec,
 	tipWithCollection,
 } from "./live-fixtures.js";
+
+export {
+	buildExpandCopyContractScenario,
+	type ExpandCopyContractField,
+	type ExpandCopyContractScenario,
+} from "./expand-copy-contract-scenario.js";

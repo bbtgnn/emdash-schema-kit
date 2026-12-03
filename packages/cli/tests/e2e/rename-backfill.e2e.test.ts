@@ -11,11 +11,7 @@
  * Skips cleanly when EMDASH_URL / EMDASH_TOKEN are absent (CI without secrets).
  */
 import { randomUUID } from "node:crypto";
-import {
-	buildMigration,
-	type MigrationDocument,
-	planMigration,
-} from "@bbtgnn/emdash-schema-kit-core";
+import { buildMigration, type MigrationDocument } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { createSchemaKitClient } from "../../src/client.js";
 import {
@@ -27,13 +23,12 @@ import {
 import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,
-	collectionWithFields,
+	buildExpandCopyContractScenario,
 	createEntry,
 	describeLive as liveDescribe,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
 	readLiveAuthFromEnv,
-	tipWithCollection,
 	uniqueEnv,
 	writeKitRoot,
 } from "./helpers.js";
@@ -66,67 +61,26 @@ describeLive("M7 rename-as-copy e2e", () => {
 			token: liveAuth.token,
 		});
 
-		const withOld = tipWithCollection(
+		const {
+			withOld,
+			withBoth,
+			withContract: withNewOnly,
+			expandMig,
+			expandAddFieldId: expandRenameId,
+			expandAddFieldMig: expandRenameMig,
+			backfillMig,
+			contractOps,
+			deleteFieldIndex: deleteIndex,
+		} = buildExpandCopyContractScenario({
 			liveFrom,
-			collectionWithFields(collectionSlug, [{ slug: "old_title", label: "Old title" }]),
-		);
-		const withBoth = tipWithCollection(
-			liveFrom,
-			collectionWithFields(collectionSlug, [
-				{ slug: "old_title", label: "Old title" },
-				{ slug: "new_title", label: "New title" },
-			]),
-		);
-		// After deleteField, EmDash keeps new_title.sortOrder=1 (normalize always
-		// assigns declaration index — patch after normalize so contract tip matches live).
-		const newOnlyCollection = collectionWithFields(collectionSlug, [
-			{ slug: "new_title", label: "New title" },
-		]);
-		const newTitleField = newOnlyCollection.fields.find((f) => f.slug === "new_title");
-		if (newTitleField) newTitleField.sortOrder = 1;
-		const withNewOnly = tipWithCollection(liveFrom, newOnlyCollection);
-
-		const expandMig = buildMigration({
-			id: `20260101120000_sk_m7_expand_${suffix}`,
-			from: liveFrom,
-			to: withOld,
-			ops: planMigration(liveFrom, withOld).ops,
+			collectionSlug,
+			suffix,
+			idStem: "sk_m7",
+			fromField: { slug: "old_title", label: "Old title" },
+			toField: { slug: "new_title", label: "New title" },
+			backfillId: "copy_old_to_new",
+			deferredMessage: "After backfill from old_title to new_title, delete field old_title.",
 		});
-		const expandRenameId = `20260101120100_sk_m7_add_new_${suffix}`;
-		const expandRenameMig = buildMigration({
-			id: expandRenameId,
-			from: withOld,
-			to: withBoth,
-			ops: planMigration(withOld, withBoth).ops,
-			deferredContract: [
-				{
-					kind: "field",
-					target: { collection: collectionSlug, slug: "old_title" },
-					message: "After backfill from old_title to new_title, delete field old_title.",
-				},
-			],
-		});
-		const backfillMig = buildMigration({
-			id: `20260101120200_sk_m7_copy_${suffix}`,
-			from: withBoth,
-			to: withBoth,
-			ops: [],
-			backfills: [
-				{
-					id: "copy_old_to_new",
-					collection: collectionSlug,
-					kind: "copy",
-					fromField: "old_title",
-					toField: "new_title",
-				},
-			],
-		});
-
-		const contractOps = planMigration(withBoth, withNewOnly).ops;
-		const deleteIndex = Math.max(
-			0,
-			contractOps.findIndex((o) => o.op === "deleteField"),
-		);
 
 		// Phase 1 — create disposable collection with old_title
 		const phase1 = await writeKitRoot({ snapshot: withOld, migrations: [expandMig] });
