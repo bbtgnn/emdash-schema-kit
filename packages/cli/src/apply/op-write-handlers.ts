@@ -1,14 +1,15 @@
 /**
- * Op write handlers — per-op adapters over OpWritePolicy + OpBodyMapper.
+ * Op write handlers — per-op adapters over OpWritePolicy + OpBodyMapper (+ MenuApply).
  * Dispatched by IdempotentSchemaWriter.applyOp (handler table).
  */
-import type { MigrationOp, NormalizedMenuItem } from "@bbtgnn/emdash-schema-kit-core";
+import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { omitNullAbsences } from "@bbtgnn/emdash-schema-kit-core/iso";
 import type { SchemaKitClient } from "../client.js";
 import {
 	type ApplyOpIdempotencyContext,
 	withSchemaIdempotency,
 } from "../idempotency/schema-mutate.js";
+import { deleteMenu as applyDeleteMenu, ensureMenu, replaceItems } from "./menu-apply.js";
 import {
 	collectionUpdateExpectation,
 	fieldsEquivalent,
@@ -20,10 +21,7 @@ import {
 	mapCollectionUpdate,
 	mapField,
 	mapFieldUpdate,
-	mapMenuCreate,
-	mapMenuItemCreate,
 	mapMenuUpdate,
-	menuItemsEquivalent,
 	sortedBlockVersions,
 } from "./op-body-mapper.js";
 import {
@@ -32,7 +30,6 @@ import {
 	deleteIfPresent,
 	isNotFound,
 	isSuccess,
-	isWriteOk,
 	unwrapData,
 	updateIfChanged,
 	writeAlways,
@@ -564,138 +561,15 @@ const deleteCollection: OpHandler<Extract<MigrationOp, { op: "deleteCollection" 
 	});
 };
 
-function unwrapMenu(live: unknown): {
-	name: string;
-	label: string;
-	items: Array<Record<string, unknown> & { id: string; parentId?: string | null }>;
-} {
-	const item = unwrapItem(live) as Record<string, unknown>;
+function menuDeps(ctx: OpApplyContext) {
 	return {
-		name: String(item.name ?? ""),
-		label: String(item.label ?? ""),
-		items: Array.isArray(item.items)
-			? (item.items as Array<Record<string, unknown> & { id: string; parentId?: string | null }>)
-			: [],
+		client: ctx.client,
+		...(ctx.idempotency !== undefined ? { idempotency: ctx.idempotency } : {}),
 	};
 }
 
-async function createMenuItemsTree(
-	client: SchemaKitClient,
-	menuName: string,
-	items: NormalizedMenuItem[],
-	idempotency: ApplyOpIdempotencyContext | undefined,
-	op: MigrationOp,
-	parentId: string | null = null,
-): Promise<void> {
-	for (const [sortOrder, item] of items.entries()) {
-		const post = await client.POST(
-			"/_emdash/api/menus/{name}/items",
-			withSchemaIdempotency(
-				{
-					params: { path: { name: menuName } },
-					body: mapMenuItemCreate(item, { parentId, sortOrder }) as never,
-				},
-				op,
-				idempotency,
-			) as never,
-		);
-		if (!isSuccess(post)) {
-			throw new Error(`Failed to create menu item on ${menuName}`);
-		}
-		const created = unwrapItem(unwrapData(post)) as { id?: string };
-		if (typeof created.id !== "string") {
-			throw new Error(`Menu item create on ${menuName} omitted id`);
-		}
-		if (item.children.length > 0) {
-			await createMenuItemsTree(client, menuName, item.children, idempotency, op, created.id);
-		}
-	}
-}
-
-async function replaceMenuItemsBody(
-	ctx: OpApplyContext,
-	menuName: string,
-	items: NormalizedMenuItem[],
-	op: MigrationOp,
-): Promise<ApplyOpResult> {
-	const { client, idempotency } = ctx;
-	const probe = await client.GET("/_emdash/api/menus/{name}", {
-		params: { path: { name: menuName } },
-	});
-	if (isNotFound(probe) || !isSuccess(probe)) {
-		throw new Error(`Menu ${menuName} missing for replaceMenuItems`);
-	}
-	const live = unwrapMenu(unwrapData(probe));
-	if (menuItemsEquivalent(live, items)) {
-		return { alreadyHeld: true, wrote: false };
-	}
-
-	const roots = live.items.filter((item) => item.parentId == null);
-	for (const root of roots) {
-		const del = await client.DELETE(
-			"/_emdash/api/menus/{name}/items/{id}",
-			withSchemaIdempotency(
-				{ params: { path: { name: menuName, id: root.id } } },
-				op,
-				idempotency,
-			) as never,
-		);
-		if (!isWriteOk(del) && !isNotFound(del)) {
-			throw new Error(`Failed to delete menu item ${root.id} on ${menuName}`);
-		}
-	}
-
-	await createMenuItemsTree(client, menuName, items, idempotency, op);
-	return { alreadyHeld: false, wrote: true };
-}
-
-const createMenu: OpHandler<Extract<MigrationOp, { op: "createMenu" }>> = async (op, ctx) => {
-	const { client, idempotency } = ctx;
-	const path = { name: op.menu.name };
-	const probe = () => client.GET("/_emdash/api/menus/{name}", { params: { path } });
-	const menuResult = await createIfAbsent({
-		probe,
-		write: () =>
-			client.POST(
-				"/_emdash/api/menus",
-				withSchemaIdempotency({ body: mapMenuCreate(op.menu) as never }, op, idempotency) as never,
-			),
-		probeExists: async () => {
-			const again = await probe();
-			return !isNotFound(again) && isSuccess(again);
-		},
-	});
-
-	// Fresh create: items are empty — POST the tree without a replace probe race.
-	if ("wrote" in menuResult && menuResult.wrote) {
-		await createMenuItemsTree(client, op.menu.name, op.menu.items, idempotency, op);
-		return { alreadyHeld: false, wrote: true };
-	}
-
-	// Present: reconcile label (updateIfChanged) then items — never items-only alreadyHeld.
-	const labelResult = await updateIfChanged({
-		probe,
-		missingMessage: `Menu ${op.menu.name} missing for createMenu reconcile`,
-		isHeld: (live) => unwrapMenu(live).label === op.menu.label,
-		write: () =>
-			client.PUT(
-				"/_emdash/api/menus/{name}",
-				withSchemaIdempotency(
-					{ params: { path }, body: mapMenuUpdate({ label: op.menu.label }) as never },
-					op,
-					idempotency,
-				) as never,
-			),
-		writeFailedMessage: `Failed to update menu ${op.menu.name}`,
-	});
-	const itemsResult = await replaceMenuItemsBody(ctx, op.menu.name, op.menu.items, op);
-	const labelHeld = "alreadyHeld" in labelResult && labelResult.alreadyHeld;
-	const itemsHeld = "alreadyHeld" in itemsResult && itemsResult.alreadyHeld;
-	if (labelHeld && itemsHeld) {
-		return { alreadyHeld: true, wrote: false };
-	}
-	return { alreadyHeld: false, wrote: true };
-};
+const createMenu: OpHandler<Extract<MigrationOp, { op: "createMenu" }>> = async (op, ctx) =>
+	ensureMenu(op.menu, menuDeps(ctx), op);
 
 const updateMenu: OpHandler<Extract<MigrationOp, { op: "updateMenu" }>> = async (op, ctx) => {
 	const path = { name: op.menuName };
@@ -706,10 +580,7 @@ const updateMenu: OpHandler<Extract<MigrationOp, { op: "updateMenu" }>> = async 
 	return updateIfChanged({
 		probe,
 		missingMessage: `Menu ${op.menuName} missing for update`,
-		isHeld: (live) => {
-			const menu = unwrapMenu(live);
-			return menu.label === op.patch.label;
-		},
+		isHeld: (live) => (unwrapItem(live) as { label?: string }).label === op.patch.label,
 		write: () =>
 			ctx.client.PUT(
 				"/_emdash/api/menus/{name}",
@@ -726,25 +597,10 @@ const updateMenu: OpHandler<Extract<MigrationOp, { op: "updateMenu" }>> = async 
 const replaceMenuItems: OpHandler<Extract<MigrationOp, { op: "replaceMenuItems" }>> = async (
 	op,
 	ctx,
-) => replaceMenuItemsBody(ctx, op.menuName, op.items, op);
+) => replaceItems(op.menuName, op.items, menuDeps(ctx), op);
 
-const deleteMenu: OpHandler<Extract<MigrationOp, { op: "deleteMenu" }>> = async (op, ctx) => {
-	const path = { name: op.menuName };
-	const probe = () =>
-		ctx.client.GET("/_emdash/api/menus/{name}", {
-			params: { path },
-		});
-	return deleteIfPresent({
-		probe,
-		probeFailedMessage: `Failed to probe menu ${op.menuName} before delete`,
-		write: () =>
-			ctx.client.DELETE(
-				"/_emdash/api/menus/{name}",
-				withSchemaIdempotency({ params: { path } }, op, ctx.idempotency) as never,
-			),
-		writeFailedMessage: `Failed to delete menu ${op.menuName}`,
-	});
-};
+const deleteMenu: OpHandler<Extract<MigrationOp, { op: "deleteMenu" }>> = async (op, ctx) =>
+	applyDeleteMenu(op.menuName, menuDeps(ctx), op);
 
 type OpName = MigrationOp["op"];
 
