@@ -25,9 +25,10 @@ import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	addDisposableCollection,
 	authEnv,
+	createEntry,
+	describeLive as liveDescribe,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
-	type LiveAuth,
 	readLiveAuthFromEnv,
 	tipSnapshot,
 	uniqueEnv,
@@ -35,49 +36,7 @@ import {
 } from "./helpers.js";
 
 const auth = readLiveAuthFromEnv();
-const describeLive = auth ? describe : describe.skip;
-
-async function createEntry(
-	liveAuth: LiveAuth,
-	collection: string,
-	body: {
-		data: Record<string, unknown>;
-		locale?: string;
-		translationOf?: string;
-		slug?: string;
-	},
-): Promise<{ id: string; _rev: string }> {
-	const client = createSchemaKitClient({ baseUrl: liveAuth.baseUrl, token: liveAuth.token });
-	const created = await client.POST("/_emdash/api/content/{collection}", {
-		params: { path: { collection } },
-		body: {
-			status: "draft",
-			data: body.data,
-			...(body.locale !== undefined ? { locale: body.locale } : {}),
-			...(body.translationOf !== undefined ? { translationOf: body.translationOf } : {}),
-			...(body.slug !== undefined ? { slug: body.slug } : {}),
-		} as never,
-	});
-	if (created.error || !created.data) {
-		throw new Error(`createContent failed: ${JSON.stringify(created.error)}`);
-	}
-	const envelope = created.data as unknown as {
-		data?: { item?: { id?: string }; _rev?: string };
-		item?: { id?: string };
-		_rev?: string;
-	};
-	const payload = envelope.data ?? envelope;
-	const item = (payload.item ?? {}) as { id?: string; _rev?: string };
-	const id = typeof item.id === "string" ? item.id : "";
-	const rev =
-		typeof payload._rev === "string"
-			? payload._rev
-			: typeof item._rev === "string"
-				? item._rev
-				: "";
-	if (!id) throw new Error("createContent returned no id");
-	return { id, _rev: rev };
-}
+const describeLive = liveDescribe(auth);
 
 function tipWithoutCollection(base: SnapshotDocument, slug: string): SnapshotDocument {
 	return tipSnapshot(base, {

@@ -12,13 +12,14 @@ import { runCheckEnv } from "../../src/check/run-check-env.js";
 import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,
+	describeLive as liveDescribe,
 	mutateLiveAddField,
 	prepareFreshApplyWorkspace,
 	readLiveAuthFromEnv,
 } from "./helpers.js";
 
 const auth = readLiveAuthFromEnv();
-const describeLive = auth ? describe : describe.skip;
+const describeLive = liveDescribe(auth);
 
 describeLive("M5 outside-kit drift e2e", () => {
 	const liveAuth = auth as NonNullable<typeof auth>;

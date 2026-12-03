@@ -13,13 +13,8 @@
 import { randomUUID } from "node:crypto";
 import {
 	buildMigration,
-	defineCollection,
-	defineField,
-	defineSchema,
 	type MigrationDocument,
-	normalizeSchema,
 	planMigration,
-	type SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { createSchemaKitClient } from "../../src/client.js";
@@ -32,100 +27,19 @@ import {
 import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,
+	collectionWithFields,
+	createEntry,
+	describeLive as liveDescribe,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
-	type LiveAuth,
 	readLiveAuthFromEnv,
-	tipSnapshot,
+	tipWithCollection,
 	uniqueEnv,
 	writeKitRoot,
 } from "./helpers.js";
 
 const auth = readLiveAuthFromEnv();
-const describeLive = auth ? describe : describe.skip;
-
-function collectionWithFields(
-	slug: string,
-	fields: Array<{ slug: string; label: string; sortOrder?: number }>,
-): ReturnType<typeof normalizeSchema>["collections"][number] {
-	const normalized = normalizeSchema(
-		defineSchema({
-			collections: [
-				defineCollection({
-					slug,
-					label: `M7 ${slug}`,
-					labelSingular: "Item",
-					supports: ["drafts", "revisions"],
-					fields: fields.map((f) =>
-						defineField({
-							slug: f.slug,
-							label: f.label,
-							type: "string",
-							required: false,
-							translatable: true,
-							...(f.sortOrder !== undefined ? { sortOrder: f.sortOrder } : {}),
-						}),
-					),
-				}),
-			],
-		}),
-	).collections[0];
-	if (!normalized) throw new Error("failed to normalize collection");
-	return normalized;
-}
-
-function tipWithCollection(
-	base: SnapshotDocument,
-	collection: ReturnType<typeof collectionWithFields>,
-): SnapshotDocument {
-	return tipSnapshot(base, {
-		collections: [...base.collections.filter((c) => c.slug !== collection.slug), collection].sort(
-			(a, b) => a.slug.localeCompare(b.slug),
-		),
-	});
-}
-
-async function createEntry(
-	liveAuth: LiveAuth,
-	collection: string,
-	body: {
-		data: Record<string, unknown>;
-		locale?: string;
-		translationOf?: string;
-		slug?: string;
-	},
-): Promise<{ id: string; _rev: string }> {
-	const client = createSchemaKitClient({ baseUrl: liveAuth.baseUrl, token: liveAuth.token });
-	const created = await client.POST("/_emdash/api/content/{collection}", {
-		params: { path: { collection } },
-		body: {
-			status: "draft",
-			data: body.data,
-			...(body.locale !== undefined ? { locale: body.locale } : {}),
-			...(body.translationOf !== undefined ? { translationOf: body.translationOf } : {}),
-			...(body.slug !== undefined ? { slug: body.slug } : {}),
-		} as never,
-	});
-	if (created.error || !created.data) {
-		throw new Error(`createContent failed: ${JSON.stringify(created.error)}`);
-	}
-	const envelope = created.data as unknown as {
-		data?: { item?: { id?: string }; _rev?: string };
-		item?: { id?: string };
-		_rev?: string;
-	};
-	const payload = envelope.data ?? envelope;
-	const item = (payload.item ?? {}) as { id?: string; _rev?: string };
-	const id = typeof item.id === "string" ? item.id : "";
-	const rev =
-		typeof payload._rev === "string"
-			? payload._rev
-			: typeof item._rev === "string"
-				? item._rev
-				: "";
-	if (!id) throw new Error("createContent returned no id");
-	return { id, _rev: rev };
-}
+const describeLive = liveDescribe(auth);
 
 describe("M7 rename-backfill e2e gate", () => {
 	it("skips cleanly when live auth env is absent", () => {

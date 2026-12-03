@@ -256,3 +256,11 @@ export async function mutateLiveAddField(
 		);
 	}
 }
+
+export {
+	collectionWithFields,
+	createEntry,
+	describeLive,
+	type LiveFieldSpec,
+	tipWithCollection,
+} from "./live-fixtures.js";
