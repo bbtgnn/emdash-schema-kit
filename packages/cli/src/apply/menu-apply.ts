@@ -3,18 +3,13 @@
  * Internal seam of IdempotentSchemaWriter; op-write handlers are thin adapters.
  * Owns alreadyHeld composition across label + item tree for ensure.
  */
-import type { MigrationOp, NormalizedMenuItem } from "@bbtgnn/emdash-schema-kit-core";
+import type { LiveMenuItem, MigrationOp, NormalizedMenuItem } from "@bbtgnn/emdash-schema-kit-core";
+import { compare, toWire } from "@bbtgnn/emdash-schema-kit-core/iso";
 import type { SchemaKitClient } from "../client.js";
 import {
 	type ApplyOpIdempotencyContext,
 	withSchemaIdempotency,
 } from "../idempotency/schema-mutate.js";
-import {
-	mapMenuCreate,
-	mapMenuItemCreate,
-	mapMenuUpdate,
-	menuItemsEquivalent,
-} from "./op-body-mapper.js";
 import {
 	type ApplyOpResult,
 	createIfAbsent,
@@ -67,7 +62,7 @@ async function createMenuItemsTree(
 			withSchemaIdempotency(
 				{
 					params: { path: { name: menuName } },
-					body: mapMenuItemCreate(item, { parentId, sortOrder }) as never,
+					body: toWire(item, { parentId, sortOrder }) as never,
 				},
 				op,
 				idempotency,
@@ -100,7 +95,11 @@ export async function ensureMenu(
 		write: () =>
 			client.POST(
 				"/_emdash/api/menus",
-				withSchemaIdempotency({ body: mapMenuCreate(desired) as never }, op, idempotency) as never,
+				withSchemaIdempotency(
+					{ body: { name: desired.name, label: desired.label } as never },
+					op,
+					idempotency,
+				) as never,
 			),
 		probeExists: async () => {
 			const again = await probe();
@@ -122,7 +121,7 @@ export async function ensureMenu(
 			client.PUT(
 				"/_emdash/api/menus/{name}",
 				withSchemaIdempotency(
-					{ params: { path }, body: mapMenuUpdate({ label: desired.label }) as never },
+					{ params: { path }, body: { label: desired.label } as never },
 					op,
 					idempotency,
 				) as never,
@@ -153,7 +152,7 @@ export async function replaceItems(
 		throw new Error(`Menu ${menuName} missing for replaceMenuItems`);
 	}
 	const live = unwrapMenu(unwrapData(probe));
-	if (menuItemsEquivalent(live, items)) {
+	if (compare(live.items as LiveMenuItem[], items)) {
 		return { alreadyHeld: true, wrote: false };
 	}
 

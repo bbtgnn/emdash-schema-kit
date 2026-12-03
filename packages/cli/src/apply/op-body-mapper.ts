@@ -3,8 +3,8 @@
  * live-vs-desired equivalence. No I/O; OpWritePolicy / handlers own probes/writes.
  * EmDashAbsence (`omitNullAbsences`) turns normalized null optionals into absent keys.
  */
-import type { LiveMenuItem, MigrationOp, NormalizedMenuItem } from "@bbtgnn/emdash-schema-kit-core";
-import { compare, omitNullAbsences, toWire } from "@bbtgnn/emdash-schema-kit-core/iso";
+import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
+import { omitNullAbsences } from "@bbtgnn/emdash-schema-kit-core/iso";
 
 type CreateCollectionOp = Extract<MigrationOp, { op: "createCollection" }>;
 type CreateFieldOp = Extract<MigrationOp, { op: "createField" }>;
@@ -261,28 +261,4 @@ export function fieldsEquivalent(
 		.map((f) => fieldShapeForCompare(f))
 		.sort((a, b) => String(a.slug).localeCompare(String(b.slug)));
 	return liveValueMatches(live, desired) && live.length === desired.length;
-}
-
-export function mapMenuCreate(menu: { name: string; label: string }): Record<string, unknown> {
-	return { name: menu.name, label: menu.label };
-}
-
-export function mapMenuUpdate(patch: { label: string }): Record<string, unknown> {
-	return { label: patch.label };
-}
-
-export function mapMenuItemCreate(
-	item: NormalizedMenuItem,
-	opts: { parentId?: string | null; sortOrder: number },
-): Record<string, unknown> {
-	return toWire(item, opts);
-}
-
-/** Compare live flat menu items (with parentId) to desired nested tree. */
-export function menuItemsEquivalent(
-	liveMenu: { name: string; label?: string; items?: unknown[] },
-	desired: NormalizedMenuItem[],
-): boolean {
-	const liveItems = Array.isArray(liveMenu.items) ? (liveMenu.items as LiveMenuItem[]) : [];
-	return compare(liveItems, desired);
 }

@@ -21,7 +21,6 @@ import {
 	mapCollectionUpdate,
 	mapField,
 	mapFieldUpdate,
-	mapMenuUpdate,
 	sortedBlockVersions,
 } from "./op-body-mapper.js";
 import {
@@ -585,7 +584,7 @@ const updateMenu: OpHandler<Extract<MigrationOp, { op: "updateMenu" }>> = async 
 			ctx.client.PUT(
 				"/_emdash/api/menus/{name}",
 				withSchemaIdempotency(
-					{ params: { path }, body: mapMenuUpdate(op.patch) as never },
+					{ params: { path }, body: { label: op.patch.label } as never },
 					op,
 					ctx.idempotency,
 				) as never,
