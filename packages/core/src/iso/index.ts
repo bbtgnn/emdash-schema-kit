@@ -22,6 +22,7 @@ export type {
 
 export { omitNullAbsences } from "./emdash-absence.js";
 export { liveSchemaToNormalized } from "./live-to-normalized.js";
+export { compare, nest, toWire } from "./menu-item-shape.js";
 export { orderNormalizedSchema } from "./order-normalized.js";
 export { serializeCanonical } from "./serialize.js";
 export type { ComparableSnapshotBody } from "./snapshot-body.js";

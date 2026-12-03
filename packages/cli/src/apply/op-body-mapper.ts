@@ -3,9 +3,8 @@
  * live-vs-desired equivalence. No I/O; OpWritePolicy / handlers own probes/writes.
  * EmDashAbsence (`omitNullAbsences`) turns normalized null optionals into absent keys.
  */
-import type { MigrationOp, NormalizedMenuItem } from "@bbtgnn/emdash-schema-kit-core";
-import { liveSchemaToNormalized } from "@bbtgnn/emdash-schema-kit-core";
-import { omitNullAbsences, serializeCanonical } from "@bbtgnn/emdash-schema-kit-core/iso";
+import type { LiveMenuItem, MigrationOp, NormalizedMenuItem } from "@bbtgnn/emdash-schema-kit-core";
+import { compare, omitNullAbsences, toWire } from "@bbtgnn/emdash-schema-kit-core/iso";
 
 type CreateCollectionOp = Extract<MigrationOp, { op: "createCollection" }>;
 type CreateFieldOp = Extract<MigrationOp, { op: "createField" }>;
@@ -276,18 +275,7 @@ export function mapMenuItemCreate(
 	item: NormalizedMenuItem,
 	opts: { parentId?: string | null; sortOrder: number },
 ): Record<string, unknown> {
-	return omitNullAbsences({
-		type: item.type,
-		label: item.label,
-		customUrl: item.url,
-		referenceId: item.ref,
-		referenceCollection: item.collection,
-		target: item.target,
-		titleAttr: item.titleAttr,
-		cssClasses: item.cssClasses,
-		parentId: opts.parentId ?? undefined,
-		sortOrder: opts.sortOrder,
-	}) as Record<string, unknown>;
+	return toWire(item, opts);
 }
 
 /** Compare live flat menu items (with parentId) to desired nested tree. */
@@ -295,17 +283,6 @@ export function menuItemsEquivalent(
 	liveMenu: { name: string; label?: string; items?: unknown[] },
 	desired: NormalizedMenuItem[],
 ): boolean {
-	const normalized = liveSchemaToNormalized({
-		collections: [],
-		menus: [
-			{
-				name: liveMenu.name,
-				label: liveMenu.label ?? liveMenu.name,
-				items: Array.isArray(liveMenu.items)
-					? (liveMenu.items as import("@bbtgnn/emdash-schema-kit-core").LiveMenuItem[])
-					: [],
-			},
-		],
-	});
-	return serializeCanonical(normalized.menus?.[0]?.items ?? []) === serializeCanonical(desired);
+	const liveItems = Array.isArray(liveMenu.items) ? (liveMenu.items as LiveMenuItem[]) : [];
+	return compare(liveItems, desired);
 }

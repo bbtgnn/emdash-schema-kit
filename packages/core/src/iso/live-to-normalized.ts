@@ -4,18 +4,16 @@ import type {
 	LiveCollection,
 	LiveField,
 	LiveMenu,
-	LiveMenuItem,
 	LiveSchemaPayload,
-	MenuItemType,
 	NormalizedBlockType,
 	NormalizedCollection,
 	NormalizedCollectionAdmin,
 	NormalizedField,
 	NormalizedMenu,
-	NormalizedMenuItem,
 	NormalizedSchema,
 	SupportToken,
 } from "../dsl/types.js";
+import { nest } from "./menu-item-shape.js";
 
 function asSupportTokens(supports: unknown): SupportToken[] {
 	if (!Array.isArray(supports)) return [];
@@ -241,56 +239,6 @@ function mapBlockType(live: LiveBlockType): NormalizedBlockType {
 	};
 }
 
-const MENU_ITEM_TYPES = new Set<MenuItemType>(["custom", "page", "post", "taxonomy", "collection"]);
-
-function mapMenuItemType(type: string): MenuItemType {
-	return MENU_ITEM_TYPES.has(type as MenuItemType) ? (type as MenuItemType) : "custom";
-}
-
-function mapLiveMenuItem(item: LiveMenuItem): Omit<NormalizedMenuItem, "children"> & {
-	id: string;
-	parentId: string | null;
-	sortOrder: number;
-} {
-	return {
-		id: item.id,
-		parentId: item.parentId ?? null,
-		sortOrder: typeof item.sortOrder === "number" ? item.sortOrder : 0,
-		type: mapMenuItemType(item.type),
-		label: item.label,
-		url: nullableString(item.customUrl),
-		ref: nullableString(item.referenceId),
-		collection: nullableString(item.referenceCollection),
-		target: nullableString(item.target),
-		titleAttr: nullableString(item.titleAttr),
-		cssClasses: nullableString(item.cssClasses),
-	};
-}
-
-function nestMenuItems(items: LiveMenuItem[]): NormalizedMenuItem[] {
-	const mapped = items.map(mapLiveMenuItem);
-	const byParent = new Map<string | null, typeof mapped>();
-	for (const item of mapped) {
-		const key = item.parentId;
-		const list = byParent.get(key) ?? [];
-		list.push(item);
-		byParent.set(key, list);
-	}
-	for (const list of byParent.values()) {
-		list.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
-	}
-
-	const build = (parentId: string | null): NormalizedMenuItem[] => {
-		const children = byParent.get(parentId) ?? [];
-		return children.map(({ id, parentId: _p, sortOrder: _s, ...rest }) => ({
-			...rest,
-			children: build(id),
-		}));
-	};
-
-	return build(null);
-}
-
 function pickMenuRows(menus: LiveMenu[], defaultLocale?: string): LiveMenu[] {
 	const byName = new Map<string, LiveMenu[]>();
 	for (const menu of menus) {
@@ -317,7 +265,7 @@ function mapMenu(live: LiveMenu): NormalizedMenu {
 	return {
 		name: live.name,
 		label: live.label,
-		items: nestMenuItems(Array.isArray(live.items) ? live.items : []),
+		items: nest(Array.isArray(live.items) ? live.items : []),
 	};
 }
 
