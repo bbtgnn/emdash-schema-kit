@@ -1,10 +1,7 @@
 import { randomUUID as nodeRandomUUID } from "node:crypto";
 import type { MigrationDocument, SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
 import { createMigrationInventory } from "../inventory/migration-inventory.js";
-import {
-	classifyMigrationPhase,
-	selectPendingForPhase,
-} from "../migrate/migrate-phase.js";
+import { classifyMigrationPhase, selectPendingForPhase } from "../migrate/migrate-phase.js";
 import type { PluginClient, StepRecord } from "../plugin/plugin-client.js";
 import { shouldBaseline } from "./baseline.js";
 import {
@@ -321,8 +318,7 @@ async function applyWithSession(
 
 		// Phase filter can leave later pendings (e.g. contract); tip snapshot is only valid once the queue drains.
 		const skipTipDrift =
-			options.phase !== undefined &&
-			pending.some((m) => !appliedMigrationIds.includes(m.id));
+			options.phase !== undefined && pending.some((m) => !appliedMigrationIds.includes(m.id));
 		if (!skipTipDrift) {
 			const live = await ports.fetchLiveNormalized();
 			const drift = inventory.assessDrift(live, snapshot);

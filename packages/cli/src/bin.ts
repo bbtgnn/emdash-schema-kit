@@ -81,9 +81,13 @@ async function main(): Promise<void> {
 		.option("--backfill-set <coll:field=json>", "Set backfill (repeatable)", {
 			type: [],
 		})
-		.option("--backfill-migrate-blocks <coll[:blockTypeSlug]>", "migrateBlocks backfill (repeatable)", {
-			type: [],
-		})
+		.option(
+			"--backfill-migrate-blocks <coll[:blockTypeSlug]>",
+			"migrateBlocks backfill (repeatable)",
+			{
+				type: [],
+			},
+		)
 		.option("--replace-field <coll:old:new>", "Needs-data replacement slug (repeatable)", {
 			type: [],
 		})
