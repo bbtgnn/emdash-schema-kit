@@ -13,7 +13,8 @@ import {
 	planMigration,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
-import { addDisposableCollection, buildSafeMigration, tipSnapshot } from "./helpers.js";
+import { buildSafeMigration } from "./helpers.js";
+import { addDisposableCollection, tipSnapshot } from "./snapshot-fixture.js";
 
 function snapshotWithPrimaryMenu() {
 	return buildSnapshot(

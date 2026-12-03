@@ -4,11 +4,7 @@ import { join } from "node:path";
 import {
 	buildMigration,
 	buildSnapshot,
-	defineCollection,
-	defineField,
-	defineSchema,
 	type MigrationDocument,
-	normalizeSchema,
 	planMigration,
 	type SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
@@ -18,6 +14,9 @@ import { resolvePaths } from "../../src/fs/paths.js";
 import { writeMigration, writeSnapshot } from "../../src/fs/read-write.js";
 import { createPluginClient } from "../../src/plugin/plugin-client.js";
 import { createTempWorkspace } from "../helpers/workspace.js";
+import { addDisposableCollection, tipSnapshot } from "./snapshot-fixture.js";
+
+export { addDisposableCollection, tipSnapshot } from "./snapshot-fixture.js";
 
 /** Match examples/site i18n so e2e backfills visit every live locale (P-06). */
 const E2E_DEFAULT_LOCALES = ["en", "fr"] as const;
@@ -48,58 +47,6 @@ export async function fetchLiveSnapshot(auth: LiveAuth): Promise<SnapshotDocumen
 	const client = createSchemaKitClient({ baseUrl: auth.baseUrl, token: auth.token });
 	const live = await fetchLiveNormalized(client);
 	return buildSnapshot(live.normalized);
-}
-
-/**
- * Rebuild a tip from a live/base snapshot, preserving facets the caller does not replace.
- * Omitting `menus` (post menus-as-migrations) would plan `deleteMenu` against live seed menus.
- */
-export function tipSnapshot(
-	base: SnapshotDocument,
-	patch: {
-		collections?: SnapshotDocument["collections"];
-		blockTypes?: SnapshotDocument["blockTypes"];
-		relations?: SnapshotDocument["relations"];
-		menus?: NonNullable<SnapshotDocument["menus"]>;
-	},
-): SnapshotDocument {
-	return buildSnapshot({
-		collections: patch.collections ?? base.collections,
-		blockTypes: patch.blockTypes ?? base.blockTypes,
-		relations: patch.relations ?? base.relations,
-		menus: patch.menus ?? base.menus ?? [],
-	});
-}
-
-export function addDisposableCollection(from: SnapshotDocument, slug: string): SnapshotDocument {
-	const added = normalizeSchema(
-		defineSchema({
-			collections: [
-				defineCollection({
-					slug,
-					label: `M4 ${slug}`,
-					labelSingular: "Item",
-					// EmDash applies drafts+revisions when supports are omitted/empty on create.
-					supports: ["drafts", "revisions"],
-					fields: [
-						defineField({
-							slug: "title",
-							label: "Title",
-							type: "string",
-							required: true,
-							searchable: true,
-						}),
-					],
-				}),
-			],
-		}),
-	).collections[0];
-	if (!added) {
-		throw new Error("Failed to normalize disposable collection");
-	}
-	return tipSnapshot(from, {
-		collections: [...from.collections, added].sort((a, b) => a.slug.localeCompare(b.slug)),
-	});
 }
 
 export async function writeKitRoot(options: {

@@ -1,5 +1,4 @@
 import {
-	buildSnapshot,
 	defineCollection,
 	defineField,
 	defineSchema,
@@ -9,6 +8,7 @@ import {
 import { describe } from "vitest";
 import { createSchemaKitClient } from "../../src/client.js";
 import type { LiveAuth } from "./helpers.js";
+import { tipSnapshot } from "./snapshot-fixture.js";
 
 export type LiveFieldSpec = {
 	slug: string;
@@ -57,13 +57,10 @@ export function tipWithCollection(
 	base: SnapshotDocument,
 	collection: ReturnType<typeof collectionWithFields>,
 ): SnapshotDocument {
-	return buildSnapshot({
+	return tipSnapshot(base, {
 		collections: [...base.collections.filter((c) => c.slug !== collection.slug), collection].sort(
 			(a, b) => a.slug.localeCompare(b.slug),
 		),
-		blockTypes: base.blockTypes,
-		relations: base.relations,
-		menus: base.menus ?? [],
 	});
 }
 
