@@ -210,6 +210,51 @@ In GitHub → Settings → Branches → branch protection for `main`, require th
 
 On feature branches you can still run plain `check --local` (WIP is a notice, exit 0). Optional: the same `--forbid-wip` step before `migrate` on staging/production so a bad tip cannot apply.
 
+<a id="deploy-sandwich"></a>
+
+### Deploy sandwich (staging / production)
+
+When expand, backfill-only, and contract migrations are all pending on the tip you deploy, one `migrate` runs the contract delete before the site can ship dual-read or post-contract app code. Split production and staging deploys with `migrate --phase pre | post`: **pre** applies every pending migration that is not destructive (expand, backfill-only, activate, and similar); **post** applies destructive migrations (contract deletes). Deploy application code between the two steps so runtime matches the schema (dual-read after expand, no reads of the old field after backfill, before contract).
+
+```text
+pnpm schema-kit check --local --forbid-wip --root <kit-root>
+pnpm schema-kit migrate --env <label> --phase pre --root <kit-root>
+# deploy Worker / app
+pnpm schema-kit migrate --env <label> --phase post --root <kit-root>
+pnpm schema-kit check --env <label> --root <kit-root>
+```
+
+Replace `<label>` with the ledger environment (`staging`, `production`, …). The post step still runs destructive gating (`--yes-destructive`, approved impact, backup ref) when the planner requires it.
+
+Plain `migrate` without `--phase` still applies **all** pending migrations in order — the right default for `local` dev and for pipelines where only one migration is pending at deploy time.
+
+Example GitHub Actions job after install (same `KIT_ROOT` as [above](#forbid-wip-on-main); wire secrets for `EMDASH_URL`, `EMDASH_TOKEN`, and `BACKUP_REF` on migrate):
+
+```yaml
+  deploy-schema:
+    name: migrate sandwich + check
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: migrate --phase pre
+        run: pnpm exec schema-kit migrate --env staging --phase pre --root "$KIT_ROOT"
+      - name: Deploy app
+        run: echo "deploy your Worker or site here"
+      - name: migrate --phase post
+        run: pnpm exec schema-kit migrate --env staging --phase post --root "$KIT_ROOT"
+      - name: check --env
+        run: pnpm exec schema-kit check --env staging --root "$KIT_ROOT"
+```
+
 ---
 
 

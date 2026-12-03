@@ -1,6 +1,7 @@
 import { randomUUID as nodeRandomUUID } from "node:crypto";
 import type { MigrationDocument, SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
 import { createMigrationInventory } from "../inventory/migration-inventory.js";
+import { classifyMigrationPhase, selectPendingForPhase } from "../migrate/migrate-phase.js";
 import type { PluginClient, StepRecord } from "../plugin/plugin-client.js";
 import { shouldBaseline } from "./baseline.js";
 import {
@@ -47,10 +48,6 @@ function isDoneStep(status: StepRecord["status"]): boolean {
 
 function migrationHasNeedsData(migration: MigrationDocument): boolean {
 	return migration.ops.some((op) => op.class === "needs-data-migration");
-}
-
-function migrationIsDestructive(migration: MigrationDocument): boolean {
-	return migration.destructive || migration.ops.some((op) => op.class === "destructive");
 }
 
 function resolveBackupRef(options: ApplyEngineOptions): string | undefined {
@@ -218,6 +215,26 @@ async function applyWithSession(
 		}
 
 		const pending = inventory.pending;
+		let toApply = pending;
+		if (options.phase !== undefined) {
+			const selected = selectPendingForPhase(pending, options.phase);
+			if (!selected.ok) {
+				return fail("usage", selected.message, 1);
+			}
+			toApply = selected.selected;
+			if (toApply.length === 0) {
+				messages.push(`Phase ${options.phase} had no pending work`);
+				return {
+					ok: true,
+					status: "noop",
+					appliedMigrationIds: [],
+					baselinedMigrationIds: [],
+					messages,
+					exitCode: 0,
+				};
+			}
+		}
+
 		const doneSteps = new Set(
 			ledgerSteps
 				.filter((s) => isDoneStep(s.status))
@@ -241,7 +258,7 @@ async function applyWithSession(
 
 		const appliedMigrationIds: string[] = [];
 
-		for (const migration of pending) {
+		for (const migration of toApply) {
 			// EmDash 1.6.0 never unlocks in-place needs-data flips via PUT — refuse leftovers.
 			// Generate must rewrite them to expand→backfill→contract before apply.
 			if (migrationHasNeedsData(migration)) {
@@ -254,7 +271,7 @@ async function applyWithSession(
 
 			let destructiveEvidence: { approvedBy: string; backupRef: string } | undefined;
 
-			if (migrationIsDestructive(migration)) {
+			if (classifyMigrationPhase(migration) === "post") {
 				const decision = await runDestructiveGate({
 					migration,
 					localMigrations: migrations,
@@ -299,15 +316,20 @@ async function applyWithSession(
 			messages.push(`Applied ${migration.id}`);
 		}
 
-		const live = await ports.fetchLiveNormalized();
-		const drift = inventory.assessDrift(live, snapshot);
-		if (!drift.ok) {
-			const detail = drift.lines.length > 0 ? `: ${drift.lines.join("; ")}` : "";
-			return fail(
-				"drift",
-				`Live schema does not match committed snapshot after migrate${detail}`,
-				1,
-			);
+		// Phase filter can leave later pendings (e.g. contract); tip snapshot is only valid once the queue drains.
+		const skipTipDrift =
+			options.phase !== undefined && pending.some((m) => !appliedMigrationIds.includes(m.id));
+		if (!skipTipDrift) {
+			const live = await ports.fetchLiveNormalized();
+			const drift = inventory.assessDrift(live, snapshot);
+			if (!drift.ok) {
+				const detail = drift.lines.length > 0 ? `: ${drift.lines.join("; ")}` : "";
+				return fail(
+					"drift",
+					`Live schema does not match committed snapshot after migrate${detail}`,
+					1,
+				);
+			}
 		}
 
 		return {

@@ -30,7 +30,7 @@ EmDash has no native field rename. Always:
    `schema-kit generate --backfill-copy posts:old_title:new_title --name copy_old_to_new`  
    Or author `backfills:[{ kind:"copy", fromField:"old_title", toField:"new_title", … }]` in hints.
 3. **Contract** — remove `old_title` from definitions; generate with destructive confirmation / approved impact (P-03). `expandsFrom` should point at the expand migration.
-4. **`migrate`** applies all three in order: expand ops → backfill ledger steps → contract delete.
+4. **Apply** — in migration order: expand ops → backfill ledger steps → contract delete. On **local**, plain `migrate` applies all pending steps in one run. When expand, backfill-only, and contract are **all still pending** on the environment you ship in the same release train, orchestrate deploy around the kit’s phase split ([deploy sandwich](./getting-started.md#deploy-sandwich)): `migrate --phase pre` (expand + backfill), deploy app code that reads `new_title` only, then `migrate --phase post` (contract). Splitting across PRs (expand/backfill merged and applied earlier, contract later) is fine too — use the sandwich when multiple pending migrations would otherwise run in a single `migrate`.
 
 Apply order **inside** a migration that also carries schema ops: **expand creates → activate → backfills → dataPreconditions → remaining ops**.
 
