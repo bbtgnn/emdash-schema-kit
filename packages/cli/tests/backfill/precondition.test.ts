@@ -1,12 +1,40 @@
 import type { DataPrecondition } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it, vi } from "vitest";
-import { assertDataPrecondition } from "../../src/backfill/precondition.js";
-import type { ListContentClient, ListContentPage } from "../../src/content/port.js";
+import {
+	assertDataPrecondition,
+	type PreconditionContentClient,
+} from "../../src/backfill/precondition.js";
+import type { ContentEntry, ListContentPage } from "../../src/content/port.js";
 
 function page(
 	partial: Partial<ListContentPage> & { items: ListContentPage["items"] },
 ): ListContentPage {
 	return partial;
+}
+
+function entry(
+	id: string,
+	data: Record<string, unknown>,
+	translationGroup = id,
+): ContentEntry {
+	return {
+		id,
+		_rev: "r0",
+		data,
+		status: "published",
+		translationGroup,
+	};
+}
+
+/** getContent mirrors list item data (unit fakes that are not testing P-04 hydration). */
+function contentWithMirroredGet(
+	listContent: PreconditionContentClient["listContent"],
+	byId: Record<string, Record<string, unknown>>,
+): PreconditionContentClient {
+	return {
+		listContent,
+		getContent: vi.fn(async ({ id }) => entry(id, byId[id] ?? {})),
+	};
 }
 
 describe("assertDataPrecondition", () => {
@@ -17,7 +45,10 @@ describe("assertDataPrecondition", () => {
 			}
 			return page({ items: [{ id: "2", data: { title: "b" } }] });
 		});
-		const content: ListContentClient = { listContent };
+		const content = contentWithMirroredGet(listContent, {
+			"1": { title: "a" },
+			"2": { title: "b" },
+		});
 		const pre: DataPrecondition = {
 			id: "p1",
 			collection: "posts",
@@ -39,7 +70,7 @@ describe("assertDataPrecondition", () => {
 		};
 		const result = await assertDataPrecondition(pre, {
 			locales: ["en"],
-			content: { listContent },
+			content: contentWithMirroredGet(listContent, { "1": { title: "" } }),
 		});
 		expect(result.ok).toBe(false);
 		if (!result.ok) {
@@ -50,13 +81,9 @@ describe("assertDataPrecondition", () => {
 
 	it("fieldNonEmpty prefers getContent over live list (P-04 draft working revision)", async () => {
 		const listContent = vi.fn(async () => page({ items: [{ id: "1", data: { title_v2: "" } }] }));
-		const getContent = vi.fn(async () => ({
-			id: "1",
-			_rev: "r1",
-			data: { title_v2: "Hello draft" },
-			status: "published",
-			translationGroup: "1",
-		}));
+		const getContent = vi.fn(async () =>
+			entry("1", { title_v2: "Hello draft" }),
+		);
 		const pre: DataPrecondition = {
 			id: "p1",
 			collection: "posts",
@@ -89,7 +116,10 @@ describe("assertDataPrecondition", () => {
 		};
 		const result = await assertDataPrecondition(pre, {
 			locales: ["en"],
-			content: { listContent },
+			content: contentWithMirroredGet(listContent, {
+				"1": { slug_field: "same" },
+				"2": { slug_field: "same" },
+			}),
 		});
 		expect(result.ok).toBe(false);
 	});
@@ -114,7 +144,10 @@ describe("assertDataPrecondition", () => {
 		};
 		const result = await assertDataPrecondition(pre, {
 			locales: ["en", "fr"],
-			content: { listContent },
+			content: contentWithMirroredGet(listContent, {
+				en1: { sku: "S1", flag: "x" },
+				fr1: { sku: "S1", flag: "y" },
+			}),
 		});
 		expect(result.ok).toBe(false);
 	});
@@ -138,7 +171,13 @@ describe("assertDataPrecondition", () => {
 			otherField: "sku",
 		};
 		await expect(
-			assertDataPrecondition(pre, { locales: ["en", "fr"], content: { listContent } }),
+			assertDataPrecondition(pre, {
+				locales: ["en", "fr"],
+				content: contentWithMirroredGet(listContent, {
+					en1: { sku: "S1", flag: "same" },
+					fr1: { sku: "S1", flag: "same" },
+				}),
+			}),
 		).resolves.toEqual({ ok: true });
 	});
 });
