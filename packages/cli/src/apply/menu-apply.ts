@@ -113,21 +113,7 @@ export async function ensureMenu(
 		return { alreadyHeld: false, wrote: true };
 	}
 
-	const labelResult = await updateIfChanged({
-		probe,
-		missingMessage: `Menu ${desired.name} missing for createMenu reconcile`,
-		isHeld: (live) => unwrapMenu(live).label === desired.label,
-		write: () =>
-			client.PUT(
-				"/_emdash/api/menus/{name}",
-				withSchemaIdempotency(
-					{ params: { path }, body: { label: desired.label } as never },
-					op,
-					idempotency,
-				) as never,
-			),
-		writeFailedMessage: `Failed to update menu ${desired.name}`,
-	});
+	const labelResult = await updateMenuLabel(desired.name, desired.label, deps, op);
 	const itemsResult = await replaceItems(desired.name, desired.items, deps, op);
 	const labelHeld = "alreadyHeld" in labelResult && labelResult.alreadyHeld;
 	const itemsHeld = "alreadyHeld" in itemsResult && itemsResult.alreadyHeld;
@@ -135,6 +121,33 @@ export async function ensureMenu(
 		return { alreadyHeld: true, wrote: false };
 	}
 	return { alreadyHeld: false, wrote: true };
+}
+
+/** Probe menu, skip when label matches, else PUT label. */
+export async function updateMenuLabel(
+	menuName: string,
+	label: string,
+	deps: MenuApplyDeps,
+	op: MigrationOp,
+): Promise<ApplyOpResult> {
+	const { client, idempotency } = deps;
+	const path = { name: menuName };
+	const probe = () => client.GET("/_emdash/api/menus/{name}", { params: { path } });
+	return updateIfChanged({
+		probe,
+		missingMessage: `Menu ${menuName} missing for label update`,
+		isHeld: (live) => unwrapMenu(live).label === label,
+		write: () =>
+			client.PUT(
+				"/_emdash/api/menus/{name}",
+				withSchemaIdempotency(
+					{ params: { path }, body: { label } as never },
+					op,
+					idempotency,
+				) as never,
+			),
+		writeFailedMessage: `Failed to update menu ${menuName}`,
+	});
 }
 
 /** Probe menu, skip when tree matches, else delete roots and recreate item tree. */

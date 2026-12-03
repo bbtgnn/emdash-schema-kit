@@ -9,7 +9,12 @@ import {
 	type ApplyOpIdempotencyContext,
 	withSchemaIdempotency,
 } from "../idempotency/schema-mutate.js";
-import { deleteMenu as applyDeleteMenu, ensureMenu, replaceItems } from "./menu-apply.js";
+import {
+	deleteMenu as applyDeleteMenu,
+	ensureMenu,
+	replaceItems,
+	updateMenuLabel,
+} from "./menu-apply.js";
 import {
 	collectionUpdateExpectation,
 	fieldsEquivalent,
@@ -570,28 +575,8 @@ function menuDeps(ctx: OpApplyContext) {
 const createMenu: OpHandler<Extract<MigrationOp, { op: "createMenu" }>> = async (op, ctx) =>
 	ensureMenu(op.menu, menuDeps(ctx), op);
 
-const updateMenu: OpHandler<Extract<MigrationOp, { op: "updateMenu" }>> = async (op, ctx) => {
-	const path = { name: op.menuName };
-	const probe = () =>
-		ctx.client.GET("/_emdash/api/menus/{name}", {
-			params: { path },
-		});
-	return updateIfChanged({
-		probe,
-		missingMessage: `Menu ${op.menuName} missing for update`,
-		isHeld: (live) => (unwrapItem(live) as { label?: string }).label === op.patch.label,
-		write: () =>
-			ctx.client.PUT(
-				"/_emdash/api/menus/{name}",
-				withSchemaIdempotency(
-					{ params: { path }, body: { label: op.patch.label } as never },
-					op,
-					ctx.idempotency,
-				) as never,
-			),
-		writeFailedMessage: `Failed to update menu ${op.menuName}`,
-	});
-};
+const updateMenu: OpHandler<Extract<MigrationOp, { op: "updateMenu" }>> = async (op, ctx) =>
+	updateMenuLabel(op.menuName, op.patch.label, menuDeps(ctx), op);
 
 const replaceMenuItems: OpHandler<Extract<MigrationOp, { op: "replaceMenuItems" }>> = async (
 	op,
