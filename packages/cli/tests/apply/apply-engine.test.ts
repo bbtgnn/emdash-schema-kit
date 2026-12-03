@@ -1082,3 +1082,284 @@ describe("ApplySession.apply", () => {
 		await expectUnlocked(plugin);
 	});
 });
+
+describe("ApplySession.apply phase selection", () => {
+	function sandwichMigrations(snapshot: SnapshotDocument): {
+		expand: MigrationDocument;
+		backfill: MigrationDocument;
+		contract: MigrationDocument;
+	} {
+		const expand = migrationDoc(
+			"20260101000000_expand",
+			[createFieldOp()],
+			"sha256:empty",
+			"sha256:mid",
+		);
+		const backfillBody = {
+			format: "emdash-schema-kit.migration" as const,
+			formatVersion: 1 as const,
+			id: "20260102000000_backfill",
+			fromSnapshot: "sha256:mid",
+			toSnapshot: "sha256:mid",
+			destructive: false,
+			ops: [] as MigrationOp[],
+			backfills: [
+				{
+					id: "copy_titles",
+					kind: "copy" as const,
+					collection: "posts",
+					fromField: "old_title",
+					toField: "title",
+				},
+			],
+		};
+		const backfill: MigrationDocument = {
+			...backfillBody,
+			checksum: checksumMigrationBody(backfillBody),
+		};
+		const contract = migrationDoc(
+			"20260103000000_contract",
+			[deleteFieldOp("legacy")],
+			"sha256:mid",
+			snapshot.checksum,
+		);
+		(contract as { destructive: boolean }).destructive = true;
+		return { expand, backfill, contract };
+	}
+
+	it("phase pre applies expand+backfill and leaves contract pending", async () => {
+		const snapshot = postsSnapshot();
+		const { expand, backfill, contract } = sandwichMigrations(snapshot);
+		const plugin = createMemoryPluginClient();
+		const applyOp = vi.fn(async () => ({ alreadyHeld: false as const, wrote: true as const }));
+		const backfillRun = vi.fn(async () => ({
+			stepId: "copy_titles",
+			visited: 0,
+			updated: 0,
+			published: 0,
+			skippedNoop: 0,
+			preservedDrafts: [],
+			conflictsRetried: 0,
+			errors: [],
+		}));
+		const bag: TestApplyBag = {
+			plugin,
+			client: {} as never,
+			applyOp,
+			backfillRunner: { mode: "http", run: backfillRun },
+			content: createMemoryContentPort(),
+			fetchLiveNormalized: vi.fn().mockResolvedValueOnce(EMPTY_LIVE),
+			randomUUID: () => "holder-phase-pre",
+		};
+
+		const result = await applySession(
+			[expand, backfill, contract],
+			snapshot,
+			{ environment: "local", locales: ["en"], phase: "pre" },
+			bag,
+		);
+
+		expect(result.ok).toBe(true);
+		if (result.ok) {
+			expect(result.status).toBe("applied");
+			expect(result.appliedMigrationIds).toEqual([expand.id, backfill.id]);
+		}
+		expect(applyOp).toHaveBeenCalledTimes(1);
+		expect(backfillRun).toHaveBeenCalledTimes(1);
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations.map((m) => m.id)).toEqual([expand.id, backfill.id]);
+			expect(ledger.migrations.every((m) => m.status === "applied")).toBe(true);
+		}
+		await expectUnlocked(plugin);
+	});
+
+	it("phase post applies contract after expand+backfill are already applied", async () => {
+		const snapshot = postsSnapshot();
+		const { expand, backfill, contract } = sandwichMigrations(snapshot);
+		const plugin = createMemoryPluginClient({
+			migrations: [
+				{
+					id: expand.id,
+					checksum: expand.checksum,
+					status: "applied",
+					appliedAt: "2026-01-01T00:00:00.000Z",
+					environment: "local",
+					lastError: null,
+				},
+				{
+					id: backfill.id,
+					checksum: backfill.checksum,
+					status: "applied",
+					appliedAt: "2026-01-01T00:00:00.000Z",
+					environment: "local",
+					lastError: null,
+				},
+			],
+		});
+		const applyOp = vi.fn(async () => ({ alreadyHeld: false as const, wrote: true as const }));
+		const bag: TestApplyBag = {
+			plugin,
+			client: {} as never,
+			applyOp,
+			runDestructiveGate: async () => ({
+				proceed: true,
+				approvedBy: "p03-auto",
+				backupRef: "backup-abc",
+			}),
+			fetchLiveNormalized: vi
+				.fn()
+				.mockResolvedValueOnce(EMPTY_LIVE)
+				.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)),
+			randomUUID: () => "holder-phase-post",
+		};
+
+		const result = await applySession(
+			[expand, backfill, contract],
+			snapshot,
+			{
+				environment: "local",
+				locales: ["en"],
+				phase: "post",
+				backupRef: "backup-abc",
+			},
+			bag,
+		);
+
+		expect(result.ok).toBe(true);
+		if (result.ok) {
+			expect(result.status).toBe("applied");
+			expect(result.appliedMigrationIds).toEqual([contract.id]);
+		}
+		expect(applyOp).toHaveBeenCalledTimes(1);
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations.map((m) => m.id)).toEqual([expand.id, backfill.id, contract.id]);
+		}
+		await expectUnlocked(plugin);
+	});
+
+	it("phase post fails when earlier pre is still pending", async () => {
+		const snapshot = postsSnapshot();
+		const { expand, backfill, contract } = sandwichMigrations(snapshot);
+		const plugin = createMemoryPluginClient();
+		const applyOp = vi.fn();
+		const bag: TestApplyBag = {
+			plugin,
+			client: {} as never,
+			applyOp,
+			fetchLiveNormalized: async () => EMPTY_LIVE,
+			randomUUID: () => "holder-phase-blocked",
+		};
+
+		const result = await applySession(
+			[expand, backfill, contract],
+			snapshot,
+			{ environment: "local", locales: ["en"], phase: "post" },
+			bag,
+		);
+
+		expect(result).toMatchObject({
+			ok: false,
+			code: "usage",
+			exitCode: 1,
+		});
+		expect(result.ok === false && result.message).toMatch(/run --phase pre first/);
+		expect(applyOp).not.toHaveBeenCalled();
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations).toHaveLength(0);
+		}
+		await expectUnlocked(plugin);
+	});
+
+	it("without phase applies expand+backfill+contract", async () => {
+		const snapshot = postsSnapshot();
+		const { expand, backfill, contract } = sandwichMigrations(snapshot);
+		const plugin = createMemoryPluginClient();
+		const applyOp = vi.fn(async () => ({ alreadyHeld: false as const, wrote: true as const }));
+		const backfillRun = vi.fn(async () => ({
+			stepId: "copy_titles",
+			visited: 0,
+			updated: 0,
+			published: 0,
+			skippedNoop: 0,
+			preservedDrafts: [],
+			conflictsRetried: 0,
+			errors: [],
+		}));
+		const bag: TestApplyBag = {
+			plugin,
+			client: {} as never,
+			applyOp,
+			backfillRunner: { mode: "http", run: backfillRun },
+			content: createMemoryContentPort(),
+			runDestructiveGate: async () => ({
+				proceed: true,
+				approvedBy: "p03-auto",
+				backupRef: "backup-abc",
+			}),
+			fetchLiveNormalized: vi
+				.fn()
+				.mockResolvedValueOnce(EMPTY_LIVE)
+				.mockResolvedValueOnce(emptyLiveFromSnapshot(snapshot)),
+			randomUUID: () => "holder-phase-all",
+		};
+
+		const result = await applySession(
+			[expand, backfill, contract],
+			snapshot,
+			{ environment: "local", locales: ["en"], backupRef: "backup-abc" },
+			bag,
+		);
+
+		expect(result.ok).toBe(true);
+		if (result.ok) {
+			expect(result.status).toBe("applied");
+			expect(result.appliedMigrationIds).toEqual([expand.id, backfill.id, contract.id]);
+		}
+		expect(applyOp).toHaveBeenCalledTimes(2);
+		expect(backfillRun).toHaveBeenCalledTimes(1);
+		await expectUnlocked(plugin);
+	});
+
+	it("empty phase selection returns noop exit 0", async () => {
+		const snapshot = postsSnapshot();
+		const contract = migrationDoc(
+			"20260103000000_contract",
+			[deleteFieldOp("legacy")],
+			"sha256:from",
+			snapshot.checksum,
+		);
+		(contract as { destructive: boolean }).destructive = true;
+		const plugin = createMemoryPluginClient();
+		const applyOp = vi.fn();
+		const bag: TestApplyBag = {
+			plugin,
+			client: {} as never,
+			applyOp,
+			fetchLiveNormalized: async () => EMPTY_LIVE,
+			randomUUID: () => "holder-phase-empty",
+		};
+
+		const result = await applySession(
+			[contract],
+			snapshot,
+			{ environment: "local", locales: ["en"], phase: "pre" },
+			bag,
+		);
+
+		expect(result.ok).toBe(true);
+		if (result.ok) {
+			expect(result.status).toBe("noop");
+			expect(result.appliedMigrationIds).toEqual([]);
+			expect(result.messages.some((m) => /no pending work/i.test(m))).toBe(true);
+		}
+		expect(applyOp).not.toHaveBeenCalled();
+		{
+			const ledger = await readLedger(plugin);
+			expect(ledger.migrations).toHaveLength(0);
+		}
+		await expectUnlocked(plugin);
+	});
+});
