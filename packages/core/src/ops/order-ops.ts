@@ -1,4 +1,5 @@
 import type { NormalizedField } from "../dsl/types.js";
+import { menusKind } from "../kinds/menus-kind.js";
 import type { MigrationOp } from "./types.js";
 
 type CreateCollectionOp = Extract<MigrationOp, { op: "createCollection" }>;
@@ -34,6 +35,9 @@ const OP_ORDER: Record<MigrationOp["op"], number> = {
 };
 
 function opSortKey(op: MigrationOp, collectionRank?: Map<MigrationOp, number>): string {
+	const menuKey = menusKind.opSortKey(op);
+	if (menuKey !== null) return menuKey;
+
 	switch (op.op) {
 		case "createBlockType":
 			return `10:${op.blockType.slug}`;
@@ -41,8 +45,6 @@ function opSortKey(op: MigrationOp, collectionRank?: Map<MigrationOp, number>): 
 			return `20:${String(collectionRank?.get(op) ?? 0).padStart(6, "0")}:${op.collection.slug}`;
 		case "createRelation":
 			return `25:${op.relation.slug}`;
-		case "createMenu":
-			return `30:${op.menu.name}`;
 		case "createBlockTypeVersion":
 			return `35:bt:${op.blockTypeSlug}:${op.version}`;
 		case "createField":
@@ -56,10 +58,6 @@ function opSortKey(op: MigrationOp, collectionRank?: Map<MigrationOp, number>): 
 		case "updateField":
 		case "retypeField":
 			return `50:uf:${op.collectionSlug}:${op.fieldSlug}`;
-		case "updateMenu":
-			return `50:ua:um:${op.menuName}`;
-		case "replaceMenuItems":
-			return `50:ub:rmi:${op.menuName}`;
 		case "reorderCollections":
 			return `72:roc`;
 		case "reorderFields":
@@ -68,8 +66,6 @@ function opSortKey(op: MigrationOp, collectionRank?: Map<MigrationOp, number>): 
 			return `60:${op.collectionSlug}:${op.fieldSlug}`;
 		case "deleteCollection":
 			return `70:${op.collectionSlug}`;
-		case "deleteMenu":
-			return `70:dm:${op.menuName}`;
 		case "deleteBlockType":
 			return `65:${op.blockTypeSlug}`;
 		case "deleteRelation":

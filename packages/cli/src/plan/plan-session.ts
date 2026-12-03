@@ -1,8 +1,9 @@
-import type {
-	MigrationDocument,
-	MigrationOp,
-	OpClass,
-	SnapshotDocument,
+import {
+	type MigrationDocument,
+	type MigrationOp,
+	menusKind,
+	type OpClass,
+	type SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { resolveMax } from "../apply/approval-impact.js";
 import {
@@ -30,6 +31,9 @@ import type {
 import { renderPlanMarkdown } from "./render-plan-markdown.js";
 
 function summarizeOp(op: MigrationOp): PlanOpSummary {
+	const menuSummary = menusKind.summarizeOp?.(op);
+	if (menuSummary !== null && menuSummary !== undefined) return menuSummary;
+
 	const classification: OpClass = op.class;
 	switch (op.op) {
 		case "createCollection":
@@ -131,29 +135,15 @@ function summarizeOp(op: MigrationOp): PlanOpSummary {
 				summary: `update relation \`${op.relationSlug}\``,
 			};
 		case "createMenu":
-			return {
-				kind: op.op,
-				classification,
-				summary: `create menu \`${op.menu.name}\``,
-			};
 		case "updateMenu":
-			return {
-				kind: op.op,
-				classification,
-				summary: `update menu \`${op.menuName}\``,
-			};
 		case "replaceMenuItems":
-			return {
-				kind: op.op,
-				classification,
-				summary: `replace menu items \`${op.menuName}\``,
-			};
-		case "deleteMenu":
-			return {
-				kind: op.op,
-				classification,
-				summary: `delete menu \`${op.menuName}\``,
-			};
+		case "deleteMenu": {
+			const summary = menusKind.summarizeOp?.(op);
+			if (summary == null) {
+				throw new Error(`menusKind.summarizeOp returned null for ${op.op}`);
+			}
+			return summary;
+		}
 	}
 }
 

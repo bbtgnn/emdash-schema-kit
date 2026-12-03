@@ -1,6 +1,7 @@
 import type { NormalizedSchema, SnapshotDocument } from "../dsl/types.js";
 import { serializeCanonical } from "../iso/serialize.js";
 import { schemasEqualCanonical, snapshotBody } from "../iso/snapshot-body.js";
+import { menusKind } from "../kinds/menus-kind.js";
 import type { DiffChange, DiffResult } from "./types.js";
 
 function collectionScalarKeys(): Set<string> {
@@ -241,44 +242,6 @@ function diffRelations(from: NormalizedSchema, to: NormalizedSchema, changes: Di
 	}
 }
 
-function diffMenus(from: NormalizedSchema, to: NormalizedSchema, changes: DiffChange[]): void {
-	const fromMap = new Map((from.menus ?? []).map((m) => [m.name, m]));
-	const toMap = new Map((to.menus ?? []).map((m) => [m.name, m]));
-
-	for (const [name, menu] of fromMap) {
-		if (!toMap.has(name)) {
-			changes.push({ kind: "menuDeleted", menuName: name, menu });
-		}
-	}
-	for (const [name, menu] of toMap) {
-		if (!fromMap.has(name)) {
-			changes.push({ kind: "menuCreated", menu });
-		}
-	}
-	for (const [name, after] of toMap) {
-		const before = fromMap.get(name);
-		if (!before) continue;
-		const labelChanged = before.label !== after.label;
-		if (labelChanged) {
-			changes.push({
-				kind: "menuUpdated",
-				menuName: name,
-				before,
-				after,
-				changedKeys: ["label"],
-			});
-		}
-		if (serializeCanonical(before.items) !== serializeCanonical(after.items)) {
-			changes.push({
-				kind: "menuItemsChanged",
-				menuName: name,
-				before: before.items,
-				after: after.items,
-			});
-		}
-	}
-}
-
 /**
  * Diff two normalized schema bodies (same code path as {@link diffSnapshots}).
  */
@@ -290,7 +253,7 @@ export function diffNormalizedSchemas(from: NormalizedSchema, to: NormalizedSche
 	diffCollections(from, to, changes);
 	diffBlockTypes(from, to, changes);
 	diffRelations(from, to, changes);
-	diffMenus(from, to, changes);
+	changes.push(...menusKind.diff(from, to));
 	return changes;
 }
 

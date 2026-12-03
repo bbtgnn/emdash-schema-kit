@@ -1,5 +1,6 @@
 import type { NormalizedSchema, SnapshotDocument } from "../dsl/types.js";
 import { snapshotBody } from "../iso/snapshot-body.js";
+import { menusKind } from "../kinds/menus-kind.js";
 import type { MigrationOp } from "../ops/types.js";
 import { buildSnapshot } from "../snapshot/build-snapshot.js";
 
@@ -160,29 +161,15 @@ function applyOp(body: NormalizedSchema, op: MigrationOp): NormalizedSchema {
 				),
 			};
 		case "createMenu":
-			return {
-				...body,
-				menus: [...(body.menus ?? []), op.menu].sort((a, b) =>
-					a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-				),
-			};
 		case "deleteMenu":
-			return {
-				...body,
-				menus: (body.menus ?? []).filter((m) => m.name !== op.menuName),
-			};
 		case "updateMenu":
-			return {
-				...body,
-				menus: (body.menus ?? []).map((m) => (m.name === op.menuName ? { ...m, ...op.patch } : m)),
-			};
-		case "replaceMenuItems":
-			return {
-				...body,
-				menus: (body.menus ?? []).map((m) =>
-					m.name === op.menuName ? { ...m, items: op.items } : m,
-				),
-			};
+		case "replaceMenuItems": {
+			const next = menusKind.apply(body, op);
+			if (next === null) {
+				throw new Error(`menusKind.apply returned null for ${op.op}`);
+			}
+			return next;
+		}
 		default: {
 			const _exhaustive: never = op;
 			return _exhaustive;

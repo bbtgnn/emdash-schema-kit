@@ -1,5 +1,6 @@
 import type { DiffChange } from "../diff/types.js";
 import type { FieldType, NormalizedBlockType, NormalizedCollection } from "../dsl/types.js";
+import { menusKind } from "../kinds/menus-kind.js";
 import type { ClassifiedOp, OpClass, UnsupportedChange } from "../ops/types.js";
 import {
 	diffBlockVersions,
@@ -436,35 +437,15 @@ export function classifyChange(change: DiffChange): ClassifyResult {
 				},
 			};
 		case "menuCreated":
-			return {
-				ops: [{ op: "createMenu", class: "safe", menu: change.menu }],
-			};
 		case "menuDeleted":
-			return {
-				ops: [{ op: "deleteMenu", class: "destructive", menuName: change.menuName }],
-			};
 		case "menuUpdated":
-			return {
-				ops: [
-					{
-						op: "updateMenu",
-						class: "safe",
-						menuName: change.menuName,
-						patch: { label: change.after.label },
-					},
-				],
-			};
-		case "menuItemsChanged":
-			return {
-				ops: [
-					{
-						op: "replaceMenuItems",
-						class: "safe",
-						menuName: change.menuName,
-						items: change.after,
-					},
-				],
-			};
+		case "menuItemsChanged": {
+			const result = menusKind.classify(change);
+			if (result === null) {
+				throw new Error(`menusKind.classify returned null for ${change.kind}`);
+			}
+			return result;
+		}
 		default: {
 			const _exhaustive: never = change;
 			return _exhaustive;

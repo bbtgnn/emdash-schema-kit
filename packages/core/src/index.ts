@@ -92,6 +92,8 @@ export {
 	snapshotBody,
 	snapshotsEquivalent,
 } from "./iso/snapshot-body.js";
+export { menusKind } from "./kinds/menus-kind.js";
+export type { SchemaKind } from "./kinds/schema-kind.js";
 export { applyOpsToSnapshot } from "./migration/apply-ops.js";
 export type { BuildMigrationInput } from "./migration/build-migration.js";
 export { buildMigration } from "./migration/build-migration.js";

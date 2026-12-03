@@ -2,14 +2,13 @@ import type {
 	NormalizedBlockType,
 	NormalizedCollection,
 	NormalizedField,
-	NormalizedMenu,
-	NormalizedMenuItem,
 	NormalizedRelation,
 	SeedExtras,
 	SeedJson,
 	SnapshotDocument,
 } from "../dsl/types.js";
 import { omitNullAbsences } from "../iso/emdash-absence.js";
+import { menusKind } from "../kinds/menus-kind.js";
 import { mergeExtras } from "./merge-extras.js";
 
 /**
@@ -87,31 +86,6 @@ function emitRelation(relation: NormalizedRelation): Record<string, unknown> {
 	}) as Record<string, unknown>;
 }
 
-function emitMenuItem(item: NormalizedMenuItem): Record<string, unknown> {
-	const emitted = omitNullAbsences({
-		type: item.type,
-		label: item.label,
-		url: item.url,
-		ref: item.ref,
-		collection: item.collection,
-		target: item.target,
-		titleAttr: item.titleAttr,
-		cssClasses: item.cssClasses,
-	}) as Record<string, unknown>;
-	if (item.children.length > 0) {
-		emitted.children = item.children.map(emitMenuItem);
-	}
-	return emitted;
-}
-
-function emitMenu(menu: NormalizedMenu): Record<string, unknown> {
-	return {
-		name: menu.name,
-		label: menu.label,
-		items: menu.items.map(emitMenuItem),
-	};
-}
-
 /**
  * Map a kit snapshot → EmDash seed v1 structure, then merge optional extras.
  */
@@ -128,9 +102,9 @@ export function emitSeed(snapshot: SnapshotDocument, extras?: SeedExtras): SeedJ
 	if (snapshot.relations.length > 0) {
 		seed.relations = snapshot.relations.map(emitRelation);
 	}
-	const menus = snapshot.menus ?? [];
-	if (menus.length > 0) {
-		seed.menus = menus.map(emitMenu);
+	const menus = menusKind.emitSeed(snapshot);
+	if (menus !== undefined) {
+		seed.menus = menus;
 	}
 
 	return mergeExtras(seed, extras);
