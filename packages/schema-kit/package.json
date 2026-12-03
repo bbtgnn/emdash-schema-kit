@@ -18,6 +18,10 @@
 		"./plugin-runtime": {
 			"types": "./plugin-runtime.d.ts",
 			"import": "./plugin-runtime.js"
+		},
+		"./vite": {
+			"types": "./vite.d.ts",
+			"import": "./vite.js"
 		}
 	},
 	"files": [
@@ -28,6 +32,8 @@
 		"plugin.d.ts",
 		"plugin-runtime.js",
 		"plugin-runtime.d.ts",
+		"vite.js",
+		"vite.d.ts",
 		"README.md"
 	],
 	"repository": {
