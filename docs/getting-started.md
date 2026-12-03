@@ -1,87 +1,33 @@
 # Getting started
 
-Install and run **emdash-schema-kit** against an EmDash **1.6.0** site.
+Wire **emdash-schema-kit** into an EmDash **1.6.0** site, then iterate on schema locally.
 
-**Prereqs:** Node **22+**, pnpm **10** (`packageManager` in root `package.json`).
+**Prereqs:** Node **22+**, pnpm **10**.
 
 ---
 
-## 0. Install from npm (consumers)
-
-Packages are on **npmjs.org**. No `.npmrc` and no PAT for install (or for consumer CI).
-
-Recommended (umbrella — core + CLI + plugin):
+## 1. Install
 
 ```bash
 pnpm add @bbtgnn/emdash-schema-kit
 ```
 
-```ts
-import { buildFromDefinitions } from "@bbtgnn/emdash-schema-kit";
-import schemaKit, { schemaKitPlugin } from "@bbtgnn/emdash-schema-kit/plugin";
-```
-
-`schemaKit` is the sandboxed descriptor; `schemaKitPlugin()` is the trusted in-process one (see [section 4](#register-the-plugin-pick-one-mode)).
+That pulls core, the `schema-kit` CLI, and the plugin. Individual packages (`-core`, `-cli`, `-plugin`, `-openapi`) are optional if you only need a subset.
 
 ```bash
 pnpm exec schema-kit --help
 ```
 
-Advanced: install individual packages (`@bbtgnn/emdash-schema-kit-core`, `-cli`, `-plugin`, `-openapi`) if you only need a subset.
-
-Semver: packages ship as a set; first **npmjs** release is `0.1.1` on tag `v0.1.1`. See the root README for bump rules. (GitHub Packages is no longer the publish target.)
-
 ---
 
-## 1. Install the monorepo (contributors)
+## 2. Kit root and auth
 
-```bash
-git clone https://github.com/bbtgnn/emdash-schema-kit.git
-cd emdash-schema-kit   # or your checkout path
-pnpm install
-pnpm build
-```
-
-Useful scripts from the repo root:
-
-| Script | Purpose |
-|--------|---------|
-| `pnpm build` | Emit `dist/` for core/cli/openapi + plugin bundle |
-| `pnpm schema-kit …` | CLI via `scripts/schema-kit.mjs` (uses `dist` when present) |
-| `pnpm lint` / `typecheck` / `test` | Green suite |
-| `pnpm openapi:gen` / `openapi:check` | Refresh / verify pinned OpenAPI |
-
----
-
-## 2. Run the example EmDash site
-
-The kit’s consumer harness is `examples/site` (Astro + EmDash 1.6.0 + SQLite + sandboxed plugin).
-
-```bash
-cd examples/site
-pnpm setup          # RESET_DB=1 wipes DB; starts (or reuses) :4321; setup/dev-bypass
-pnpm create-token   # PAT → .emdash-token (schema + content scopes)
-```
-
-```bash
-export EMDASH_URL=http://127.0.0.1:4321
-export EMDASH_TOKEN="$(cat examples/site/.emdash-token)"   # from repo root
-```
-
-More detail: [`examples/site/README.md`](../examples/site/README.md).
-
-Confirm the plugin is loaded: `astro.config.mjs` already passes `sandboxed: [schemaKit]` from `@bbtgnn/emdash-schema-kit-plugin`. To run trusted instead (e.g. Cloudflare Free), see [Register the plugin](#register-the-plugin-pick-one-mode).
-
----
-
-## 3. Consumer layout (kit root)
-
-Point `schema-kit --root` at a directory that looks like this:
+Point `--root` at a directory shaped like this:
 
 ```text
 <kit-root>/
   schema/
-    index.ts              # DSL: export default or `schema`
+    index.ts              # DSL — source of truth
     snapshot.json         # generated — commit it
     migrations/
       <id>/migration.json # generated — immutable once applied
@@ -90,27 +36,51 @@ Point `schema-kit --root` at a directory that looks like this:
     extras.json           # optional hand-maintained (taxonomies, menus, …)
 ```
 
-Auth today is **environment variables**, not a required config file:
+Auth is environment variables (no required config file):
 
-- `EMDASH_URL` — site origin  
-- `EMDASH_TOKEN` — Bearer token (`schema:read` / `schema:write`, plus content scopes for impact counts and backfills)  
-- Destructive apply also needs `BACKUP_REF` / `--backup-ref`  
-- Production staging rehearsal: `STAGING_EMDASH_URL` / `STAGING_EMDASH_TOKEN` (see [`ci-staging.md`](./ci-staging.md))
+| Variable | Role |
+|----------|------|
+| `EMDASH_URL` | Site origin |
+| `EMDASH_TOKEN` | Bearer with `schema:read` / `schema:write` (plus content scopes for impact counts and backfills) |
+| `BACKUP_REF` | Required for destructive apply (`--backup-ref` also works) |
+| `STAGING_EMDASH_URL` / `STAGING_EMDASH_TOKEN` | Staging site auth for production migrate rehearsal |
 
 `--env <label>` is the **ledger environment name** (`local`, `staging`, `production`), not a URL.
 
 ---
 
-## 4. Define the schema (DSL)
+## 3. Register the plugin
 
-Create `schema/index.ts` using `@bbtgnn/emdash-schema-kit-core`:
+<a id="register-the-plugin-pick-one-mode"></a>
+
+Plugin id is always `schema-kit`. Register it in **exactly one** place — `plugins` (below) or `sandboxed` ([extras](#sandboxed-plugin)) — never both. Handlers, storage, KV, and routes are the same either way, so the CLI and ledger survive a later switch.
+
+No sandbox runner and no Cloudflare `LOADER` binding. Works on Node and on Cloudflare **Free**. The plugin runs in-process with the worker’s full privileges — pin the version and review upgrades. EmDash still enforces `schema:read` / `schema:write` via its context factory.
+
+```ts
+import { schemaKitPlugin } from "@bbtgnn/emdash-schema-kit/plugin";
+import emdash from "emdash/astro";
+
+emdash({
+  // … database, storage …
+  plugins: [schemaKitPlugin()],
+});
+```
+
+Standalone package: `import { schemaKitPlugin } from "@bbtgnn/emdash-schema-kit-plugin/trusted"`.
+
+Have a sandbox runner? See [Sandboxed plugin](#sandboxed-plugin).
+
+---
+
+## 4. Define the schema
 
 ```ts
 import {
   defineCollection,
   defineField,
   defineSchema,
-} from "@bbtgnn/emdash-schema-kit-core";
+} from "@bbtgnn/emdash-schema-kit";
 
 export default defineSchema({
   collections: [
@@ -140,25 +110,126 @@ export default defineSchema({
 });
 ```
 
-In this monorepo, depend on workspace packages from the site or a kit package:
+Do not edit Content Types in admin; `check --env` treats that as drift.
 
-```json
-"@bbtgnn/emdash-schema-kit-core": "workspace:*",
-"@bbtgnn/emdash-schema-kit-cli": "workspace:*",
-"@bbtgnn/emdash-schema-kit-plugin": "workspace:*"
+No snapshot or migrations yet? See [First setup](#first-setup).
+
+---
+
+## 5. Local WIP loop (dev)
+
+Day-to-day: edit `schema/index.ts` under `astro dev`. The Vite plugin keeps one **WIP migration** (`wip: true`) on disk, rewrites it on save, and applies it locally when the change is all-safe. When the set is right, [finalize before merge](#6-finalize-before-merge).
+
+```ts
+import { defineConfig } from "astro/config";
+import { schemaKitDev } from "@bbtgnn/emdash-schema-kit/vite";
+
+export default defineConfig({
+  vite: {
+    plugins: [
+      schemaKitDev({
+        // root?, env? ("local"), debounceMs?, watch?, enableMigrate?
+      }),
+    ],
+  },
+});
 ```
 
-From npm (consumer apps) — prefer the umbrella:
+This is a **Vite** plugin (`vite.plugins`), not an EmDash `sandboxed` / `plugins` entry.
+
+Serve-only (no-op on `astro build`). Set `EMDASH_URL` and `EMDASH_TOKEN` in the dev shell so migrate can run. Watches `schema/` except `migrations/**` and `snapshot.json`. On change: regenerate the WIP, then `migrate --env local` only when that generate is **all-safe** and wrote a WIP. Blocked or destructive plans log and skip auto-migrate — use the [WIP CLI](#wip-cli), then finalize when ready. `enableMigrate: false` regenerates WIP only.
+
+---
+
+## 6. Finalize before merge
+
+The Vite loop leaves a real migration marked `wip: true` (folder name usually ends in `_wip`). That is fine while you iterate and even fine to commit on a branch — but before merge, promote it to a normal migration id so review and other environments see a finished artifact.
 
 ```bash
-pnpm add @bbtgnn/emdash-schema-kit
+pnpm schema-kit finalize [--name <slug>] --root <kit-root>
 ```
 
-### Register the plugin (pick one mode)
+- Strips `wip` and renames the folder/id (default name `schema_change`). Ops are unchanged.
+- Requires exactly one WIP on disk.
+- Does not re-apply the site; your local ledger already applied the WIP while you developed. Other envs run `migrate` against the finalized id like any other migration.
 
-The plugin id is always `schema-kit`. Register it in **exactly one** of `sandboxed` or `plugins`, never both. Both modes use the same handlers, storage collections, KV keys and routes, so the CLI works unchanged and a site can switch modes without losing its ledger or lock.
+Then commit `schema/snapshot.json`, the finalized `migrations/…`, and `seed/seed.json`. Optional sanity: `pnpm schema-kit check --local --root <kit-root>`. Gate merges with [CI setup](#7-ci-setup).
 
-**Sandboxed (default; example site uses this).** Runs in an isolate; needs a sandbox runner (`@emdash-cms/sandbox-workerd` on Node, `worker_loaders` binding `LOADER` on Cloudflare, which requires the Workers **Paid** plan). On Cloudflare, sandboxed routes are capped at 50 ms CPU and 30 bridge subrequests per invocation, which large ledgers can exceed.
+Stuck without the watcher or blocked on destructive generate? [WIP CLI](#wip-cli). Empty kit? [First setup](#first-setup).
+
+---
+
+## 7. CI setup
+
+<a id="forbid-wip-on-main"></a>
+
+Feature branches may commit a `wip: true` migration. The default branch must not.
+
+Add a required check that fails when any migration still has `wip: true`. Example for a site repo that uses pnpm and keeps the kit at the repo root (change `KIT_ROOT` if yours lives elsewhere):
+
+```yaml
+# .github/workflows/schema-kit.yml
+name: schema-kit
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: schema-kit-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KIT_ROOT: . # directory that contains schema/ and seed/
+
+jobs:
+  check:
+    name: check --local --forbid-wip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Forbid WIP migrations
+        run: pnpm exec schema-kit check --local --forbid-wip --root "$KIT_ROOT"
+```
+
+In GitHub → Settings → Branches → branch protection for `main`, require this job (`check --local --forbid-wip` / `schema-kit / check`) before merge.
+
+On feature branches you can still run plain `check --local` (WIP is a notice, exit 0). Optional: the same `--forbid-wip` step before `migrate` on staging/production so a bad tip cannot apply.
+
+---
+
+
+## 8. Next
+
+| Topic | Doc |
+|-------|-----|
+| Architecture / apply gating | [`architecture-and-plan.md`](./architecture-and-plan.md) |
+| Locked decisions | [`decisions.md`](./decisions.md) |
+| Backfills / renames | [`backfills-playbook.md`](./backfills-playbook.md) |
+
+---
+
+## Extras
+
+### Sandboxed plugin
+
+<a id="sandboxed-plugin"></a>
+
+Isolate + capability bridge. Needs `@emdash-cms/sandbox-workerd` on Node, or Cloudflare `worker_loaders` / `LOADER` on the Workers **Paid** plan. On Cloudflare, sandboxed routes are capped at 50 ms CPU and 30 bridge subrequests per invocation — large ledgers can exceed that; stay on trusted (`plugins`) instead.
 
 ```ts
 import schemaKit from "@bbtgnn/emdash-schema-kit/plugin";
@@ -166,105 +237,40 @@ import emdash from "emdash/astro";
 
 emdash({
   // … database, storage …
-  sandboxRunner: "@emdash-cms/sandbox-workerd/sandbox", // or the Cloudflare runner
+  sandboxRunner: "@emdash-cms/sandbox-workerd/sandbox",
   sandboxed: [schemaKit],
 });
 ```
 
-**Trusted, in-process.** No sandbox runner or `worker_loaders` binding; works on Node dev and on Cloudflare **Free**.
+Standalone: `import schemaKit from "@bbtgnn/emdash-schema-kit-plugin"`. Do not also pass `schemaKitPlugin()` in `plugins`.
 
-```ts
-import { schemaKitPlugin } from "@bbtgnn/emdash-schema-kit/plugin";
-import emdash from "emdash/astro";
+### WIP CLI
 
-emdash({
-  // … database, storage …
-  plugins: [schemaKitPlugin()],
-});
-```
+<a id="wip-cli"></a>
 
-Using the standalone package instead of the umbrella: `import schemaKit from "@bbtgnn/emdash-schema-kit-plugin"` for sandboxed, and `import { schemaKitPlugin } from "@bbtgnn/emdash-schema-kit-plugin/trusted"` for trusted.
-
-| | Sandboxed | Trusted |
-|---|---|---|
-| Needs sandbox runner / `LOADER` (Workers Paid) | yes | no |
-| Isolation | isolate; capabilities enforced at the bridge | **none** — runs with the site's full worker privileges |
-| Cloudflare route limits | 50 ms CPU, 30 bridge subrequests | the worker's normal plan limits |
-| Capabilities (`schema:read`) | enforced | still enforced by EmDash's context factory |
-| Admin dashboard widget | yes | yes |
-
-Choose **sandboxed** when you can (Node with workerd, or Cloudflare Paid). Choose **trusted** on Cloudflare Free, or when sandbox limits break large ledgers. Trusted means you are trusting this package's code in your worker; pin the version and review upgrades. The Free plan has its own CPU and subrequest limits, so verify `schema-kit migrate`/`check` on a realistic ledger.
-
----
-
-## 5. Generate → check → migrate
-
-From the **repo root** (or any cwd), with `EMDASH_URL` / `EMDASH_TOKEN` set:
+Same WIP the Vite plugin writes. Use when the watcher is off, or when generate is blocked (destructive / approval). Promote with [finalize](#6-finalize-before-merge) before merge.
 
 ```bash
-# First snapshot + migration from empty → your definitions
+pnpm schema-kit generate --wip --root <kit-root>
+# destructive / approval when the planner asks:
+#   --yes-destructive --approved-impact …
+```
+
+- Creates the WIP or **rewrites the same one in place**.
+- Plain `generate` (no `--wip`) is blocked while a WIP exists.
+- **Clear a stale WIP** when defs again match the last finalized tip: run `generate --wip` again — removes the obsolete WIP and restores tip/seed. There is no `abandon` command.
+
+### First setup
+
+<a id="first-setup"></a>
+
+From an empty kit root (layout in [§2](#2-kit-root-and-auth), defs in [§4](#4-define-the-schema)), create the first snapshot and migration, then apply once:
+
+```bash
 pnpm schema-kit generate --name init_posts --root <kit-root>
-
-# Local consistency (schema/index.ts ↔ snapshot ↔ migration chain ↔ seed)
 pnpm schema-kit check --local --root <kit-root>
-
-# Preview pending ops / impact (read-only)
-pnpm schema-kit plan --env local --root <kit-root>
-
-# Apply to the running site (plugin ledger + lock)
 pnpm schema-kit migrate --env local --root <kit-root>
-
-# Live schema must match committed snapshot
 pnpm schema-kit check --env local --root <kit-root>
 ```
 
-### Day-two changes
-
-1. Edit `schema/index.ts`.  
-2. `pnpm schema-kit generate --name <slug> --root <kit-root>`  
-   - Destructive deletes need `--yes-destructive` and `--approved-impact`.  
-   - Renames / flips / blocks: see [`backfills-playbook.md`](./backfills-playbook.md).  
-3. Commit `schema/snapshot.json`, new `migrations/…`, and `seed/seed.json`.  
-4. `migrate` then `check --env` per environment.
-
-### Exit codes
-
-| Code | Meaning |
-|------|---------|
-| 0 | OK |
-| 1 | Failure |
-| 2 | Lock held |
-| 3 | Destructive approval required |
-
----
-
-## 6. Policy that keeps this coherent
-
-- **Code is source of truth.** Do not edit Content Types in admin; drift fails CI (`check --env`).  
-- **Migrations are immutable** after apply (checksum vs ledger).  
-- **Relations:** create via reference fields / seed; removing a reference field via REST does **not** delete the relation definition — see [`spikes/relation-field-delete-cascade.md`](./spikes/relation-field-delete-cascade.md).  
-- **Fresh sites:** generated `seed.json` bootstraps the model; `migrate` **baselines** matching history instead of replaying HTTP creates.
-
----
-
-## 7. CI sketch
-
-PR: lint, typecheck, tests, `check --local`, boot example site / e2e, post `plan` comment.  
-Deploy: `migrate` → deploy app → `check` (GitHub Environment gate when migrate exits `3`).  
-Publish: trusted publishing (OIDC) — see [`npm-trusted-publishing.md`](./npm-trusted-publishing.md). Tag `vX.Y.Z` → `.github/workflows/publish-packages.yml` → npmjs.org (no `NPM_TOKEN`).
-
-Details: [`ci-staging.md`](./ci-staging.md), workflows under `.github/workflows/`.
-
----
-
-## 8. Next reads
-
-| Topic | Doc |
-|-------|-----|
-| Architecture | [`architecture-and-plan.md`](./architecture-and-plan.md) |
-| Locked decisions | [`decisions.md`](./decisions.md) |
-| Backfills / renames / block versions | [`backfills-playbook.md`](./backfills-playbook.md) |
-| Relation field delete (no cascade) | [`spikes/relation-field-delete-cascade.md`](./spikes/relation-field-delete-cascade.md) |
-| Large-site backfill flags | `schema-kit migrate --help` (`--backfill-mode batched`, …) |
-| Idempotency (flag-gated; EmDash FR) | [`feature-requests/emdash-idempotency-keys.md`](./feature-requests/emdash-idempotency-keys.md) |
-| Deferred gaps | [`issues/backlog.md`](./issues/backlog.md) |
+Commit the generated `snapshot.json`, `migrations/…`, and `seed/seed.json`. After that, use the [WIP loop](#5-local-wip-loop-dev) and [finalize before merge](#6-finalize-before-merge).

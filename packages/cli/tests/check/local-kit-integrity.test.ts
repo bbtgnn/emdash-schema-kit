@@ -99,6 +99,13 @@ describe("assessLocalKitIntegrity", () => {
 		expect(result.ok).toBe(true);
 		expect(result.notices?.some((n) => n.includes("WIP migration present"))).toBe(true);
 		expect(result.notices?.some((n) => n.includes("20260601121000_wip"))).toBe(true);
+
+		const forbidden = assessLocalKitIntegrity(kit, { forbidWip: true });
+		expect(forbidden.ok).toBe(false);
+		if (!forbidden.ok) {
+			expect(forbidden.errors.some((e) => e.includes("WIP migration present"))).toBe(true);
+			expect(forbidden.errors.some((e) => e.includes("20260601121000_wip"))).toBe(true);
+		}
 	});
 
 	it("fails when committed snapshot is missing", () => {

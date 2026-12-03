@@ -60,7 +60,7 @@ pnpm schema-kit migrate --env local --root <kit-root>
 pnpm schema-kit check --env local --root <kit-root>
 ```
 
-Full walkthrough: **[docs/getting-started.md](docs/getting-started.md)**.
+Full walkthrough: **[docs/getting-started.md](docs/getting-started.md)** (including [local WIP + Vite dev loop](docs/getting-started.md#5-local-wip-loop-dev)).
 
 ## Packages
 
@@ -76,12 +76,13 @@ Full walkthrough: **[docs/getting-started.md](docs/getting-started.md)**.
 
 | Doc | When to read |
 |-----|----------------|
-| [Getting started](docs/getting-started.md) | Install, wire site, first migration |
+| [Getting started](docs/getting-started.md) | Consumer: install, plugin, WIP → finalize, CI gate |
 | [Architecture](docs/architecture-and-plan.md) | System overview, op classes, apply/destructive gating |
 | [Locked decisions](docs/decisions.md) | Product/ops constraints |
 | [Glossary](GLOSSARY.md) | Domain / architecture terms |
 | [Backfills playbook](docs/backfills-playbook.md) | Renames, block versions, custom transforms |
-| [CI staging](docs/ci-staging.md) | PR/deploy workflows |
+| [CI setup (forbid WIP)](docs/getting-started.md#7-ci-setup) | Consumer merge gate after finalize |
+| [Monorepo CI & deploy](docs/ci-staging.md) | This repo’s Actions / Environments |
 | [npm trusted publishing](docs/npm-trusted-publishing.md) | OIDC publish setup (no `NPM_TOKEN`) |
 | [Relation DELETE spike](docs/spikes/relation-field-delete-cascade.md) | Removing references vs orphan relations |
 | [Deferred backlog](docs/issues/backlog.md) | Gaps not yet in the kit |
