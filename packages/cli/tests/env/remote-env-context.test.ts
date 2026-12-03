@@ -25,10 +25,11 @@ vi.mock("../../src/client.js", () => ({
 }));
 
 vi.mock("../../src/apply/fetch-live.js", () => ({
-	fetchLiveNormalized: vi.fn(async () => ({
+	fetchLiveNormalized: vi.fn(async (_client: unknown, _options?: { defaultLocale?: string }) => ({
 		collections: [],
 		blockTypes: [],
 		relations: [],
+		menus: [],
 	})),
 }));
 
@@ -104,8 +105,13 @@ describe("openRemoteEnv", () => {
 			expect(ctx.client).toEqual({ mocked: true });
 			expect(ctx.content).toBeTruthy();
 
+			const { fetchLiveNormalized } = await import("../../src/apply/fetch-live.js");
 			const live = await ctx.fetchLiveNormalized();
-			expect(live).toEqual({ collections: [], blockTypes: [], relations: [] });
+			expect(live).toEqual({ collections: [], blockTypes: [], relations: [], menus: [] });
+			expect(fetchLiveNormalized).toHaveBeenCalledWith(
+				{ mocked: true },
+				expect.objectContaining({ defaultLocale: expect.any(String) }),
+			);
 
 			const loaded = await ctx.loadInventory();
 			expect(loaded.ok).toBe(true);

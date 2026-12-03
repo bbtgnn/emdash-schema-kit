@@ -81,21 +81,48 @@ export type RelationDefinitionInput = {
 
 export type RelationDefinition = RelationDefinitionInput;
 
+export type MenuItemType = "custom" | "page" | "post" | "taxonomy" | "collection";
+
+export type MenuItemDefinitionInput = {
+	type: MenuItemType;
+	label: string;
+	url?: string;
+	ref?: string;
+	collection?: string;
+	target?: string;
+	titleAttr?: string;
+	cssClasses?: string;
+	children?: MenuItemDefinition[];
+};
+
+export type MenuItemDefinition = MenuItemDefinitionInput;
+
+export type MenuDefinitionInput = {
+	name: string;
+	label: string;
+	items?: MenuItemDefinition[];
+};
+
+export type MenuDefinition = MenuDefinitionInput;
+
 export type SchemaDefinitionsInput = {
 	collections: CollectionDefinition[];
 	blockTypes?: BlockTypeDefinition[];
 	relations?: RelationDefinition[];
+	menus?: MenuDefinition[];
 };
 
 export type SchemaDefinitions = {
 	collections: CollectionDefinition[];
 	blockTypes: BlockTypeDefinition[];
 	relations: RelationDefinition[];
+	menus: MenuDefinition[];
 };
 
-/** Optional seed-only extras (D-05/D-06); never enter the snapshot. */
+/** Optional seed-only extras (D-05/D-06 remainder); never enter the snapshot. */
 export type SeedExtras = {
 	taxonomies?: unknown[];
+	/** @deprecated Rejected — use defineMenu (D-09). Present → hard-error. */
 	menus?: unknown[];
 	redirects?: unknown[];
 	widgetAreas?: unknown[];
@@ -184,10 +211,30 @@ export type NormalizedRelation = {
 	maxParentsPerChild: number | null;
 };
 
+export type NormalizedMenuItem = {
+	type: MenuItemType;
+	label: string;
+	url: string | null;
+	ref: string | null;
+	collection: string | null;
+	target: string | null;
+	titleAttr: string | null;
+	cssClasses: string | null;
+	children: NormalizedMenuItem[];
+};
+
+export type NormalizedMenu = {
+	name: string;
+	label: string;
+	items: NormalizedMenuItem[];
+};
+
 export type NormalizedSchema = {
 	collections: NormalizedCollection[];
 	blockTypes: NormalizedBlockType[];
 	relations: NormalizedRelation[];
+	/** Present on kit-built snapshots; omitted on older fixtures — treat missing as []. */
+	menus?: NormalizedMenu[];
 };
 
 export type SnapshotDocument = NormalizedSchema & {
@@ -213,7 +260,31 @@ export type LiveBlockType = Record<string, unknown> & {
 	label: string;
 };
 
+export type LiveMenuItem = Record<string, unknown> & {
+	id: string;
+	parentId?: string | null;
+	sortOrder?: number;
+	type: string;
+	label: string;
+	customUrl?: string | null;
+	referenceId?: string | null;
+	referenceCollection?: string | null;
+	target?: string | null;
+	titleAttr?: string | null;
+	cssClasses?: string | null;
+};
+
+export type LiveMenu = Record<string, unknown> & {
+	name: string;
+	label: string;
+	locale?: string;
+	items?: LiveMenuItem[];
+};
+
 export type LiveSchemaPayload = {
 	collections: LiveCollection[];
 	blockTypes?: LiveBlockType[];
+	menus?: LiveMenu[];
+	/** Prefer this locale when multiple live menu rows share a name. */
+	defaultLocale?: string;
 };

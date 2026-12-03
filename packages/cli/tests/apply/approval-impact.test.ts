@@ -34,6 +34,19 @@ const collectionEntry: ApprovalImpactEntry = {
 	maxNonEmptyValues: 0,
 };
 
+const deleteMenu: DestructiveDeleteOp = {
+	op: "deleteMenu",
+	class: "destructive",
+	menuName: "primary",
+};
+
+const menuEntry: ApprovalImpactEntry = {
+	opIndex: 2,
+	op: "deleteMenu",
+	target: { menu: "primary" },
+	maxNonEmptyValues: 0,
+};
+
 describe("covers", () => {
 	it("matches deleteField by op + collection + field", () => {
 		expect(covers(fieldEntry, deleteField)).toBe(true);
@@ -45,19 +58,31 @@ describe("covers", () => {
 		).toBe(false);
 	});
 
-	it("matches deleteCollection only when entry.field is undefined", () => {
+	it("matches deleteCollection by op + collection", () => {
 		expect(covers(collectionEntry, deleteCollection)).toBe(true);
 		expect(
-			covers(
-				{ ...collectionEntry, target: { collection: "drafts", field: "x" } },
-				deleteCollection,
-			),
+			covers(collectionEntry, {
+				...deleteCollection,
+				collectionSlug: "other",
+			}),
+		).toBe(false);
+	});
+
+	it("matches deleteMenu by op + menu", () => {
+		expect(covers(menuEntry, deleteMenu)).toBe(true);
+		expect(
+			covers(menuEntry, {
+				...deleteMenu,
+				menuName: "footer",
+			}),
 		).toBe(false);
 	});
 
 	it("rejects op kind mismatch", () => {
 		expect(covers(fieldEntry, deleteCollection)).toBe(false);
 		expect(covers(collectionEntry, deleteField)).toBe(false);
+		expect(covers(menuEntry, deleteField)).toBe(false);
+		expect(covers(fieldEntry, deleteMenu)).toBe(false);
 	});
 });
 
@@ -117,6 +142,13 @@ describe("bindDeletes", () => {
 			ok: false,
 			unbound: { op: deleteField, index: 0 },
 		});
+	});
+
+	it("binds deleteMenu exclusively by menu target", () => {
+		const bound = bindDeletes([{ op: deleteMenu, index: 2 }], [menuEntry]);
+		expect(bound.ok).toBe(true);
+		if (!bound.ok) return;
+		expect(bound.bindings).toEqual([{ deleteIndex: 2, entryIndex: 0, entry: menuEntry }]);
 	});
 
 	it("does not reuse an impact entry for two deletes", () => {

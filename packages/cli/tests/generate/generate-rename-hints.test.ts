@@ -61,6 +61,7 @@ async function writePostsDefinitions(root: string, fieldSlugs: string[]): Promis
 			collections: [{ slug: "posts", label: "Posts", fields }],
 			blockTypes: [],
 			relations: [],
+			menus: [],
 		},
 		null,
 		"\t",

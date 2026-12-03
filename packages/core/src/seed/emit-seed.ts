@@ -2,6 +2,8 @@ import type {
 	NormalizedBlockType,
 	NormalizedCollection,
 	NormalizedField,
+	NormalizedMenu,
+	NormalizedMenuItem,
 	NormalizedRelation,
 	SeedExtras,
 	SeedJson,
@@ -12,8 +14,8 @@ import { mergeExtras } from "./merge-extras.js";
 
 /**
  * Snapshot → seed mapping. EmDashAbsence (`omitNullAbsences`) turns snapshot
- * null optionals into absent keys. Empty `blockTypes` / `relations` arrays
- * are also omitted here (optional seed roots — not part of EmDashAbsence).
+ * null optionals into absent keys. Empty `blockTypes` / `relations` / `menus`
+ * arrays are also omitted here (optional seed roots — not part of EmDashAbsence).
  */
 
 function emitField(field: NormalizedField): Record<string, unknown> {
@@ -85,6 +87,31 @@ function emitRelation(relation: NormalizedRelation): Record<string, unknown> {
 	}) as Record<string, unknown>;
 }
 
+function emitMenuItem(item: NormalizedMenuItem): Record<string, unknown> {
+	const emitted = omitNullAbsences({
+		type: item.type,
+		label: item.label,
+		url: item.url,
+		ref: item.ref,
+		collection: item.collection,
+		target: item.target,
+		titleAttr: item.titleAttr,
+		cssClasses: item.cssClasses,
+	}) as Record<string, unknown>;
+	if (item.children.length > 0) {
+		emitted.children = item.children.map(emitMenuItem);
+	}
+	return emitted;
+}
+
+function emitMenu(menu: NormalizedMenu): Record<string, unknown> {
+	return {
+		name: menu.name,
+		label: menu.label,
+		items: menu.items.map(emitMenuItem),
+	};
+}
+
 /**
  * Map a kit snapshot → EmDash seed v1 structure, then merge optional extras.
  */
@@ -100,6 +127,10 @@ export function emitSeed(snapshot: SnapshotDocument, extras?: SeedExtras): SeedJ
 	}
 	if (snapshot.relations.length > 0) {
 		seed.relations = snapshot.relations.map(emitRelation);
+	}
+	const menus = snapshot.menus ?? [];
+	if (menus.length > 0) {
+		seed.menus = menus.map(emitMenu);
 	}
 
 	return mergeExtras(seed, extras);

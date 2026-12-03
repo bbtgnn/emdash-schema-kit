@@ -44,6 +44,7 @@ const POSTS_DEFS_TS = `export default {
 	],
 	blockTypes: [],
 	relations: [],
+	menus: [],
 };
 `;
 
@@ -60,6 +61,7 @@ const POSTS_EDITED_DEFS_TS = `export default {
 	],
 	blockTypes: [],
 	relations: [],
+	menus: [],
 };
 `;
 
@@ -74,6 +76,7 @@ const INVALID_DEFS_TS = `export default {
 	],
 	blockTypes: [],
 	relations: [],
+	menus: [],
 };
 `;
 

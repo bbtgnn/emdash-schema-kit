@@ -76,11 +76,17 @@ describe("iso normalize + checksum adapters", () => {
 		const a = buildSnapshot(normalized);
 		const sameChecksum = { ...a };
 		const forgedChecksum = { ...a, checksum: "sha256:deadbeef" };
-		const empty = buildSnapshot({ collections: [], blockTypes: [], relations: [] });
+		const empty = buildSnapshot({
+			collections: [],
+			blockTypes: [],
+			relations: [],
+			menus: [],
+		});
 		expect(snapshotBody(a)).toEqual({
 			collections: a.collections,
 			blockTypes: a.blockTypes,
 			relations: a.relations,
+			menus: a.menus,
 		});
 		expect(snapshotsEquivalent(a, sameChecksum)).toBe(true);
 		expect(snapshotsEquivalent(a, forgedChecksum)).toBe(true);

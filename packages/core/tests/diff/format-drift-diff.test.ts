@@ -246,6 +246,7 @@ describe("formatDriftDiff", () => {
 					defineCollection({ slug: "authors", label: "Authors", fields: [] }),
 				],
 				relations: [],
+				menus: [],
 			}),
 		);
 		const changes = diffNormalizedSchemas(from, to);

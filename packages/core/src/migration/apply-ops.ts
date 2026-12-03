@@ -159,6 +159,30 @@ function applyOp(body: NormalizedSchema, op: MigrationOp): NormalizedSchema {
 					r.slug === op.relationSlug ? { ...r, ...op.patch } : r,
 				),
 			};
+		case "createMenu":
+			return {
+				...body,
+				menus: [...(body.menus ?? []), op.menu].sort((a, b) =>
+					a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+				),
+			};
+		case "deleteMenu":
+			return {
+				...body,
+				menus: (body.menus ?? []).filter((m) => m.name !== op.menuName),
+			};
+		case "updateMenu":
+			return {
+				...body,
+				menus: (body.menus ?? []).map((m) => (m.name === op.menuName ? { ...m, ...op.patch } : m)),
+			};
+		case "replaceMenuItems":
+			return {
+				...body,
+				menus: (body.menus ?? []).map((m) =>
+					m.name === op.menuName ? { ...m, items: op.items } : m,
+				),
+			};
 		default: {
 			const _exhaustive: never = op;
 			return _exhaustive;

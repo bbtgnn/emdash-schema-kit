@@ -2,9 +2,13 @@ import type {
 	BlockTypeDefinition,
 	CollectionDefinition,
 	FieldDefinition,
+	MenuDefinition,
+	MenuItemDefinition,
 	NormalizedBlockType,
 	NormalizedCollection,
 	NormalizedField,
+	NormalizedMenu,
+	NormalizedMenuItem,
 	NormalizedRelation,
 	NormalizedSchema,
 	RelationDefinition,
@@ -168,10 +172,32 @@ function normalizeRelation(relation: RelationDefinition): NormalizedRelation {
 	};
 }
 
+function normalizeMenuItem(item: MenuItemDefinition): NormalizedMenuItem {
+	return {
+		type: item.type,
+		label: item.label,
+		url: item.url === undefined ? null : item.url,
+		ref: item.ref === undefined ? null : item.ref,
+		collection: item.collection === undefined ? null : item.collection,
+		target: item.target === undefined ? null : item.target,
+		titleAttr: item.titleAttr === undefined ? null : item.titleAttr,
+		cssClasses: item.cssClasses === undefined ? null : item.cssClasses,
+		children: (item.children ?? []).map(normalizeMenuItem),
+	};
+}
+
+function normalizeMenu(menu: MenuDefinition): NormalizedMenu {
+	return {
+		name: menu.name,
+		label: menu.label,
+		items: (menu.items ?? []).map(normalizeMenuItem),
+	};
+}
+
 /**
  * Resolve EmDash defaults and assign stable field `sortOrder` from
- * declaration order. Does not reorder collections/blockTypes/relations —
- * snapshot build sorts those by slug.
+ * declaration order. Does not reorder collections/blockTypes/relations/menus —
+ * snapshot build sorts those by slug/name.
  */
 export function normalizeSchema(defs: SchemaDefinitions): NormalizedSchema {
 	const relations = new Map((defs.relations ?? []).map((r) => [r.slug, r]));
@@ -179,5 +205,6 @@ export function normalizeSchema(defs: SchemaDefinitions): NormalizedSchema {
 		collections: defs.collections.map((c) => normalizeCollection(c, relations)),
 		blockTypes: (defs.blockTypes ?? []).map(normalizeBlockType),
 		relations: (defs.relations ?? []).map(normalizeRelation),
+		menus: (defs.menus ?? []).map(normalizeMenu),
 	};
 }

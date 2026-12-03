@@ -30,5 +30,8 @@ export function orderNormalizedSchema(normalized: NormalizedSchema): NormalizedS
 		relations: [...normalized.relations].sort((a, b) =>
 			a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0,
 		),
+		menus: [...(normalized.menus ?? [])].sort((a, b) =>
+			a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+		),
 	};
 }

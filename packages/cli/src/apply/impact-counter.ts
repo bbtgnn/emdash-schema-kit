@@ -2,7 +2,21 @@ import type { MigrationOp } from "@bbtgnn/emdash-schema-kit-core";
 import { isNonEmptyFieldValue } from "../content/field-value.js";
 import type { ListContentClient, ListContentItem } from "../content/port.js";
 
-export type DestructiveDeleteOp = Extract<MigrationOp, { op: "deleteField" | "deleteCollection" }>;
+export type DestructiveDeleteOp = Extract<
+	MigrationOp,
+	{ op: "deleteField" | "deleteCollection" | "deleteMenu" }
+>;
+
+export function isDestructiveDeleteOp(op: MigrationOp): op is DestructiveDeleteOp {
+	return op.op === "deleteField" || op.op === "deleteCollection" || op.op === "deleteMenu";
+}
+
+/** Display / bind key for a destructive delete (collection.field, slug, or menu name). */
+export function destructiveOpTargetKey(op: DestructiveDeleteOp): string {
+	if (op.op === "deleteField") return `${op.collectionSlug}.${op.fieldSlug}`;
+	if (op.op === "deleteMenu") return op.menuName;
+	return op.collectionSlug;
+}
 
 export type DestructiveImpact = {
 	perLocale: Record<string, number>;
@@ -101,6 +115,13 @@ export async function countDestructiveImpact(
 	locales: string[],
 	deps: CountDestructiveImpactDeps,
 ): Promise<DestructiveImpact> {
+	// Menu delete is structure-only (widgets reference menu name, not item ids).
+	if (op.op === "deleteMenu") {
+		const perLocale: Record<string, number> = {};
+		for (const locale of locales) perLocale[locale] = 0;
+		return { perLocale, total: 0 };
+	}
+
 	const { content } = deps;
 	const perLocale: Record<string, number> = {};
 	let total = 0;

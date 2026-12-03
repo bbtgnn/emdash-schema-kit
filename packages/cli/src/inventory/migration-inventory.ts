@@ -41,6 +41,7 @@ function withoutRelations(schema: NormalizedSchema): NormalizedSchema {
 		collections: schema.collections,
 		blockTypes: schema.blockTypes,
 		relations: [],
+		menus: schema.menus ?? [],
 	};
 }
 

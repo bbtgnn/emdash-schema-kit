@@ -99,7 +99,7 @@ describe("drift route", () => {
 			}));
 
 			const result = await host.invokeRoute("drift", {
-				snapshot: { collections: submitted, blockTypes: [], relations: [] },
+				snapshot: { collections: submitted, blockTypes: [], relations: [], menus: [] },
 			});
 			expect(result).toMatchObject({ ok: true, equal: true, scope: "collections" });
 			const body = result as { liveChecksum: string; submittedChecksum: string };
@@ -168,6 +168,7 @@ describe("drift route", () => {
 					})),
 					blockTypes: [],
 					relations: [],
+					menus: [],
 				},
 			});
 			expect(result).toMatchObject({ ok: true, equal: false });
@@ -195,6 +196,7 @@ describe("drift route", () => {
 					})),
 					blockTypes: [],
 					relations: [],
+					menus: [],
 				},
 			});
 			expect(result).toMatchObject({ ok: true, equal: false });
@@ -217,6 +219,7 @@ describe("drift route", () => {
 					],
 					blockTypes: [],
 					relations: [],
+					menus: [],
 				},
 			});
 			expect(result).toMatchObject({ ok: true, equal: false });

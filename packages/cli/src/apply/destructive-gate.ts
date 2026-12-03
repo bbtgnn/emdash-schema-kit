@@ -13,6 +13,8 @@ import {
 	countDestructiveImpact,
 	type DestructiveDeleteOp,
 	type DestructiveImpact,
+	destructiveOpTargetKey,
+	isDestructiveDeleteOp,
 } from "./impact-counter.js";
 import { assertStagingApplied } from "./staging-rehearsal.js";
 
@@ -88,9 +90,7 @@ export type DestructiveGateDecision =
 	| { proceed: false; refuse: DestructiveGateRefuse };
 
 function destructiveOps(ops: MigrationOp[]): DestructiveDeleteOp[] {
-	return ops.filter(
-		(op): op is DestructiveDeleteOp => op.op === "deleteField" || op.op === "deleteCollection",
-	);
+	return ops.filter(isDestructiveDeleteOp);
 }
 
 function checkApproval(migration: MigrationDocument): P03CheckResult {
@@ -98,8 +98,7 @@ function checkApproval(migration: MigrationDocument): P03CheckResult {
 		.map((op, index) => ({ op, index }))
 		.filter(
 			(row): row is { op: DestructiveDeleteOp; index: number } =>
-				row.op.class === "destructive" &&
-				(row.op.op === "deleteField" || row.op.op === "deleteCollection"),
+				row.op.class === "destructive" && isDestructiveDeleteOp(row.op),
 		);
 
 	if (deletes.length === 0) {
@@ -118,14 +117,10 @@ function checkApproval(migration: MigrationDocument): P03CheckResult {
 	const bound = bindDeletes(deletes, approval.impact);
 	if (!bound.ok) {
 		const deleteOp = bound.unbound.op;
-		const target =
-			deleteOp.op === "deleteField"
-				? `${deleteOp.collectionSlug}.${deleteOp.fieldSlug}`
-				: deleteOp.collectionSlug;
 		return {
 			check: "approval",
 			status: "fail",
-			message: `approval.impact missing entry for ${deleteOp.op} ${target}`,
+			message: `approval.impact missing entry for ${deleteOp.op} ${destructiveOpTargetKey(deleteOp)}`,
 		};
 	}
 
@@ -164,30 +159,25 @@ async function checkImpact(ctx: EvaluateP03Context): Promise<P03CheckResult> {
 						op: "deleteField",
 						class: "destructive",
 						collectionSlug: entry.target.collection,
-						fieldSlug: entry.target.field ?? "",
+						fieldSlug: entry.target.field,
 					}
-				: {
-						op: "deleteCollection",
-						class: "destructive",
-						collectionSlug: entry.target.collection,
-					};
-
-		if (entry.op === "deleteField" && !entry.target.field) {
-			return {
-				check: "impact",
-				status: "fail",
-				message: `approval impact for deleteField missing field on ${entry.target.collection}`,
-			};
-		}
+				: entry.op === "deleteMenu"
+					? {
+							op: "deleteMenu",
+							class: "destructive",
+							menuName: entry.target.menu,
+						}
+					: {
+							op: "deleteCollection",
+							class: "destructive",
+							collectionSlug: entry.target.collection,
+						};
 
 		const impact = await countImpact(op, ctx.locales, { content });
 		const localeSummary = Object.entries(impact.perLocale)
 			.map(([locale, count]) => `${locale}=${count}`)
 			.join(", ");
-		const target =
-			entry.op === "deleteField"
-				? `${entry.target.collection}.${entry.target.field}`
-				: entry.target.collection;
+		const target = destructiveOpTargetKey(op);
 
 		if (impact.total > entry.maxNonEmptyValues) {
 			return {

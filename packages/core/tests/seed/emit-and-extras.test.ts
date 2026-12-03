@@ -113,7 +113,6 @@ describe("emitSeed", () => {
 		const snapshot = buildSnapshot(normalizeSchema(defs));
 		const extras = {
 			taxonomies: [{ name: "tag", label: "Tags", collections: ["posts"], terms: [] }],
-			menus: [{ name: "primary", label: "Primary", items: [] }],
 			meta: { name: "Starter" },
 			settings: { title: "My Site" },
 			defaultLocale: "en",
@@ -132,14 +131,12 @@ describe("emitSeed", () => {
 			]),
 		);
 		expect(seed.taxonomies).toEqual(extras.taxonomies);
-		expect(seed.menus).toEqual(extras.menus);
 		expect(seed.meta).toEqual(extras.meta);
 		expect(seed.settings).toEqual(extras.settings);
 		expect(seed.defaultLocale).toBe("en");
 
 		// extras must never appear on the snapshot
 		expect(snapshot).not.toHaveProperty("taxonomies");
-		expect(snapshot).not.toHaveProperty("menus");
 		expect(snapshot).not.toHaveProperty("meta");
 	});
 

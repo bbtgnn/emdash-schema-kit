@@ -35,8 +35,8 @@ Boundaries:
 
 | Class | Ops | Behaviour |
 |------|-----|-----------|
-| **safe** | createCollection, createField, createBlockType, compatible updateBlockType, updateCollection (non-identity props), updateField (label, description, validation, options, widget, searchable, indexed, defaultValue), string↔text↔slug type change, reorderCollections, reorderFields | Auto-applied |
-| **destructive** | deleteField, deleteCollection | Gated (P-02/P-03, §7) |
+| **safe** | createCollection, createField, createBlockType, compatible updateBlockType, updateCollection (non-identity props), updateField (label, description, validation, options, widget, searchable, indexed, defaultValue), string↔text↔slug type change, reorderCollections, reorderFields, createMenu, updateMenu, replaceMenuItems | Auto-applied |
+| **destructive** | deleteField, deleteCollection, deleteMenu | Gated (P-02/P-03, §7) |
 | **needs-data-migration** | required/unique flips, `translatable: true→false` | **Blocked via REST** on EmDash 1.6.0 (`FIELD_UPDATE_REQUIRES_MIGRATION`, even on empty collections). Kit rewrites to **expand → backfill → contract** (replacement slug); apply refuses leftover needs-data ops. Only `translatable: false→true` is accepted in-place. |
 | **unsupported** | rename, retype outside string/text/slug, changing a reference's target, relation edits/deletes, inplace/retained block version amends | `generate` fails with guidance (expand/contract / block-versions playbook) |
 

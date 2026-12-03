@@ -21,6 +21,9 @@ export function asNormalizedSchema(input: unknown): NormalizedSchema | null {
 	if (!input || typeof input !== "object") return null;
 	const record = input as Record<string, unknown>;
 	if (!Array.isArray(record.collections)) return null;
+	const menus = Array.isArray(record.menus)
+		? (record.menus as NonNullable<NormalizedSchema["menus"]>)
+		: [];
 	return {
 		collections: record.collections as NormalizedCollection[],
 		blockTypes: Array.isArray(record.blockTypes)
@@ -29,5 +32,6 @@ export function asNormalizedSchema(input: unknown): NormalizedSchema | null {
 		relations: Array.isArray(record.relations)
 			? (record.relations as NormalizedSchema["relations"])
 			: [],
+		menus,
 	};
 }

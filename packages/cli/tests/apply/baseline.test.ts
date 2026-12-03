@@ -61,14 +61,18 @@ describe("shouldBaseline", () => {
 			},
 		];
 		expect(
-			shouldBaseline(ledger, { collections: [], blockTypes: [], relations: [] }, snapshot),
+			shouldBaseline(
+				ledger,
+				{ collections: [], blockTypes: [], relations: [], menus: [] },
+				snapshot,
+			),
 		).toBe(false);
 	});
 
 	it("is false when live differs from snapshot", () => {
 		const snapshot = postsSnapshot();
-		expect(shouldBaseline([], { collections: [], blockTypes: [], relations: [] }, snapshot)).toBe(
-			false,
-		);
+		expect(
+			shouldBaseline([], { collections: [], blockTypes: [], relations: [], menus: [] }, snapshot),
+		).toBe(false);
 	});
 });

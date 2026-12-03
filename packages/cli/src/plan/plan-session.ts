@@ -5,7 +5,11 @@ import type {
 	SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { resolveMax } from "../apply/approval-impact.js";
-import { countDestructiveImpact, type DestructiveDeleteOp } from "../apply/impact-counter.js";
+import {
+	countDestructiveImpact,
+	destructiveOpTargetKey,
+	isDestructiveDeleteOp,
+} from "../apply/impact-counter.js";
 import type { ListContentClient } from "../content/port.js";
 import {
 	type ChecksumGateResult,
@@ -126,15 +130,31 @@ function summarizeOp(op: MigrationOp): PlanOpSummary {
 				classification,
 				summary: `update relation \`${op.relationSlug}\``,
 			};
+		case "createMenu":
+			return {
+				kind: op.op,
+				classification,
+				summary: `create menu \`${op.menu.name}\``,
+			};
+		case "updateMenu":
+			return {
+				kind: op.op,
+				classification,
+				summary: `update menu \`${op.menuName}\``,
+			};
+		case "replaceMenuItems":
+			return {
+				kind: op.op,
+				classification,
+				summary: `replace menu items \`${op.menuName}\``,
+			};
+		case "deleteMenu":
+			return {
+				kind: op.op,
+				classification,
+				summary: `delete menu \`${op.menuName}\``,
+			};
 	}
-}
-
-function isDestructiveDeleteOp(op: MigrationOp): op is DestructiveDeleteOp {
-	return op.op === "deleteField" || op.op === "deleteCollection";
-}
-
-function impactTarget(op: DestructiveDeleteOp): string {
-	return op.op === "deleteField" ? `${op.collectionSlug}.${op.fieldSlug}` : op.collectionSlug;
 }
 
 function summarizePending(migrations: MigrationDocument[]): PlanPendingMigration[] {
@@ -171,7 +191,7 @@ async function attachDestructiveImpacts(
 			const op = doc.ops[i];
 			if (!op || !isDestructiveDeleteOp(op)) continue;
 
-			const target = impactTarget(op);
+			const target = destructiveOpTargetKey(op);
 			const approvedMax = resolveMax(doc.approval?.impact, op, i);
 			try {
 				const counted = await countDestructiveImpact(op, locales, { content });

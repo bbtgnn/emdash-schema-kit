@@ -40,5 +40,6 @@
 	],
 	"blockTypes": [],
 	"relations": [],
-	"checksum": "sha256:443fd360a11f5615fbd851e16f257a52aeb9e7dc2b6c530ceaeb801aeeb864be"
+	"menus": [],
+	"checksum": "sha256:4b308ea60adc037ad0e3723b59eeda5f078f148002dd09bdcdd1d0a3dd5e80b2"
 }

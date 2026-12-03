@@ -12,6 +12,7 @@ const OP_ORDER: Record<MigrationOp["op"], number> = {
 	createBlockType: 10,
 	createCollection: 20,
 	createRelation: 25,
+	createMenu: 30,
 	createBlockTypeVersion: 35,
 	createField: 40,
 	activateBlockTypeVersion: 45,
@@ -19,6 +20,8 @@ const OP_ORDER: Record<MigrationOp["op"], number> = {
 	updateCollection: 50,
 	updateField: 50,
 	retypeField: 50,
+	updateMenu: 50,
+	replaceMenuItems: 50,
 	// Reorders reflect the final set: after every create/update/delete they list.
 	reorderFields: 62,
 	reorderCollections: 72,
@@ -27,6 +30,7 @@ const OP_ORDER: Record<MigrationOp["op"], number> = {
 	deleteCollection: 70,
 	deleteBlockType: 65,
 	deleteRelation: 55,
+	deleteMenu: 70,
 };
 
 function opSortKey(op: MigrationOp, collectionRank?: Map<MigrationOp, number>): string {
@@ -37,6 +41,8 @@ function opSortKey(op: MigrationOp, collectionRank?: Map<MigrationOp, number>): 
 			return `20:${String(collectionRank?.get(op) ?? 0).padStart(6, "0")}:${op.collection.slug}`;
 		case "createRelation":
 			return `25:${op.relation.slug}`;
+		case "createMenu":
+			return `30:${op.menu.name}`;
 		case "createBlockTypeVersion":
 			return `35:bt:${op.blockTypeSlug}:${op.version}`;
 		case "createField":
@@ -50,6 +56,10 @@ function opSortKey(op: MigrationOp, collectionRank?: Map<MigrationOp, number>): 
 		case "updateField":
 		case "retypeField":
 			return `50:uf:${op.collectionSlug}:${op.fieldSlug}`;
+		case "updateMenu":
+			return `50:ua:um:${op.menuName}`;
+		case "replaceMenuItems":
+			return `50:ub:rmi:${op.menuName}`;
 		case "reorderCollections":
 			return `72:roc`;
 		case "reorderFields":
@@ -58,6 +68,8 @@ function opSortKey(op: MigrationOp, collectionRank?: Map<MigrationOp, number>): 
 			return `60:${op.collectionSlug}:${op.fieldSlug}`;
 		case "deleteCollection":
 			return `70:${op.collectionSlug}`;
+		case "deleteMenu":
+			return `70:dm:${op.menuName}`;
 		case "deleteBlockType":
 			return `65:${op.blockTypeSlug}`;
 		case "deleteRelation":

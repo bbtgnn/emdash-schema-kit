@@ -208,7 +208,8 @@ describe.skipIf(!enabled)("examples/site round-trip", () => {
 			};
 
 			const liveNormalized = liveSchemaToNormalized(filteredLive);
-			const expected = { ...normalized, relations: [] };
+			// This fixture asserts collections/fields only; menus are covered by unit seed/diff tests.
+			const expected = { ...normalized, relations: [], menus: [] };
 			const equal = schemasEqualCanonical(liveNormalized, expected);
 			if (!equal) {
 				// Surface a readable diff for adapter debugging.

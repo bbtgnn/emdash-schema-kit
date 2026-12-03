@@ -2,8 +2,8 @@
 	"format": "emdash-schema-kit.migration",
 	"formatVersion": 1,
 	"id": "20260601120000_schema_change",
-	"fromSnapshot": "sha256:e23c8b743ce4f53101d6ee6f6bb487376a04e01c8affa95bb9457c1dd79cf8cd",
-	"toSnapshot": "sha256:443fd360a11f5615fbd851e16f257a52aeb9e7dc2b6c530ceaeb801aeeb864be",
+	"fromSnapshot": "sha256:04f51c4e91e9d4f7819db3d8636512fc9461b042b6045d9c53ad4a5f6f0ee3d7",
+	"toSnapshot": "sha256:4b308ea60adc037ad0e3723b59eeda5f078f148002dd09bdcdd1d0a3dd5e80b2",
 	"destructive": false,
 	"ops": [
 		{
@@ -46,5 +46,5 @@
 			}
 		}
 	],
-	"checksum": "sha256:d673cd23cdb186596af584c44d3f57b449181a932d1a5a3a5b8b4d61338e2da2"
+	"checksum": "sha256:41e505713af0477f72642e0fb85c3221eee184caf03d0b512718bd6c3f398b64"
 }

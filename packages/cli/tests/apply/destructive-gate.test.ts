@@ -299,6 +299,70 @@ describe("evaluateP03", () => {
 			expect(result.checks.find((c) => c.check === "staging")?.status).toBe("n/a");
 		}
 	});
+
+	it("passes deleteMenu when approval binds menu target (impact always 0)", async () => {
+		const migration = destructiveMigration({
+			approval: {
+				confirmedAt: "2026-01-01T00:00:00.000Z",
+				confirmedBy: "tester",
+				impact: [
+					{
+						opIndex: 0,
+						op: "deleteMenu",
+						target: { menu: "primary" },
+						maxNonEmptyValues: 0,
+					},
+				],
+			},
+			ops: [{ op: "deleteMenu", class: "destructive", menuName: "primary" }],
+			expandsFrom: undefined,
+		});
+		const countImpact = vi.fn(async () => ({ perLocale: { en: 0 }, total: 0 }));
+		const result = await evaluateP03(
+			baseCtx({
+				migration,
+				deps: {
+					countImpact,
+					contentClient: { listContent: vi.fn(async () => ({ items: [] })) },
+				},
+			}),
+		);
+		expect(result.ok).toBe(true);
+		expect(countImpact).toHaveBeenCalledWith(
+			expect.objectContaining({ op: "deleteMenu", menuName: "primary" }),
+			["en"],
+			expect.anything(),
+		);
+	});
+
+	it("fails approval when deleteMenu impact target does not bind", async () => {
+		const migration = destructiveMigration({
+			approval: {
+				confirmedAt: "2026-01-01T00:00:00.000Z",
+				confirmedBy: "tester",
+				impact: [
+					{
+						opIndex: 0,
+						op: "deleteMenu",
+						target: { menu: "footer" },
+						maxNonEmptyValues: 0,
+					},
+				],
+			},
+			ops: [{ op: "deleteMenu", class: "destructive", menuName: "primary" }],
+			expandsFrom: undefined,
+		});
+		const result = await evaluateP03(baseCtx({ migration }));
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(result.failed).toEqual([
+				expect.objectContaining({
+					check: "approval",
+					message: expect.stringMatching(/deleteMenu primary/),
+				}),
+			]);
+		}
+	});
 });
 
 function allPassChecks(): P03CheckResult[] {

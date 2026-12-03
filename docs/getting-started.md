@@ -33,7 +33,7 @@ Point `--root` at a directory shaped like this:
       <id>/migration.json # generated — immutable once applied
   seed/
     seed.json             # generated structure
-    extras.json           # optional hand-maintained (taxonomies, menus, …)
+    extras.json           # optional hand-maintained (taxonomies, redirects, bylines, …)
 ```
 
 Auth is environment variables (no required config file):
@@ -79,6 +79,8 @@ Have a sandbox runner? See [Sandboxed plugin](#sandboxed-plugin).
 import {
   defineCollection,
   defineField,
+  defineMenu,
+  defineMenuItem,
   defineSchema,
 } from "@bbtgnn/emdash-schema-kit";
 
@@ -107,10 +109,22 @@ export default defineSchema({
       ],
     }),
   ],
+  menus: [
+    defineMenu({
+      name: "primary",
+      label: "Primary Navigation",
+      items: [
+        defineMenuItem({ type: "custom", label: "Home", url: "/" }),
+        defineMenuItem({ type: "custom", label: "Posts", url: "/posts" }),
+      ],
+    }),
+  ],
 });
 ```
 
-Do not edit Content Types in admin; `check --env` treats that as drift.
+Do not edit Content Types in admin; `check --env` treats that as drift. Menus are code-owned the same way — `migrate` reconciles live menus to the DSL (D-09). Prefer `custom` URLs for portable nav; content `ref`s must resolve in each environment.
+
+Redirects, widget areas, sections, and bylines remain hand-maintained in `extras.json` (seed passthrough only).
 
 No snapshot or migrations yet? See [First setup](#first-setup).
 

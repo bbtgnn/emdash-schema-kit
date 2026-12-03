@@ -435,6 +435,36 @@ export function classifyChange(change: DiffChange): ClassifyResult {
 					changeSummary: `relation ${change.relationSlug} updated`,
 				},
 			};
+		case "menuCreated":
+			return {
+				ops: [{ op: "createMenu", class: "safe", menu: change.menu }],
+			};
+		case "menuDeleted":
+			return {
+				ops: [{ op: "deleteMenu", class: "destructive", menuName: change.menuName }],
+			};
+		case "menuUpdated":
+			return {
+				ops: [
+					{
+						op: "updateMenu",
+						class: "safe",
+						menuName: change.menuName,
+						patch: { label: change.after.label },
+					},
+				],
+			};
+		case "menuItemsChanged":
+			return {
+				ops: [
+					{
+						op: "replaceMenuItems",
+						class: "safe",
+						menuName: change.menuName,
+						items: change.after,
+					},
+				],
+			};
 		default: {
 			const _exhaustive: never = change;
 			return _exhaustive;

@@ -107,6 +107,7 @@ function projectObservable(schema: NormalizedSchema): NormalizedSchema {
 		collections: schema.collections.map(projectCollection) as unknown as NormalizedCollection[],
 		blockTypes: [],
 		relations: [],
+		menus: [],
 	};
 }
 

@@ -50,6 +50,7 @@ export async function runCheckEnv(options: RunCheckEnvOptions): Promise<CheckEnv
 					collections: ctx.snapshot.collections,
 					blockTypes: [],
 					relations: [],
+					menus: [],
 				},
 			});
 			if (pluginDrift.ok && pluginDrift.equal === false) {

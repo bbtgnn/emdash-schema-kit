@@ -124,11 +124,7 @@ export function assessLocalKitIntegrity(
 		if (!kitState.definitions.ok) {
 			return {
 				ok: false,
-				errors: [
-					...errors,
-					kitState.definitions.error,
-					"Missing committed schema/snapshot.json",
-				],
+				errors: [...errors, kitState.definitions.error, "Missing committed schema/snapshot.json"],
 				...(notices.length > 0 ? { notices } : {}),
 			};
 		}

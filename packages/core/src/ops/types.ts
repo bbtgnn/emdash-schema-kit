@@ -3,6 +3,8 @@ import type {
 	NormalizedBlockType,
 	NormalizedCollection,
 	NormalizedField,
+	NormalizedMenu,
+	NormalizedMenuItem,
 	NormalizedRelation,
 } from "../dsl/types.js";
 
@@ -80,7 +82,21 @@ export type MigrationOp =
 			class: OpClass;
 			relationSlug: string;
 			patch: Partial<NormalizedRelation>;
-	  };
+	  }
+	| { op: "createMenu"; class: OpClass; menu: NormalizedMenu }
+	| {
+			op: "updateMenu";
+			class: OpClass;
+			menuName: string;
+			patch: { label: string };
+	  }
+	| {
+			op: "replaceMenuItems";
+			class: OpClass;
+			menuName: string;
+			items: NormalizedMenuItem[];
+	  }
+	| { op: "deleteMenu"; class: OpClass; menuName: string };
 
 export type ClassifiedOp = MigrationOp;
 
@@ -120,15 +136,31 @@ export type DeferredMigrateBlocksNote = {
 	message: string;
 };
 
+/** One approval.impact row — target shape is discriminated by `op`. */
+export type MigrationApprovalImpact =
+	| {
+			opIndex: number;
+			op: "deleteField";
+			target: { collection: string; field: string };
+			maxNonEmptyValues: number;
+	  }
+	| {
+			opIndex: number;
+			op: "deleteCollection";
+			target: { collection: string };
+			maxNonEmptyValues: number;
+	  }
+	| {
+			opIndex: number;
+			op: "deleteMenu";
+			target: { menu: string };
+			maxNonEmptyValues: number;
+	  };
+
 export type MigrationApproval = {
 	confirmedAt: string;
 	confirmedBy: string;
-	impact: Array<{
-		opIndex: number;
-		op: "deleteField" | "deleteCollection";
-		target: { collection: string; field?: string };
-		maxNonEmptyValues: number;
-	}>;
+	impact: MigrationApprovalImpact[];
 };
 
 export type BackfillStep = {

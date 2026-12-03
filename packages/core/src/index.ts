@@ -50,6 +50,8 @@ export {
 export { defineBlockType } from "./dsl/define-block-type.js";
 export { defineCollection } from "./dsl/define-collection.js";
 export { defineField } from "./dsl/define-field.js";
+export { defineMenu } from "./dsl/define-menu.js";
+export { defineMenuItem } from "./dsl/define-menu-item.js";
 export { defineRelation } from "./dsl/define-relation.js";
 export { defineSchema } from "./dsl/define-schema.js";
 export type { InferEntryData, InferSchemaEntries } from "./dsl/infer.js";
@@ -58,7 +60,13 @@ export type {
 	CollectionDefinition,
 	FieldDefinition,
 	FieldType,
+	LiveMenu,
+	LiveMenuItem,
 	LiveSchemaPayload,
+	MenuDefinition,
+	MenuItemDefinition,
+	NormalizedMenu,
+	NormalizedMenuItem,
 	NormalizedSchema,
 	RelationDefinition,
 	SchemaDefinitions,
@@ -92,6 +100,7 @@ export type {
 	DeferredContractNote,
 	DeferredMigrateBlocksNote,
 	MigrationApproval,
+	MigrationApprovalImpact,
 	MigrationBody,
 	MigrationDocument,
 	MigrationOp,

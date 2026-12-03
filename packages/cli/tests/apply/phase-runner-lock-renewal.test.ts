@@ -119,11 +119,12 @@ describe("phase-runner mid-backfill lock renewal", () => {
 				applyOp: async () => ({ alreadyHeld: false, wrote: true }),
 				fetchLiveNormalized: vi
 					.fn()
-					.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
+					.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [], menus: [] })
 					.mockResolvedValueOnce({
 						collections: snapshot.collections,
 						blockTypes: snapshot.blockTypes,
 						relations: [],
+						menus: [],
 					}),
 			},
 			hooks: {
@@ -192,11 +193,12 @@ describe("phase-runner mid-backfill lock renewal", () => {
 				applyOp: async () => ({ alreadyHeld: false, wrote: true }),
 				fetchLiveNormalized: vi
 					.fn()
-					.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [] })
+					.mockResolvedValueOnce({ collections: [], blockTypes: [], relations: [], menus: [] })
 					.mockResolvedValueOnce({
 						collections: snapshot.collections,
 						blockTypes: snapshot.blockTypes,
 						relations: [],
+						menus: [],
 					}),
 			},
 			hooks: {
@@ -340,6 +342,7 @@ describe("phase-runner mid-backfill lock renewal", () => {
 					collections: [],
 					blockTypes: [],
 					relations: [],
+					menus: [],
 				}),
 			},
 			hooks: {

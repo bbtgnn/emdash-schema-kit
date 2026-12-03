@@ -15,6 +15,10 @@ const KIND_ORDER: Record<DiffChange["kind"], number> = {
 	relationCreated: 40,
 	relationDeleted: 41,
 	relationUpdated: 42,
+	menuCreated: 50,
+	menuDeleted: 51,
+	menuUpdated: 52,
+	menuItemsChanged: 53,
 };
 
 function formatValue(value: unknown): string {
@@ -52,6 +56,12 @@ function changeSortKey(change: DiffChange): string {
 		case "relationDeleted":
 		case "relationUpdated":
 			return `${kindRank}\0${change.relationSlug}`;
+		case "menuCreated":
+			return `${kindRank}\0${change.menu.name}`;
+		case "menuDeleted":
+		case "menuUpdated":
+		case "menuItemsChanged":
+			return `${kindRank}\0${change.menuName}`;
 	}
 }
 
@@ -117,6 +127,19 @@ function formatOne(change: DiffChange): string[] {
 				change.after as unknown as Record<string, unknown>,
 				change.changedKeys,
 			);
+		case "menuCreated":
+			return [`menu added: ${change.menu.name}`];
+		case "menuDeleted":
+			return [`menu removed: ${change.menuName}`];
+		case "menuUpdated":
+			return formatChangedKeys(
+				`menu ${change.menuName}`,
+				change.before as unknown as Record<string, unknown>,
+				change.after as unknown as Record<string, unknown>,
+				change.changedKeys,
+			);
+		case "menuItemsChanged":
+			return [`menu items changed: ${change.menuName}`];
 	}
 }
 

@@ -2,6 +2,8 @@ import type {
 	NormalizedBlockType,
 	NormalizedCollection,
 	NormalizedField,
+	NormalizedMenu,
+	NormalizedMenuItem,
 	NormalizedRelation,
 } from "../dsl/types.js";
 
@@ -49,6 +51,21 @@ export type DiffChange =
 			before: NormalizedRelation;
 			after: NormalizedRelation;
 			changedKeys: string[];
+	  }
+	| { kind: "menuCreated"; menu: NormalizedMenu }
+	| { kind: "menuDeleted"; menuName: string; menu: NormalizedMenu }
+	| {
+			kind: "menuUpdated";
+			menuName: string;
+			before: NormalizedMenu;
+			after: NormalizedMenu;
+			changedKeys: string[];
+	  }
+	| {
+			kind: "menuItemsChanged";
+			menuName: string;
+			before: NormalizedMenuItem[];
+			after: NormalizedMenuItem[];
 	  };
 
 export type DiffResult = {
