@@ -13,16 +13,6 @@
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-	buildMigration,
-	defineBlockType,
-	defineCollection,
-	defineField,
-	defineSchema,
-	normalizeSchema,
-	planMigration,
-	type SnapshotDocument,
-} from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { createSchemaKitClient } from "../../src/client.js";
 import {
@@ -33,89 +23,23 @@ import {
 } from "../../src/content/openapi.js";
 import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
+	buildBlockVersionScenario,
+	disposableBlockSlug,
+	migrateBlocksMapModuleSource,
+} from "./block-version-scenario.js";
+import {
 	authEnv,
 	createEntry,
 	describeLive as liveDescribe,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
 	readLiveAuthFromEnv,
-	tipSnapshot,
 	uniqueEnv,
 	writeKitRoot,
 } from "./helpers.js";
 
 const auth = readLiveAuthFromEnv();
 const describeLive = liveDescribe(auth);
-
-function disposableBlockSlug(suffix: string): string {
-	const slug = `sk_c_${suffix}`.replace(/[^a-z0-9_]/g, "_").slice(0, 48);
-	return slug.endsWith("_") ? `${slug}x` : slug;
-}
-
-function tipWithBlockAndCollection(
-	base: SnapshotDocument,
-	blockSlug: string,
-	collectionSlug: string,
-	currentVersion: number,
-	includeV2: boolean,
-): SnapshotDocument {
-	const versions = [
-		{
-			version: 1,
-			fields: [
-				defineField({ slug: "heading", label: "Heading", type: "string", required: true }),
-				// Optional field removed in v2 — EmDash treats removal as breaking
-				// (additive optional alone amends v1 even with breaking:true).
-				defineField({ slug: "note", label: "Note", type: "string" }),
-			],
-		},
-	];
-	if (includeV2) {
-		versions.push({
-			version: 2,
-			fields: [defineField({ slug: "heading", label: "Heading", type: "string", required: true })],
-		});
-	}
-	const normalized = normalizeSchema(
-		defineSchema({
-			blockTypes: [
-				defineBlockType({
-					slug: blockSlug,
-					label: `C ${blockSlug}`,
-					currentVersion,
-					versions,
-				}),
-			],
-			collections: [
-				defineCollection({
-					slug: collectionSlug,
-					label: `C ${collectionSlug}`,
-					labelSingular: "Page",
-					supports: ["drafts", "revisions"],
-					fields: [
-						defineField({
-							slug: "layout",
-							label: "Layout",
-							type: "blocks",
-							validation: { allowedTypes: [blockSlug], maxItems: 10 },
-						}),
-					],
-				}),
-			],
-		}),
-	);
-	const blockType = normalized.blockTypes[0];
-	const collection = normalized.collections[0];
-	if (!blockType || !collection) throw new Error("normalize failed");
-	return tipSnapshot(base, {
-		collections: [...base.collections.filter((c) => c.slug !== collectionSlug), collection].sort(
-			(a, b) => a.slug.localeCompare(b.slug),
-		),
-		blockTypes: [...base.blockTypes.filter((b) => b.slug !== blockSlug), blockType].sort((a, b) =>
-			a.slug.localeCompare(b.slug),
-		),
-	});
-}
 
 describe("C blocks-draft-preserved e2e gate", () => {
 	it("skips cleanly when live auth env is absent", () => {
@@ -134,7 +58,7 @@ describeLive("C blocks draft-preserved e2e", () => {
 	it("activate+migrateBlocks keeps draftPending and reports draft-preserved", async () => {
 		const liveFrom = await fetchLiveSnapshot(liveAuth);
 		const suffix = randomUUID().replace(/-/g, "").slice(0, 10);
-		const blockSlug = disposableBlockSlug(suffix);
+		const blockSlug = disposableBlockSlug("sk_c", suffix);
 		const collectionSlug = disposableCollectionSlug(`c_${suffix}`);
 		const environment = uniqueEnv("c_blocks_draft");
 		const env = authEnv(liveAuth);
@@ -143,40 +67,15 @@ describeLive("C blocks draft-preserved e2e", () => {
 			token: liveAuth.token,
 		});
 
-		const withV1 = tipWithBlockAndCollection(liveFrom, blockSlug, collectionSlug, 1, false);
-		const withV2Inactive = tipWithBlockAndCollection(liveFrom, blockSlug, collectionSlug, 1, true);
-		const withV2Active = tipWithBlockAndCollection(liveFrom, blockSlug, collectionSlug, 2, true);
-
-		const createMig = buildMigration({
-			id: `20260101120000_sk_c_create_${suffix}`,
-			from: liveFrom,
-			to: withV1,
-			ops: planMigration(liveFrom, withV1).ops,
-		});
-		const versionMig = buildMigration({
-			id: `20260101120100_sk_c_version_${suffix}`,
-			from: withV1,
-			to: withV2Inactive,
-			ops: planMigration(withV1, withV2Inactive).ops,
-		});
-		const activateMig = buildMigration({
-			id: `20260101120200_sk_c_activate_${suffix}`,
-			from: withV2Inactive,
-			to: withV2Active,
-			ops: planMigration(withV2Inactive, withV2Active).ops,
-			deferredMigrateBlocks: planMigration(withV2Inactive, withV2Active).deferredMigrateBlocks,
-			backfills: [
-				{
-					id: `migrate_blocks_${collectionSlug}_${blockSlug}`,
-					collection: collectionSlug,
-					kind: "migrateBlocks",
-					blockTypeSlug: blockSlug,
-					// EmDash migrateBlocks:true alone does not reshape removed fields —
-					// mapEntry must bump _version and drop retired keys while preserving _key.
-					module: "./migrate-blocks-map.mjs",
-				},
-			],
-		});
+		const { withV1, withV2Inactive, withV2Active, createMig, versionMig, activateMig } =
+			buildBlockVersionScenario({
+				liveFrom,
+				blockSlug,
+				collectionSlug,
+				suffix,
+				idStem: "sk_c",
+				labelPrefix: "C",
+			});
 
 		const phase1 = await writeKitRoot({
 			snapshot: withV1,
@@ -265,24 +164,7 @@ describeLive("C blocks draft-preserved e2e", () => {
 				});
 				await writeFile(
 					join(phase3.root, "migrate-blocks-map.mjs"),
-					`export function mapEntry(entry) {
-  const blockTypeSlug = ${JSON.stringify(blockSlug)};
-  const data = { ...entry.data };
-  for (const [key, value] of Object.entries(data)) {
-    if (!Array.isArray(value)) continue;
-    data[key] = value.map((block) => {
-      if (!block || typeof block !== "object" || block._type !== blockTypeSlug) return block;
-      return {
-        _type: block._type,
-        _version: 2,
-        _key: block._key,
-        heading: block.heading,
-      };
-    });
-  }
-  return { data };
-}
-`,
+					migrateBlocksMapModuleSource(blockSlug),
 					"utf8",
 				);
 				try {

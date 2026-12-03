@@ -33,3 +33,11 @@ export {
 	type ExpandCopyContractField,
 	type ExpandCopyContractScenario,
 } from "./expand-copy-contract-scenario.js";
+
+export {
+	buildBlockVersionScenario,
+	type BlockVersionScenario,
+	disposableBlockSlug,
+	migrateBlocksMapModuleSource,
+	tipWithBlockAndCollection,
+} from "./block-version-scenario.js";
