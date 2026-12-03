@@ -21,6 +21,7 @@ Ask before a breaking change to the DSL, CLI commands or flags, the migration fi
 - **Backfills:** writing a backfill or an expand → contract sequence → [`docs/backfills-playbook.md`](docs/backfills-playbook.md).
 - **Consumer flow:** generate / migrate / check / plan / WIP / finalize as a site sees it → [`docs/getting-started.md`](docs/getting-started.md).
 - **CI and staging:** workflows, staging rehearsal, PR plan comments → [`docs/ci-staging.md`](docs/ci-staging.md).
+- **Content test matrix:** apply/backfill ops × locales/drafts/blocks coverage and next cells → [`docs/migrate-content-matrix.md`](docs/migrate-content-matrix.md).
 - **Releases:** versions, tags, publishing → [`README.md`](README.md#versioning) and [`docs/npm-trusted-publishing.md`](docs/npm-trusted-publishing.md).
 - **Plugin:** anything under `packages/plugin/` → [`packages/plugin/AGENTS.md`](packages/plugin/AGENTS.md).
 - **OpenAPI:** `openapi/schema.ts` is generated from the committed `openapi.json` of pinned EmDash 1.6.0; regenerate with `pnpm openapi:gen`, verify with `pnpm openapi:check`.

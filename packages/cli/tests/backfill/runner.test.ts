@@ -244,6 +244,138 @@ describe("BackfillRunner", () => {
 		expect(report.preservedDrafts).toEqual([]);
 	});
 
+	it("P-04: set across en+fr — draft preserves en, publishes fr", async () => {
+		const setStep: BackfillStep = {
+			id: "set-flag",
+			collection: "posts",
+			kind: "set",
+			toField: "flag",
+			value: "filled",
+		};
+		const listContent = vi.fn(async (params: { locale?: string }) => {
+			if (params.locale === "en") {
+				return { items: [{ id: "en1", data: {} }] };
+			}
+			if (params.locale === "fr") {
+				return { items: [{ id: "fr1", data: {} }] };
+			}
+			return { items: [] };
+		});
+		const getContent = vi.fn(async ({ id }: { id: string }) => {
+			if (id === "en1") return entry({ id, data: {}, _rev: "re", locale: "en" });
+			return entry({ id, data: {}, _rev: "rf", locale: "fr" });
+		});
+		const compareContent = vi.fn(async ({ id }: { id: string }) => ({
+			hasChanges: id === "en1",
+			live: { title: "live" },
+			draft: id === "en1" ? { title: "editor" } : null,
+			draftPending: id === "en1",
+		}));
+		const updateContent = vi.fn(async ({ id, _rev }: { id: string; _rev: string }) =>
+			entry({
+				id,
+				data: { flag: "filled" },
+				_rev: `${_rev}-u`,
+				locale: id === "en1" ? "en" : "fr",
+			}),
+		);
+		const publishContent = vi.fn(async ({ id, _rev }: { id: string; _rev: string }) =>
+			entry({ id, data: {}, _rev: `${_rev}-p`, status: "published" }),
+		);
+		const content = createContentPortSpy({
+			listContent,
+			getContent,
+			compareContent,
+			updateContent,
+			publishContent,
+		});
+		const report = await createBackfillRunner().run(setStep, {
+			locales: ["en", "fr"],
+			content,
+		});
+		expect(report.visited).toBe(2);
+		expect(report.updated).toBe(2);
+		expect(report.published).toBe(1);
+		expect(publishContent).toHaveBeenCalledTimes(1);
+		expect(publishContent).toHaveBeenCalledWith(expect.objectContaining({ id: "fr1" }));
+		expect(publishContent).not.toHaveBeenCalledWith(expect.objectContaining({ id: "en1" }));
+		expect(report.preservedDrafts).toEqual([{ collection: "posts", id: "en1", locale: "en" }]);
+		expect(updateContent).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "en1", data: { flag: "filled" } }),
+		);
+		expect(updateContent).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "fr1", data: { flag: "filled" } }),
+		);
+	});
+
+	it("P-04: map across en+fr — draft preserves en, publishes fr", async () => {
+		const mapStep: BackfillStep = {
+			id: "map-title",
+			collection: "posts",
+			kind: "map",
+			map: "lowercase",
+			fromField: "title",
+			toField: "title",
+		};
+		const listContent = vi.fn(async (params: { locale?: string }) => {
+			if (params.locale === "en") {
+				return { items: [{ id: "en1", data: { title: "Hello" } }] };
+			}
+			if (params.locale === "fr") {
+				return { items: [{ id: "fr1", data: { title: "Bonjour" } }] };
+			}
+			return { items: [] };
+		});
+		const getContent = vi.fn(async ({ id }: { id: string }) => {
+			if (id === "en1") {
+				return entry({ id, data: { title: "Hello" }, _rev: "re", locale: "en" });
+			}
+			return entry({ id, data: { title: "Bonjour" }, _rev: "rf", locale: "fr" });
+		});
+		const compareContent = vi.fn(async ({ id }: { id: string }) => ({
+			hasChanges: id === "en1",
+			live: { title: "live" },
+			draft: id === "en1" ? { title: "editor" } : null,
+			draftPending: id === "en1",
+		}));
+		const updateContent = vi.fn(
+			async ({ id, _rev, data }: { id: string; _rev: string; data?: Record<string, unknown> }) =>
+				entry({
+					id,
+					data: data ?? {},
+					_rev: `${_rev}-u`,
+					locale: id === "en1" ? "en" : "fr",
+				}),
+		);
+		const publishContent = vi.fn(async ({ id, _rev }: { id: string; _rev: string }) =>
+			entry({ id, data: {}, _rev: `${_rev}-p`, status: "published" }),
+		);
+		const content = createContentPortSpy({
+			listContent,
+			getContent,
+			compareContent,
+			updateContent,
+			publishContent,
+		});
+		const report = await createBackfillRunner().run(mapStep, {
+			locales: ["en", "fr"],
+			content,
+		});
+		expect(report.visited).toBe(2);
+		expect(report.updated).toBe(2);
+		expect(report.published).toBe(1);
+		expect(publishContent).toHaveBeenCalledTimes(1);
+		expect(publishContent).toHaveBeenCalledWith(expect.objectContaining({ id: "fr1" }));
+		expect(publishContent).not.toHaveBeenCalledWith(expect.objectContaining({ id: "en1" }));
+		expect(report.preservedDrafts).toEqual([{ collection: "posts", id: "en1", locale: "en" }]);
+		expect(updateContent).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "en1", data: { title: "hello" } }),
+		);
+		expect(updateContent).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "fr1", data: { title: "bonjour" } }),
+		);
+	});
+
 	it("writes references once per translation group", async () => {
 		const refStep: BackfillStep = {
 			id: "ref-copy",

@@ -11,123 +11,25 @@
  * Skips cleanly when EMDASH_URL / EMDASH_TOKEN are absent (CI without secrets).
  */
 import { randomUUID } from "node:crypto";
-import {
-	buildMigration,
-	buildSnapshot,
-	defineCollection,
-	defineField,
-	defineSchema,
-	type MigrationDocument,
-	normalizeSchema,
-	planMigration,
-	type SnapshotDocument,
-} from "@bbtgnn/emdash-schema-kit-core";
+import { buildMigration, type MigrationDocument } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { createSchemaKitClient } from "../../src/client.js";
-import {
-	compareContent,
-	getContent,
-	publishContent,
-	updateContent,
-} from "../../src/content/openapi.js";
+import { compareContent, getContent, updateContent } from "../../src/content/openapi.js";
 import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,
+	buildExpandCopyContractScenario,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
-	type LiveAuth,
+	describeLive as liveDescribe,
 	readLiveAuthFromEnv,
+	seedPublishedEnFr,
 	uniqueEnv,
 	writeKitRoot,
 } from "./helpers.js";
 
 const auth = readLiveAuthFromEnv();
-const describeLive = auth ? describe : describe.skip;
-
-function collectionWithFields(
-	slug: string,
-	fields: Array<{ slug: string; label: string; sortOrder?: number }>,
-): ReturnType<typeof normalizeSchema>["collections"][number] {
-	const normalized = normalizeSchema(
-		defineSchema({
-			collections: [
-				defineCollection({
-					slug,
-					label: `M7 ${slug}`,
-					labelSingular: "Item",
-					supports: ["drafts", "revisions"],
-					fields: fields.map((f) =>
-						defineField({
-							slug: f.slug,
-							label: f.label,
-							type: "string",
-							required: false,
-							translatable: true,
-							...(f.sortOrder !== undefined ? { sortOrder: f.sortOrder } : {}),
-						}),
-					),
-				}),
-			],
-		}),
-	).collections[0];
-	if (!normalized) throw new Error("failed to normalize collection");
-	return normalized;
-}
-
-function tipWithCollection(
-	base: SnapshotDocument,
-	collection: ReturnType<typeof collectionWithFields>,
-): SnapshotDocument {
-	return buildSnapshot({
-		collections: [...base.collections.filter((c) => c.slug !== collection.slug), collection].sort(
-			(a, b) => a.slug.localeCompare(b.slug),
-		),
-		blockTypes: base.blockTypes,
-		relations: base.relations,
-	});
-}
-
-async function createEntry(
-	liveAuth: LiveAuth,
-	collection: string,
-	body: {
-		data: Record<string, unknown>;
-		locale?: string;
-		translationOf?: string;
-		slug?: string;
-	},
-): Promise<{ id: string; _rev: string }> {
-	const client = createSchemaKitClient({ baseUrl: liveAuth.baseUrl, token: liveAuth.token });
-	const created = await client.POST("/_emdash/api/content/{collection}", {
-		params: { path: { collection } },
-		body: {
-			status: "draft",
-			data: body.data,
-			...(body.locale !== undefined ? { locale: body.locale } : {}),
-			...(body.translationOf !== undefined ? { translationOf: body.translationOf } : {}),
-			...(body.slug !== undefined ? { slug: body.slug } : {}),
-		} as never,
-	});
-	if (created.error || !created.data) {
-		throw new Error(`createContent failed: ${JSON.stringify(created.error)}`);
-	}
-	const envelope = created.data as unknown as {
-		data?: { item?: { id?: string }; _rev?: string };
-		item?: { id?: string };
-		_rev?: string;
-	};
-	const payload = envelope.data ?? envelope;
-	const item = (payload.item ?? {}) as { id?: string; _rev?: string };
-	const id = typeof item.id === "string" ? item.id : "";
-	const rev =
-		typeof payload._rev === "string"
-			? payload._rev
-			: typeof item._rev === "string"
-				? item._rev
-				: "";
-	if (!id) throw new Error("createContent returned no id");
-	return { id, _rev: rev };
-}
+const describeLive = liveDescribe(auth);
 
 describe("M7 rename-backfill e2e gate", () => {
 	it("skips cleanly when live auth env is absent", () => {
@@ -154,67 +56,26 @@ describeLive("M7 rename-as-copy e2e", () => {
 			token: liveAuth.token,
 		});
 
-		const withOld = tipWithCollection(
+		const {
+			withOld,
+			withBoth,
+			withContract: withNewOnly,
+			expandMig,
+			expandAddFieldId: expandRenameId,
+			expandAddFieldMig: expandRenameMig,
+			backfillMig,
+			contractOps,
+			deleteFieldIndex: deleteIndex,
+		} = buildExpandCopyContractScenario({
 			liveFrom,
-			collectionWithFields(collectionSlug, [{ slug: "old_title", label: "Old title" }]),
-		);
-		const withBoth = tipWithCollection(
-			liveFrom,
-			collectionWithFields(collectionSlug, [
-				{ slug: "old_title", label: "Old title" },
-				{ slug: "new_title", label: "New title" },
-			]),
-		);
-		// After deleteField, EmDash keeps new_title.sortOrder=1 (normalize always
-		// assigns declaration index — patch after normalize so contract tip matches live).
-		const newOnlyCollection = collectionWithFields(collectionSlug, [
-			{ slug: "new_title", label: "New title" },
-		]);
-		const newTitleField = newOnlyCollection.fields.find((f) => f.slug === "new_title");
-		if (newTitleField) newTitleField.sortOrder = 1;
-		const withNewOnly = tipWithCollection(liveFrom, newOnlyCollection);
-
-		const expandMig = buildMigration({
-			id: `20260101120000_sk_m7_expand_${suffix}`,
-			from: liveFrom,
-			to: withOld,
-			ops: planMigration(liveFrom, withOld).ops,
+			collectionSlug,
+			suffix,
+			idStem: "sk_m7",
+			fromField: { slug: "old_title", label: "Old title" },
+			toField: { slug: "new_title", label: "New title" },
+			backfillId: "copy_old_to_new",
+			deferredMessage: "After backfill from old_title to new_title, delete field old_title.",
 		});
-		const expandRenameId = `20260101120100_sk_m7_add_new_${suffix}`;
-		const expandRenameMig = buildMigration({
-			id: expandRenameId,
-			from: withOld,
-			to: withBoth,
-			ops: planMigration(withOld, withBoth).ops,
-			deferredContract: [
-				{
-					kind: "field",
-					target: { collection: collectionSlug, slug: "old_title" },
-					message: "After backfill from old_title to new_title, delete field old_title.",
-				},
-			],
-		});
-		const backfillMig = buildMigration({
-			id: `20260101120200_sk_m7_copy_${suffix}`,
-			from: withBoth,
-			to: withBoth,
-			ops: [],
-			backfills: [
-				{
-					id: "copy_old_to_new",
-					collection: collectionSlug,
-					kind: "copy",
-					fromField: "old_title",
-					toField: "new_title",
-				},
-			],
-		});
-
-		const contractOps = planMigration(withBoth, withNewOnly).ops;
-		const deleteIndex = Math.max(
-			0,
-			contractOps.findIndex((o) => o.op === "deleteField"),
-		);
 
 		// Phase 1 — create disposable collection with old_title
 		const phase1 = await writeKitRoot({ snapshot: withOld, migrations: [expandMig] });
@@ -229,39 +90,14 @@ describeLive("M7 rename-as-copy e2e", () => {
 				expect.fail(`phase1 expand failed: ${r1.code} — ${r1.messages.join(" | ")}`);
 			}
 
-			const en = await createEntry(liveAuth, collectionSlug, {
-				data: { old_title: "Hello EN" },
-				locale: "en",
-				slug: `m7-en-${suffix}`,
+			const {
+				enId,
+				frId,
+				impactCount: oldTitleImpact,
+			} = await seedPublishedEnFr(liveAuth, collectionSlug, {
+				en: { data: { old_title: "Hello EN" }, slug: `m7-en-${suffix}` },
+				fr: { data: { old_title: "Bonjour FR" }, slug: `m7-fr-${suffix}` },
 			});
-			const enFresh = await getContent(client, { collection: collectionSlug, id: en.id });
-			await publishContent(client, {
-				collection: collectionSlug,
-				id: en.id,
-				_rev: enFresh._rev,
-			});
-
-			let frId: string | undefined;
-			try {
-				const fr = await createEntry(liveAuth, collectionSlug, {
-					data: { old_title: "Bonjour FR" },
-					locale: "fr",
-					translationOf: en.id,
-					slug: `m7-fr-${suffix}`,
-				});
-				frId = fr.id;
-				const frFresh = await getContent(client, { collection: collectionSlug, id: fr.id });
-				await publishContent(client, {
-					collection: collectionSlug,
-					id: fr.id,
-					_rev: frFresh._rev,
-				});
-			} catch {
-				frId = undefined;
-			}
-
-			// Copy does not clear old_title — P-03 impact is locale count still holding values.
-			const oldTitleImpact = frId ? 2 : 1;
 			const contractMig: MigrationDocument = buildMigration({
 				id: `20260101120300_sk_m7_contract_${suffix}`,
 				from: withBoth,
@@ -282,10 +118,10 @@ describeLive("M7 rename-as-copy e2e", () => {
 				},
 			});
 
-			const liveEn = await getContent(client, { collection: collectionSlug, id: en.id });
+			const liveEn = await getContent(client, { collection: collectionSlug, id: enId });
 			await updateContent(client, {
 				collection: collectionSlug,
-				id: en.id,
+				id: enId,
 				_rev: liveEn._rev,
 				data: { old_title: "Hello EN (draft pending)" },
 			});
@@ -293,7 +129,7 @@ describeLive("M7 rename-as-copy e2e", () => {
 				(
 					await compareContent(client, {
 						collection: collectionSlug,
-						id: en.id,
+						id: enId,
 					})
 				).draftPending,
 			).toBe(true);
@@ -329,13 +165,13 @@ describeLive("M7 rename-as-copy e2e", () => {
 					if (!r3.ok) {
 						expect.fail(`phase3 backfill failed: ${r3.code} — ${r3.messages.join(" | ")}`);
 					}
-					expect(r3.messages.some((m) => m.includes("draft-preserved") && m.includes(en.id))).toBe(
+					expect(r3.messages.some((m) => m.includes("draft-preserved") && m.includes(enId))).toBe(
 						true,
 					);
 
 					const afterEn = await getContent(client, {
 						collection: collectionSlug,
-						id: en.id,
+						id: enId,
 					});
 					expect(afterEn.data.new_title).toBeTruthy();
 					expect(afterEn._rev.length).toBeGreaterThan(0);
@@ -343,7 +179,7 @@ describeLive("M7 rename-as-copy e2e", () => {
 						(
 							await compareContent(client, {
 								collection: collectionSlug,
-								id: en.id,
+								id: enId,
 							})
 						).draftPending,
 					).toBe(true);

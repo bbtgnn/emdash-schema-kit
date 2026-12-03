@@ -18,6 +18,7 @@ import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,
 	fetchLiveSnapshot,
+	describeLive as liveDescribe,
 	mutateAppliedMigrationChecksum,
 	pluginClient,
 	prepareBaselineWorkspace,
@@ -28,7 +29,7 @@ import {
 } from "./helpers.js";
 
 const auth = readLiveAuthFromEnv();
-const describeLive = auth ? describe : describe.skip;
+const describeLive = liveDescribe(auth);
 
 describeLive("M4 migrate acceptance e2e", () => {
 	const liveAuth = auth as NonNullable<typeof auth>;

@@ -544,6 +544,22 @@ const deleteField: OpHandler<Extract<MigrationOp, { op: "deleteField" }>> = asyn
 	});
 };
 
+/**
+ * DELETE collection with `?force=true`. EmDash refuses non-empty deletes without force;
+ * P-02/P-03 already gated content. force is live API (pinned openapi.json omits the query).
+ */
+export function deleteCollectionForceWrite(
+	client: SchemaKitClient,
+	op: Extract<MigrationOp, { op: "deleteCollection" }>,
+	idempotency?: ApplyOpIdempotencyContext,
+) {
+	const path = { slug: op.collectionSlug };
+	return client.DELETE(
+		"/_emdash/api/schema/collections/{slug}",
+		withSchemaIdempotency({ params: { path, query: { force: true } } }, op, idempotency) as never,
+	);
+}
+
 const deleteCollection: OpHandler<Extract<MigrationOp, { op: "deleteCollection" }>> = async (
 	op,
 	ctx,
@@ -556,11 +572,7 @@ const deleteCollection: OpHandler<Extract<MigrationOp, { op: "deleteCollection" 
 	return deleteIfPresent({
 		probe,
 		probeFailedMessage: `Failed to probe collection ${op.collectionSlug} before delete`,
-		write: () =>
-			ctx.client.DELETE(
-				"/_emdash/api/schema/collections/{slug}",
-				withSchemaIdempotency({ params: { path } }, op, ctx.idempotency) as never,
-			),
+		write: () => deleteCollectionForceWrite(ctx.client, op, ctx.idempotency),
 		writeFailedMessage: `Failed to delete collection ${op.collectionSlug}`,
 	});
 };

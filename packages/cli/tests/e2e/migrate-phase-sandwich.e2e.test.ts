@@ -13,74 +13,28 @@
 import { randomUUID } from "node:crypto";
 import {
 	buildMigration,
-	buildSnapshot,
-	defineCollection,
-	defineField,
-	defineSchema,
 	type MigrationDocument,
-	normalizeSchema,
 	planMigration,
-	type SnapshotDocument,
 } from "@bbtgnn/emdash-schema-kit-core";
 import { describe, expect, it } from "vitest";
 import { runCheckEnv } from "../../src/check/run-check-env.js";
 import { runMigrate } from "../../src/migrate/run-migrate.js";
 import {
 	authEnv,
+	collectionWithFields,
 	disposableCollectionSlug,
 	fetchLiveSnapshot,
 	type LiveAuth,
+	describeLive as liveDescribe,
 	pluginClient,
 	readLiveAuthFromEnv,
+	tipWithCollection,
 	uniqueEnv,
 	writeKitRoot,
 } from "./helpers.js";
 
 const auth = readLiveAuthFromEnv();
-const describeLive = auth ? describe : describe.skip;
-
-function collectionWithFields(
-	slug: string,
-	fields: Array<{ slug: string; label: string; sortOrder?: number }>,
-): ReturnType<typeof normalizeSchema>["collections"][number] {
-	const normalized = normalizeSchema(
-		defineSchema({
-			collections: [
-				defineCollection({
-					slug,
-					label: `Phase sandwich ${slug}`,
-					labelSingular: "Item",
-					supports: ["drafts", "revisions"],
-					fields: fields.map((f) =>
-						defineField({
-							slug: f.slug,
-							label: f.label,
-							type: "string",
-							required: false,
-							translatable: true,
-							...(f.sortOrder !== undefined ? { sortOrder: f.sortOrder } : {}),
-						}),
-					),
-				}),
-			],
-		}),
-	).collections[0];
-	if (!normalized) throw new Error("failed to normalize collection");
-	return normalized;
-}
-
-function tipWithCollection(
-	base: SnapshotDocument,
-	collection: ReturnType<typeof collectionWithFields>,
-): SnapshotDocument {
-	return buildSnapshot({
-		collections: [...base.collections.filter((c) => c.slug !== collection.slug), collection].sort(
-			(a, b) => a.slug.localeCompare(b.slug),
-		),
-		blockTypes: base.blockTypes,
-		relations: base.relations,
-	});
-}
+const describeLive = liveDescribe(auth);
 
 async function buildRenameSandwichKit(liveAuth: LiveAuth): Promise<{
 	root: string;

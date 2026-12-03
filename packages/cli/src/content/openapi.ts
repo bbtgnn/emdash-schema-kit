@@ -5,6 +5,7 @@ import type {
 	CompareContentResult,
 	ContentEntry,
 	ContentPort,
+	CreateContentParams,
 	GetContentParams,
 	ListContentPage,
 	ListContentParams,
@@ -94,6 +95,39 @@ function parseContentEntry(
 		...(draftRevisionId !== undefined ? { draftRevisionId } : {}),
 		...(liveRevisionId !== undefined ? { liveRevisionId } : {}),
 	};
+}
+
+/**
+ * Thin OpenAPI `createContent` helper (POST `/_emdash/api/content/{collection}`).
+ * Draft-oriented create matching EmDash ContentCreateBody.
+ */
+export async function createContent(
+	client: SchemaKitClient,
+	params: CreateContentParams,
+): Promise<ContentEntry> {
+	const result = await client.POST("/_emdash/api/content/{collection}", {
+		params: {
+			path: { collection: params.collection },
+		},
+		body: {
+			status: params.status ?? "draft",
+			data: params.data,
+			...(params.locale !== undefined ? { locale: params.locale } : {}),
+			...(params.translationOf !== undefined ? { translationOf: params.translationOf } : {}),
+			...(params.slug !== undefined ? { slug: params.slug } : {}),
+		},
+	});
+
+	const status = result.response?.status ?? 0;
+	if (result.error || !result.data) {
+		const { message, code } = extractApiErrorMessage(
+			result.error,
+			`createContent failed (HTTP ${status || "unknown"})`,
+		);
+		throw new ContentHttpError(message, status || 500, code);
+	}
+
+	return parseContentEntry(result.data, { id: "", status: "draft" });
 }
 
 /**
@@ -340,6 +374,7 @@ export async function listTranslations(
  */
 export function createOpenApiContentPort(client: SchemaKitClient): ContentPort {
 	return {
+		createContent: (params) => createContent(client, params),
 		listContent: (params) => listContent(client, params),
 		getContent: (params) => getContent(client, params),
 		updateContent: (params) => updateContent(client, params),

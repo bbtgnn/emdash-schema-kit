@@ -1,5 +1,5 @@
 /**
- * Content REST seam: one port for list/get/update/publish/compare/translations.
+ * Content REST seam: one port for create/list/get/update/publish/compare/translations.
  * Callers learn {@link ContentPort}; OpenAPI and in-memory adapters sit behind it.
  */
 
@@ -42,6 +42,16 @@ export type ListContentParams = {
 		| "all";
 	limit?: number;
 	cursor?: string;
+};
+
+export type CreateContentParams = {
+	collection: string;
+	data: Record<string, unknown>;
+	/** EmDash create accepts draft only on this route. */
+	status?: "draft";
+	locale?: string;
+	translationOf?: string;
+	slug?: string;
 };
 
 export type GetContentParams = {
@@ -117,6 +127,7 @@ export type ListTranslationsParams = {
  * (or Error for list) on transport/API failure.
  */
 export type ContentPort = {
+	createContent: (params: CreateContentParams) => Promise<ContentEntry>;
 	listContent: (params: ListContentParams) => Promise<ListContentPage>;
 	getContent: (params: GetContentParams) => Promise<ContentEntry>;
 	updateContent: (params: UpdateContentParams) => Promise<ContentEntry>;
