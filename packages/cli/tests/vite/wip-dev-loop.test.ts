@@ -145,6 +145,56 @@ describe("createWipDevLoop", () => {
 		]);
 	});
 
+	it("destructive-looking messages without pending.destructive → reason blocked", async () => {
+		const logger = createLogger();
+		const onStatus = vi.fn();
+		const generate = vi.fn(
+			async (): Promise<GenerateResult> => ({
+				ok: false,
+				status: "blocked",
+				messages: [
+					"Destructive changes detected (deleteField/deleteCollection). Re-run with --yes-destructive and --approved-impact.",
+				],
+			}),
+		);
+		const migrate = vi.fn();
+
+		const loop = createWipDevLoop({
+			root: "/kit",
+			debounceMs: 0,
+			logger,
+			onStatus,
+			loadTarget: async () => emptySnap,
+			generate,
+			migrate,
+		});
+
+		loop.notify();
+		await loop.flush();
+
+		expect(migrate).not.toHaveBeenCalled();
+		expect(
+			logger.lines.some(
+				(l) => l.level === "warn" && /Destructive schema change blocked/.test(l.msg),
+			),
+		).toBe(false);
+		expect(
+			logger.lines.some(
+				(l) => l.level === "warn" && /WIP generate blocked — migrate skipped/.test(l.msg),
+			),
+		).toBe(true);
+		expect(onStatus.mock.calls.map((c) => c[0] as SchemaKitStatusEvent)).toEqual([
+			{
+				type: SCHEMA_KIT_STATUS_EVENT,
+				phase: "generate",
+				status: "blocked",
+				reason: "blocked",
+				message:
+					"Destructive changes detected (deleteField/deleteCollection). Re-run with --yes-destructive and --approved-impact.",
+			},
+		]);
+	});
+
 	it("rename blocked generate → status carries pending renames", async () => {
 		const logger = createLogger();
 		const onStatus = vi.fn();

@@ -76,8 +76,6 @@ export type WipDevLoop = {
 
 const LOG_PREFIX = "[schema-kit]";
 
-const DESTRUCTIVE_HINT = /yes-destructive|approved-impact|Destructive changes detected/i;
-
 /**
  * Debounced, single-flight WIP generate → conditional migrate loop.
  * Destructive / hint inputs are the caller's concern (e.g. overlay files in schemaKitDev).
@@ -187,8 +185,7 @@ export function createWipDevLoop(options: WipDevLoopOptions): WipDevLoop {
 			}
 
 			if (!result.ok) {
-				const joined = result.messages.join("\n");
-				const destructive = DESTRUCTIVE_HINT.test(joined);
+				const destructive = (result.pending?.destructive?.length ?? 0) > 0;
 				if (destructive) {
 					logger.warn(
 						`${LOG_PREFIX} Destructive schema change blocked — migrate skipped. ` +
