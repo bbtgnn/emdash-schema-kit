@@ -4,10 +4,13 @@ import {
 	buildMigration,
 	type DataPrecondition,
 	type DeferredMigrateBlocksNote,
+	type DestructiveDeleteOp,
 	GUIDANCE,
+	isDestructiveDeleteOp,
 	type MigrationDocument,
 	type MigrationOp,
 	planMigration,
+	type RenameCandidate,
 	type RenameHints,
 	renameCandidateGuidance,
 	type SnapshotDocument,
@@ -27,6 +30,29 @@ import {
 	validateDestructiveConfirmation,
 } from "./confirm-destructive.js";
 import { rewriteNeedsDataFlips } from "./rewrite-needs-data.js";
+
+/** Structured overlay choices when generate blocks on rename or destructive deletes. */
+export type GeneratePendingDestructive = {
+	op: "deleteField" | "deleteCollection" | "deleteMenu";
+	collection?: string;
+	field?: string;
+	menu?: string;
+};
+
+export type GeneratePending = {
+	renames?: RenameCandidate[];
+	destructive?: GeneratePendingDestructive[];
+};
+
+function pendingDestructiveFromOp(op: DestructiveDeleteOp): GeneratePendingDestructive {
+	if (op.op === "deleteField") {
+		return { op: "deleteField", collection: op.collectionSlug, field: op.fieldSlug };
+	}
+	if (op.op === "deleteMenu") {
+		return { op: "deleteMenu", menu: op.menuName };
+	}
+	return { op: "deleteCollection", collection: op.collectionSlug };
+}
 
 /**
  * Deep generate-time planner (internal to {@link createGenerateSession}): snapshots + declared
@@ -56,7 +82,7 @@ export type MigrationPlannerInput = {
 
 export type MigrationPlanResult =
 	| { status: "noop"; message: string }
-	| { status: "blocked"; messages: string[] }
+	| { status: "blocked"; messages: string[]; pending?: GeneratePending }
 	| {
 			status: "ready";
 			migration: MigrationDocument;
@@ -159,7 +185,13 @@ export function planMigrationGenerate(input: MigrationPlannerInput): MigrationPl
 
 	const blocked = collectBlockMessages(plan, needsDataRewritable);
 	if (blocked.length > 0) {
-		return { status: "blocked", messages: blocked };
+		return {
+			status: "blocked",
+			messages: blocked,
+			...(plan.unresolvedRenames.length > 0
+				? { pending: { renames: plan.unresolvedRenames } }
+				: {}),
+		};
 	}
 	if (plan.ops.length === 0 && backfillsIn.length === 0) {
 		return { status: "blocked", messages: [GUIDANCE.emptyMigrationPlan] };
@@ -229,6 +261,7 @@ export function planMigrationGenerate(input: MigrationPlannerInput): MigrationPl
 		const pendingContracts = findOutstandingDeferredContracts(input.earlierMigrations ?? [])
 			.filter(({ note }) => ops.some((op) => noteMatchesDelete(note, op)))
 			.map(({ migrationId, note }) => `${describeDeferredTarget(note)} (from ${migrationId})`);
+		const destructive = ops.filter(isDestructiveDeleteOp).map(pendingDestructiveFromOp);
 		return {
 			status: "blocked",
 			messages: [
@@ -239,6 +272,7 @@ export function planMigrationGenerate(input: MigrationPlannerInput): MigrationPl
 					: []),
 				destructiveConfirm.error,
 			],
+			...(destructive.length > 0 ? { pending: { destructive } } : {}),
 		};
 	}
 

@@ -7,7 +7,11 @@ import {
 } from "./generate-session.js";
 import type { GenerateHints } from "./hints.js";
 
-export type { GenerateResult } from "./generate-session.js";
+export type {
+	GeneratePending,
+	GeneratePendingDestructive,
+	GenerateResult,
+} from "./generate-session.js";
 export { createGenerateSession } from "./generate-session.js";
 
 /** CLI edge options for {@link runGenerate}: target + session options before GenerateSession. */

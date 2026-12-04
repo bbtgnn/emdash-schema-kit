@@ -58,6 +58,9 @@ describe("runGenerate destructive gate", () => {
 			expect(result.ok).toBe(false);
 			if (!result.ok) {
 				expect(result.messages.join(" ")).toMatch(/--yes-destructive/);
+				expect(result.pending).toEqual({
+					destructive: [{ op: "deleteField", collection: "posts", field: "body" }],
+				});
 			}
 		} finally {
 			await cleanup();

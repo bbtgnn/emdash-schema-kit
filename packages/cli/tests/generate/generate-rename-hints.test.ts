@@ -77,6 +77,18 @@ describe("runGenerate rename hints", () => {
 		try {
 			const result = await runGenerate({ root, targetSnapshot: renamedFieldSnapshot() });
 			expect(result.ok).toBe(false);
+			if (!result.ok) {
+				expect(result.pending).toEqual({
+					renames: [
+						{
+							kind: "field",
+							collectionSlug: "posts",
+							deletedSlug: "old_name",
+							createdSlug: "new_name",
+						},
+					],
+				});
+			}
 		} finally {
 			await cleanup();
 		}

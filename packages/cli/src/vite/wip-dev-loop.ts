@@ -1,4 +1,5 @@
 import type { SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
+import type { GeneratePending } from "../generate/migration-planner.js";
 import type { GenerateResult } from "../generate/run-generate.js";
 import type { MigrateResult } from "../migrate/run-migrate.js";
 
@@ -26,6 +27,7 @@ export type SchemaKitStatusEvent = {
 	migrationId?: string;
 	appliedMigrationIds?: string[];
 	reason?: SchemaKitStatusReason;
+	pending?: GeneratePending;
 };
 
 export type WipDevLogger = {
@@ -78,7 +80,8 @@ const DESTRUCTIVE_HINT = /yes-destructive|approved-impact|Destructive changes de
 
 /**
  * Debounced, single-flight WIP generate → conditional migrate loop.
- * Never passes destructive confirm flags. Migrate runs only on all-safe `written`.
+ * Destructive / hint inputs are the caller's concern (e.g. overlay files in schemaKitDev).
+ * Migrate runs only on all-safe `written`.
  */
 export function createWipDevLoop(options: WipDevLoopOptions): WipDevLoop {
 	const root = options.root;
@@ -203,6 +206,7 @@ export function createWipDevLoop(options: WipDevLoopOptions): WipDevLoop {
 					status: "blocked",
 					reason: destructive ? "destructive" : "blocked",
 					...(result.messages[0] !== undefined ? { message: result.messages[0] } : {}),
+					...(result.pending !== undefined ? { pending: result.pending } : {}),
 				});
 			}
 		} catch (err) {

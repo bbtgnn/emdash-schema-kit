@@ -83,12 +83,13 @@ describe("reduceStatusChipState", () => {
 			appliedMigrationIds: ["wip"],
 		};
 		const next = reduceStatusChipState(
-			reduceStatusChipState({ generate: "—", migrate: "—" }, written),
+			reduceStatusChipState({ generate: "—", migrate: "—", interactive: false }, written),
 			applied,
 		);
 		expect(next).toEqual({
 			generate: "generate: written (wip)",
 			migrate: "migrate: applied (wip)",
+			interactive: false,
 		});
 	});
 });
@@ -141,7 +142,7 @@ function fakeDevServer(send: ReturnType<typeof vi.fn>): ViteDevServer {
 			logger: { info: () => {}, warn: () => {}, error: () => {} },
 		},
 		watcher: { add: vi.fn(), on: vi.fn() },
-		ws: { send },
+		ws: { send, on: vi.fn() },
 		httpServer: { once: vi.fn() },
 	} as unknown as ViteDevServer;
 }

@@ -94,6 +94,9 @@ describe("createWipDevLoop", () => {
 				messages: [
 					"Destructive changes detected (deleteField/deleteCollection). Re-run with --yes-destructive and --approved-impact.",
 				],
+				pending: {
+					destructive: [{ op: "deleteField", collection: "posts", field: "body" }],
+				},
 			}),
 		);
 		const migrate = vi.fn(
@@ -135,6 +138,66 @@ describe("createWipDevLoop", () => {
 				reason: "destructive",
 				message:
 					"Destructive changes detected (deleteField/deleteCollection). Re-run with --yes-destructive and --approved-impact.",
+				pending: {
+					destructive: [{ op: "deleteField", collection: "posts", field: "body" }],
+				},
+			},
+		]);
+	});
+
+	it("rename blocked generate → status carries pending renames", async () => {
+		const logger = createLogger();
+		const onStatus = vi.fn();
+		const generate = vi.fn(
+			async (): Promise<GenerateResult> => ({
+				ok: false,
+				status: "blocked",
+				messages: ["Possible rename detected. Provide --hints to confirm."],
+				pending: {
+					renames: [
+						{
+							kind: "field",
+							collectionSlug: "posts",
+							deletedSlug: "title",
+							createdSlug: "headline",
+						},
+					],
+				},
+			}),
+		);
+		const migrate = vi.fn();
+
+		const loop = createWipDevLoop({
+			root: "/kit",
+			debounceMs: 0,
+			logger,
+			onStatus,
+			loadTarget: async () => emptySnap,
+			generate,
+			migrate,
+		});
+
+		loop.notify();
+		await loop.flush();
+
+		expect(migrate).not.toHaveBeenCalled();
+		expect(onStatus.mock.calls.map((c) => c[0] as SchemaKitStatusEvent)).toEqual([
+			{
+				type: SCHEMA_KIT_STATUS_EVENT,
+				phase: "generate",
+				status: "blocked",
+				reason: "blocked",
+				message: "Possible rename detected. Provide --hints to confirm.",
+				pending: {
+					renames: [
+						{
+							kind: "field",
+							collectionSlug: "posts",
+							deletedSlug: "title",
+							createdSlug: "headline",
+						},
+					],
+				},
 			},
 		]);
 	});

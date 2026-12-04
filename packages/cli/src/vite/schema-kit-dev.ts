@@ -12,6 +12,12 @@ import { resolvePaths } from "../fs/paths.js";
 import { runGenerate } from "../generate/run-generate.js";
 import { runMigrate } from "../migrate/run-migrate.js";
 import {
+	resolveOverlayGenerateInputs,
+	SCHEMA_KIT_ANSWER_EVENT,
+	type SchemaKitAnswerPayload,
+	writeOverlayAnswers,
+} from "./overlay-answers.js";
+import {
 	createWipDevLoop,
 	SCHEMA_KIT_STATUS_EVENT,
 	type WipDevLogger,
@@ -114,7 +120,9 @@ async function loadTargetViaSsr(
  * Vite plugin: on schema def changes during `vite`/`astro` serve, rewrite WIP
  * via `runGenerate({ wip: true })` and auto-migrate only when the write is all-safe.
  *
- * Never passes `--yes-destructive` / approved impact. Soft-fails into the Vite logger.
+ * Destructive / rename answers arrive on {@link SCHEMA_KIT_ANSWER_EVENT}, persist under
+ * `.schema-kit/overlay/`, then re-kick the loop; generate reads those durable CLI inputs.
+ * Soft-fails into the Vite logger.
  */
 export function schemaKitDev(options: SchemaKitDevOptions = {}): Plugin {
 	let loop: WipDevLoop | undefined;
@@ -164,17 +172,30 @@ export function schemaKitDev(options: SchemaKitDevOptions = {}): Plugin {
 					server.ws.send(SCHEMA_KIT_STATUS_EVENT, event);
 				},
 				loadTarget: () => loadTargetViaSsr(server, defsEntry),
-				generate: (input) =>
-					runGenerate({
+				generate: async (input) => {
+					const overlay = await resolveOverlayGenerateInputs(input.root);
+					return runGenerate({
 						root: input.root,
 						wip: true,
 						targetSnapshot: input.targetSnapshot,
-					}),
+						...overlay,
+					});
+				},
 				migrate: (input) =>
 					runMigrate({
 						environment: input.environment,
 						root: input.root,
 					}),
+			});
+
+			server.ws.on(SCHEMA_KIT_ANSWER_EVENT, async (data: SchemaKitAnswerPayload) => {
+				try {
+					await writeOverlayAnswers(root, data ?? {});
+					loop?.notify();
+				} catch (err) {
+					const message = err instanceof Error ? err.message : String(err);
+					server.config.logger.error(`[schema-kit] failed to persist answer: ${message}`);
+				}
 			});
 
 			const onFsEvent = (file: string) => {

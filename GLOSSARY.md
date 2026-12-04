@@ -66,7 +66,7 @@ Domain and architecture language for emdash-schema-kit. Prefer these names in co
 |------|---------|
 | **GenerateSession** | Deep write-side twin of PlanSession: local generate without a remote env. Callers learn `createGenerateSession(…).generate(target) → GenerateResult`. Owns flag/hint merge, migration id allocation, earlier-migration load, MigrationPlanner, and MigrationWriter; FS is local-substitutable via kit root (no ports). |
 | **GenerateSessionHooks** | Internal seam for tests (and clock/seed): override `now` / `seedExtras`. Not part of the production interface. |
-| **GenerateResult** | Observable outcome of a GenerateSession generate: success (`noop` \| `written`) or blocked messages. Distinct from MigrationPlanResult (planner-only). |
+| **GenerateResult** | Observable outcome of a GenerateSession generate: success (`noop` \| `written`) or blocked messages (blocked may also carry structured `pending` for overlay/CLI consumers). Distinct from MigrationPlanResult (planner-only). |
 | **MigrationPlanner** | Deep pure module behind GenerateSession that turns from/to snapshots plus declared backfills/flags into a generate outcome: `noop` \| `blocked` \| `ready` (migration document + tip snapshot). Owns block messages, needs-data rewrite eligibility, destructive confirmation, and `expandsFrom`. |
 | **MigrationPlanResult** | Observable outcome of MigrationPlanner: noop message, blocked messages, or a ready migration + tip snapshot (optional deferred migrate-blocks notes). |
 | **MigrationWriter** | Thin FS adapter behind GenerateSession that persists a ready plan: migration.json, tip snapshot, and regenerated seed. No planning rules. |
