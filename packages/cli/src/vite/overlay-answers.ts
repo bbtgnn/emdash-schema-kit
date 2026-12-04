@@ -23,15 +23,15 @@ export type OverlayGenerateInputs = {
 	yesDestructive?: boolean;
 };
 
-export function overlayDir(root: string): string {
+function overlayDir(root: string): string {
 	return join(root, ".schema-kit", "overlay");
 }
 
-export function overlayHintsPath(root: string): string {
+function overlayHintsPath(root: string): string {
 	return join(overlayDir(root), "hints.json");
 }
 
-export function overlayApprovedImpactPath(root: string): string {
+function overlayApprovedImpactPath(root: string): string {
 	return join(overlayDir(root), "approved-impact.json");
 }
 

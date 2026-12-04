@@ -2,13 +2,20 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	overlayApprovedImpactPath,
-	overlayHintsPath,
 	resolveOverlayGenerateInputs,
 	SCHEMA_KIT_ANSWER_EVENT,
 	writeOverlayAnswers,
 } from "../../src/vite/overlay-answers.js";
 import { createTempWorkspace } from "../helpers/workspace.js";
+
+/** Durability layout pinned here only — path helpers are module-private. */
+function hintsPath(root: string): string {
+	return join(root, ".schema-kit", "overlay", "hints.json");
+}
+
+function approvedImpactPath(root: string): string {
+	return join(root, ".schema-kit", "overlay", "approved-impact.json");
+}
 
 describe("overlay answers", () => {
 	it("exports schema-kit:answer event name", () => {
@@ -22,9 +29,8 @@ describe("overlay answers", () => {
 				hints: { fields: { "posts.title": "headline" } },
 			});
 
-			const raw = await readFile(overlayHintsPath(root), "utf8");
+			const raw = await readFile(hintsPath(root), "utf8");
 			expect(JSON.parse(raw)).toEqual({ fields: { "posts.title": "headline" } });
-			expect(overlayHintsPath(root)).toBe(join(root, ".schema-kit", "overlay", "hints.json"));
 		} finally {
 			await cleanup();
 		}
@@ -39,13 +45,10 @@ describe("overlay answers", () => {
 				],
 			});
 
-			const raw = await readFile(overlayApprovedImpactPath(root), "utf8");
+			const raw = await readFile(approvedImpactPath(root), "utf8");
 			expect(JSON.parse(raw)).toEqual([
 				{ op: "deleteField", collection: "posts", field: "body", maxNonEmptyValues: 0 },
 			]);
-			expect(overlayApprovedImpactPath(root)).toBe(
-				join(root, ".schema-kit", "overlay", "approved-impact.json"),
-			);
 		} finally {
 			await cleanup();
 		}
@@ -61,8 +64,8 @@ describe("overlay answers", () => {
 
 			const inputs = await resolveOverlayGenerateInputs(root);
 			expect(inputs).toEqual({
-				hints: overlayHintsPath(root),
-				approvedImpact: overlayApprovedImpactPath(root),
+				hints: hintsPath(root),
+				approvedImpact: approvedImpactPath(root),
 				yesDestructive: true,
 			});
 		} finally {
@@ -79,7 +82,7 @@ describe("overlay answers", () => {
 				hints: { fields: { "posts.a": "b" } },
 			});
 			expect(await resolveOverlayGenerateInputs(root)).toEqual({
-				hints: overlayHintsPath(root),
+				hints: hintsPath(root),
 			});
 		} finally {
 			await cleanup();
@@ -96,8 +99,8 @@ describe("overlay answers", () => {
 				],
 			});
 			expect(await resolveOverlayGenerateInputs(root)).toEqual({
-				hints: overlayHintsPath(root),
-				approvedImpact: overlayApprovedImpactPath(root),
+				hints: hintsPath(root),
+				approvedImpact: approvedImpactPath(root),
 				yesDestructive: true,
 			});
 
@@ -106,9 +109,9 @@ describe("overlay answers", () => {
 			});
 
 			expect(await resolveOverlayGenerateInputs(root)).toEqual({
-				hints: overlayHintsPath(root),
+				hints: hintsPath(root),
 			});
-			await expect(readFile(overlayApprovedImpactPath(root), "utf8")).rejects.toMatchObject({
+			await expect(readFile(approvedImpactPath(root), "utf8")).rejects.toMatchObject({
 				code: "ENOENT",
 			});
 		} finally {

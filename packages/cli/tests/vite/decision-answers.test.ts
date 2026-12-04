@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import type { SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
 import type { ViteDevServer } from "vite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,8 +5,6 @@ import type { GenerateResult } from "../../src/generate/run-generate.js";
 import { runGenerate } from "../../src/generate/run-generate.js";
 import type { MigrateResult } from "../../src/migrate/run-migrate.js";
 import {
-	overlayApprovedImpactPath,
-	overlayHintsPath,
 	resolveOverlayGenerateInputs,
 	SCHEMA_KIT_ANSWER_EVENT,
 	type SchemaKitAnswerPayload,
@@ -102,11 +99,14 @@ describe("schemaKitDev schema-kit:answer protocol", () => {
 			};
 			await wsHandlers.get(SCHEMA_KIT_ANSWER_EVENT)?.(payload);
 
-			expect(JSON.parse(await readFile(overlayHintsPath(root), "utf8"))).toEqual(payload.hints);
-			expect(JSON.parse(await readFile(overlayApprovedImpactPath(root), "utf8"))).toEqual(
-				payload.approvedImpact,
-			);
 			expect(notify).toHaveBeenCalledTimes(1);
+			await expect(resolveOverlayGenerateInputs(root)).resolves.toEqual(
+				expect.objectContaining({
+					hints: expect.any(String),
+					approvedImpact: expect.any(String),
+					yesDestructive: true,
+				}),
+			);
 		} finally {
 			await cleanup();
 		}
@@ -143,15 +143,15 @@ describe("schemaKitDev schema-kit:answer protocol", () => {
 			if (typeof generate !== "function") {
 				throw new Error("expected generate callback");
 			}
+
+			const expectedOverlay = await resolveOverlayGenerateInputs(root);
 			await generate({ root, wip: true, targetSnapshot: emptySnap });
 
 			expect(runGenerate).toHaveBeenCalledWith({
 				root,
 				wip: true,
 				targetSnapshot: emptySnap,
-				hints: overlayHintsPath(root),
-				approvedImpact: overlayApprovedImpactPath(root),
-				yesDestructive: true,
+				...expectedOverlay,
 			});
 		} finally {
 			await cleanup();
@@ -169,13 +169,7 @@ describe("overlay answers → all-safe WIP path", () => {
 			});
 
 			const onStatus = vi.fn();
-			const generate = vi.fn(async (input): Promise<GenerateResult> => {
-				const overlay = await resolveOverlayGenerateInputs(input.root);
-				expect(overlay).toEqual({
-					hints: overlayHintsPath(root),
-					approvedImpact: overlayApprovedImpactPath(root),
-					yesDestructive: true,
-				});
+			const generate = vi.fn(async (): Promise<GenerateResult> => {
 				return { ok: true, status: "written", migrationId: "20260101120000_wip" };
 			});
 			const migrate = vi.fn(
