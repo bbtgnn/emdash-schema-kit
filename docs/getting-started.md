@@ -151,7 +151,7 @@ export default defineConfig({
 
 This is a **Vite** plugin (`vite.plugins`), not an EmDash `sandboxed` / `plugins` entry.
 
-Serve-only (no-op on `astro build`). Set `EMDASH_URL` and `EMDASH_TOKEN` in the dev shell so migrate can run. Watches `schema/` except `migrations/**` and `snapshot.json`. On change: regenerate the WIP, then `migrate --env local` only when that generate is **all-safe** and wrote a WIP. Blocked or destructive plans log and skip auto-migrate — use the [WIP CLI](#wip-cli), then finalize when ready. `enableMigrate: false` regenerates WIP only.
+Serve-only (no-op on `astro build`). Set `EMDASH_URL` and `EMDASH_TOKEN` in the dev shell so migrate can run. Watches `schema/` except `migrations/**` and `snapshot.json`. On change: regenerate the WIP, then `migrate --env local` only when that generate is **all-safe** and wrote a WIP. Blocked or destructive plans log and skip auto-migrate — use the [WIP CLI](#wip-cli), then finalize when ready. `enableMigrate: false` regenerates WIP only. During serve, a corner status chip updates over Vite HMR with the latest generate and migrate outcomes (status only; no answers UI).
 
 ---
 

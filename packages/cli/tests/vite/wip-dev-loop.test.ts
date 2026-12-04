@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { GenerateResult } from "../../src/generate/run-generate.js";
 import type { MigrateResult } from "../../src/migrate/run-migrate.js";
 import { isWatchedSchemaPath, schemaKitDev, schemaKitVite } from "../../src/vite/schema-kit-dev.js";
-import { createWipDevLoop, type WipDevLogger } from "../../src/vite/wip-dev-loop.js";
+import {
+	createWipDevLoop,
+	SCHEMA_KIT_STATUS_EVENT,
+	type SchemaKitStatusEvent,
+	type WipDevLogger,
+} from "../../src/vite/wip-dev-loop.js";
 
 const emptySnap = { schema: { collections: [] } } as unknown as SnapshotDocument;
 
@@ -20,6 +25,7 @@ function createLogger(): WipDevLogger & { lines: { level: string; msg: string }[
 describe("createWipDevLoop", () => {
 	it("all-safe written → generate then migrate", async () => {
 		const logger = createLogger();
+		const onStatus = vi.fn();
 		const generate = vi.fn(
 			async (): Promise<GenerateResult> => ({
 				ok: true,
@@ -42,6 +48,7 @@ describe("createWipDevLoop", () => {
 			root: "/kit",
 			debounceMs: 0,
 			logger,
+			onStatus,
 			loadTarget: async () => emptySnap,
 			generate,
 			migrate,
@@ -61,10 +68,25 @@ describe("createWipDevLoop", () => {
 		expect(logger.lines.some((l) => l.level === "info" && /WIP generate written/.test(l.msg))).toBe(
 			true,
 		);
+		expect(onStatus.mock.calls.map((c) => c[0] as SchemaKitStatusEvent)).toEqual([
+			{
+				type: SCHEMA_KIT_STATUS_EVENT,
+				phase: "generate",
+				status: "written",
+				migrationId: "20260101120000_wip",
+			},
+			{
+				type: SCHEMA_KIT_STATUS_EVENT,
+				phase: "migrate",
+				status: "applied",
+				appliedMigrationIds: ["20260101120000_wip"],
+			},
+		]);
 	});
 
 	it("destructive blocked generate → migrate not invoked", async () => {
 		const logger = createLogger();
+		const onStatus = vi.fn();
 		const generate = vi.fn(
 			async (): Promise<GenerateResult> => ({
 				ok: false,
@@ -89,6 +111,7 @@ describe("createWipDevLoop", () => {
 			root: "/kit",
 			debounceMs: 0,
 			logger,
+			onStatus,
 			loadTarget: async () => emptySnap,
 			generate,
 			migrate,
@@ -104,10 +127,58 @@ describe("createWipDevLoop", () => {
 				(l) => l.level === "warn" && /Destructive schema change blocked/.test(l.msg),
 			),
 		).toBe(true);
+		expect(onStatus.mock.calls.map((c) => c[0] as SchemaKitStatusEvent)).toEqual([
+			{
+				type: SCHEMA_KIT_STATUS_EVENT,
+				phase: "generate",
+				status: "blocked",
+				reason: "destructive",
+				message:
+					"Destructive changes detected (deleteField/deleteCollection). Re-run with --yes-destructive and --approved-impact.",
+			},
+		]);
+	});
+
+	it("non-destructive blocked generate → status blocked", async () => {
+		const logger = createLogger();
+		const onStatus = vi.fn();
+		const generate = vi.fn(
+			async (): Promise<GenerateResult> => ({
+				ok: false,
+				status: "blocked",
+				messages: ["WIP migration already present; finalize or clear before generating."],
+			}),
+		);
+		const migrate = vi.fn();
+
+		const loop = createWipDevLoop({
+			root: "/kit",
+			debounceMs: 0,
+			logger,
+			onStatus,
+			loadTarget: async () => emptySnap,
+			generate,
+			migrate,
+		});
+
+		loop.notify();
+		await loop.flush();
+
+		expect(migrate).not.toHaveBeenCalled();
+		expect(onStatus.mock.calls.map((c) => c[0] as SchemaKitStatusEvent)).toEqual([
+			{
+				type: SCHEMA_KIT_STATUS_EVENT,
+				phase: "generate",
+				status: "blocked",
+				reason: "blocked",
+				message: "WIP migration already present; finalize or clear before generating.",
+			},
+		]);
 	});
 
 	it("noop generate → migrate not invoked", async () => {
 		const logger = createLogger();
+		const onStatus = vi.fn();
 		const generate = vi.fn(
 			async (): Promise<GenerateResult> => ({
 				ok: true,
@@ -121,6 +192,7 @@ describe("createWipDevLoop", () => {
 			root: "/kit",
 			debounceMs: 0,
 			logger,
+			onStatus,
 			loadTarget: async () => emptySnap,
 			generate,
 			migrate,
@@ -131,6 +203,108 @@ describe("createWipDevLoop", () => {
 
 		expect(generate).toHaveBeenCalledTimes(1);
 		expect(migrate).not.toHaveBeenCalled();
+		expect(onStatus.mock.calls.map((c) => c[0] as SchemaKitStatusEvent)).toEqual([
+			{
+				type: SCHEMA_KIT_STATUS_EVENT,
+				phase: "generate",
+				status: "noop",
+				message: "No changes.",
+			},
+		]);
+	});
+
+	it("written then migrate fail → failed status", async () => {
+		const logger = createLogger();
+		const onStatus = vi.fn();
+		const generate = vi.fn(
+			async (): Promise<GenerateResult> => ({
+				ok: true,
+				status: "written",
+				migrationId: "20260101120000_wip",
+			}),
+		);
+		const migrate = vi.fn(
+			async (): Promise<MigrateResult> => ({
+				ok: false,
+				code: "drift",
+				message: "live schema drifted",
+				messages: ["drift detail"],
+				exitCode: 1,
+			}),
+		);
+
+		const loop = createWipDevLoop({
+			root: "/kit",
+			debounceMs: 0,
+			logger,
+			onStatus,
+			loadTarget: async () => emptySnap,
+			generate,
+			migrate,
+		});
+
+		loop.notify();
+		await loop.flush();
+
+		expect(migrate).toHaveBeenCalledTimes(1);
+		expect(onStatus.mock.calls.map((c) => c[0] as SchemaKitStatusEvent)).toEqual([
+			{
+				type: SCHEMA_KIT_STATUS_EVENT,
+				phase: "generate",
+				status: "written",
+				migrationId: "20260101120000_wip",
+			},
+			{
+				type: SCHEMA_KIT_STATUS_EVENT,
+				phase: "migrate",
+				status: "failed",
+				message: "drift: live schema drifted",
+			},
+		]);
+	});
+
+	it("written with enableMigrate:false → migrate skipped", async () => {
+		const logger = createLogger();
+		const onStatus = vi.fn();
+		const generate = vi.fn(
+			async (): Promise<GenerateResult> => ({
+				ok: true,
+				status: "written",
+				migrationId: "20260101120000_wip",
+			}),
+		);
+		const migrate = vi.fn();
+
+		const loop = createWipDevLoop({
+			root: "/kit",
+			debounceMs: 0,
+			enableMigrate: false,
+			logger,
+			onStatus,
+			loadTarget: async () => emptySnap,
+			generate,
+			migrate,
+		});
+
+		loop.notify();
+		await loop.flush();
+
+		expect(migrate).not.toHaveBeenCalled();
+		expect(onStatus.mock.calls.map((c) => c[0] as SchemaKitStatusEvent)).toEqual([
+			{
+				type: SCHEMA_KIT_STATUS_EVENT,
+				phase: "generate",
+				status: "written",
+				migrationId: "20260101120000_wip",
+			},
+			{
+				type: SCHEMA_KIT_STATUS_EVENT,
+				phase: "migrate",
+				status: "skipped",
+				reason: "enableMigrate",
+				message: "enableMigrate: false",
+			},
+		]);
 	});
 
 	it("rapid events → serialized/debounced (never overlapping generate)", async () => {
@@ -197,10 +371,12 @@ describe("createWipDevLoop", () => {
 
 	it("soft-fails load/generate throws without rejecting flush", async () => {
 		const logger = createLogger();
+		const onStatus = vi.fn();
 		const loop = createWipDevLoop({
 			root: "/kit",
 			debounceMs: 0,
 			logger,
+			onStatus,
 			loadTarget: async () => {
 				throw new Error("ssr boom");
 			},
@@ -211,6 +387,15 @@ describe("createWipDevLoop", () => {
 		loop.notify();
 		await expect(loop.flush()).resolves.toBeUndefined();
 		expect(logger.lines.some((l) => l.level === "error" && /ssr boom/.test(l.msg))).toBe(true);
+		expect(onStatus.mock.calls.map((c) => c[0] as SchemaKitStatusEvent)).toEqual([
+			{
+				type: SCHEMA_KIT_STATUS_EVENT,
+				phase: "generate",
+				status: "error",
+				reason: "threw",
+				message: "ssr boom",
+			},
+		]);
 	});
 });
 

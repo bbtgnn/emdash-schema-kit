@@ -1,4 +1,5 @@
 import { join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
 	assertValidSchema,
 	buildFromDefinitions,
@@ -10,7 +11,12 @@ import type { Plugin, ViteDevServer } from "vite";
 import { resolvePaths } from "../fs/paths.js";
 import { runGenerate } from "../generate/run-generate.js";
 import { runMigrate } from "../migrate/run-migrate.js";
-import { createWipDevLoop, type WipDevLogger, type WipDevLoop } from "./wip-dev-loop.js";
+import {
+	createWipDevLoop,
+	SCHEMA_KIT_STATUS_EVENT,
+	type WipDevLogger,
+	type WipDevLoop,
+} from "./wip-dev-loop.js";
 
 export type SchemaKitDevOptions = {
 	/** Kit root (defaults to Vite `config.root` / cwd). */
@@ -29,6 +35,12 @@ export type SchemaKitDevOptions = {
 };
 
 const PLUGIN_NAME = "emdash-schema-kit-dev";
+
+const STATUS_CHIP_CLIENT_VIRTUAL = "virtual:emdash-schema-kit/status-chip";
+
+function statusChipClientFile(): string {
+	return fileURLToPath(new URL("./status-chip-client.js", import.meta.url));
+}
 
 function toLogger(server: ViteDevServer): WipDevLogger {
 	const viteLogger = server.config.logger;
@@ -110,6 +122,23 @@ export function schemaKitDev(options: SchemaKitDevOptions = {}): Plugin {
 	return {
 		name: PLUGIN_NAME,
 		apply: "serve",
+		resolveId(id) {
+			if (id === STATUS_CHIP_CLIENT_VIRTUAL) {
+				return statusChipClientFile();
+			}
+		},
+		transformIndexHtml() {
+			return [
+				{
+					tag: "script",
+					attrs: {
+						type: "module",
+						src: `/@id/${STATUS_CHIP_CLIENT_VIRTUAL}`,
+					},
+					injectTo: "body",
+				},
+			];
+		},
 		configureServer(server) {
 			const root = resolve(options.root ?? server.config.root ?? process.cwd());
 			const paths = resolvePaths(root);
@@ -131,6 +160,9 @@ export function schemaKitDev(options: SchemaKitDevOptions = {}): Plugin {
 				...(options.debounceMs !== undefined ? { debounceMs: options.debounceMs } : {}),
 				...(options.enableMigrate !== undefined ? { enableMigrate: options.enableMigrate } : {}),
 				logger: toLogger(server),
+				onStatus: (event) => {
+					server.ws.send(SCHEMA_KIT_STATUS_EVENT, event);
+				},
 				loadTarget: () => loadTargetViaSsr(server, defsEntry),
 				generate: (input) =>
 					runGenerate({
