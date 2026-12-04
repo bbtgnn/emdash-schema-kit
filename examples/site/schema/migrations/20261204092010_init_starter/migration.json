@@ -1,0 +1,204 @@
+{
+  "format": "emdash-schema-kit.migration",
+  "formatVersion": 1,
+  "id": "20261204092010_init_starter",
+  "fromSnapshot": "sha256:04f51c4e91e9d4f7819db3d8636512fc9461b042b6045d9c53ad4a5f6f0ee3d7",
+  "toSnapshot": "sha256:d64e55b411bd2bc746f6cb598cf296366097899c122019b8548b8033032363a2",
+  "destructive": false,
+  "ops": [
+    {
+      "op": "createCollection",
+      "class": "safe",
+      "collection": {
+        "slug": "pages",
+        "label": "Pages",
+        "labelSingular": "Page",
+        "description": null,
+        "icon": null,
+        "supports": [
+          "drafts",
+          "revisions",
+          "preview",
+          "search",
+          "seo"
+        ],
+        "routable": true,
+        "urlPattern": "/{slug}",
+        "hidden": false,
+        "group": null,
+        "sortOrder": null,
+        "titleField": null,
+        "dateField": null,
+        "commentsEnabled": null,
+        "editLocking": true,
+        "admin": null,
+        "fields": [
+          {
+            "slug": "title",
+            "label": "Title",
+            "type": "string",
+            "required": true,
+            "unique": false,
+            "searchable": true,
+            "indexed": false,
+            "translatable": true,
+            "sortOrder": 0,
+            "defaultValue": null,
+            "validation": null,
+            "options": null,
+            "widget": null
+          },
+          {
+            "slug": "content",
+            "label": "Content",
+            "type": "portableText",
+            "required": false,
+            "unique": false,
+            "searchable": true,
+            "indexed": false,
+            "translatable": true,
+            "sortOrder": 1,
+            "defaultValue": null,
+            "validation": null,
+            "options": null,
+            "widget": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "createCollection",
+      "class": "safe",
+      "collection": {
+        "slug": "posts",
+        "label": "Posts",
+        "labelSingular": "Post",
+        "description": null,
+        "icon": null,
+        "supports": [
+          "drafts",
+          "revisions",
+          "preview",
+          "search",
+          "seo"
+        ],
+        "routable": true,
+        "urlPattern": "/posts/{slug}",
+        "hidden": false,
+        "group": null,
+        "sortOrder": null,
+        "titleField": null,
+        "dateField": null,
+        "commentsEnabled": null,
+        "editLocking": true,
+        "admin": null,
+        "fields": [
+          {
+            "slug": "title",
+            "label": "Title",
+            "type": "string",
+            "required": true,
+            "unique": false,
+            "searchable": true,
+            "indexed": false,
+            "translatable": true,
+            "sortOrder": 0,
+            "defaultValue": null,
+            "validation": null,
+            "options": null,
+            "widget": null
+          },
+          {
+            "slug": "featured_image",
+            "label": "Featured Image",
+            "type": "image",
+            "required": false,
+            "unique": false,
+            "searchable": false,
+            "indexed": false,
+            "translatable": true,
+            "sortOrder": 1,
+            "defaultValue": null,
+            "validation": null,
+            "options": null,
+            "widget": null
+          },
+          {
+            "slug": "content",
+            "label": "Content",
+            "type": "portableText",
+            "required": false,
+            "unique": false,
+            "searchable": true,
+            "indexed": false,
+            "translatable": true,
+            "sortOrder": 2,
+            "defaultValue": null,
+            "validation": null,
+            "options": null,
+            "widget": null
+          },
+          {
+            "slug": "excerpt",
+            "label": "Excerpt",
+            "type": "text",
+            "required": false,
+            "unique": false,
+            "searchable": false,
+            "indexed": false,
+            "translatable": true,
+            "sortOrder": 3,
+            "defaultValue": null,
+            "validation": null,
+            "options": null,
+            "widget": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "createMenu",
+      "class": "safe",
+      "menu": {
+        "name": "primary",
+        "label": "Primary Navigation",
+        "items": [
+          {
+            "type": "custom",
+            "label": "Home",
+            "url": "/",
+            "ref": null,
+            "collection": null,
+            "target": null,
+            "titleAttr": null,
+            "cssClasses": null,
+            "children": []
+          },
+          {
+            "type": "custom",
+            "label": "Posts",
+            "url": "/posts",
+            "ref": null,
+            "collection": null,
+            "target": null,
+            "titleAttr": null,
+            "cssClasses": null,
+            "children": []
+          },
+          {
+            "type": "custom",
+            "label": "About",
+            "url": "/about",
+            "ref": null,
+            "collection": null,
+            "target": null,
+            "titleAttr": null,
+            "cssClasses": null,
+            "children": []
+          }
+        ]
+      }
+    }
+  ],
+  "checksum": "sha256:492e40523ae8fddd394d3e1d1ba3a99dfa3a6755f9eb06df291d98c611155740"
+}

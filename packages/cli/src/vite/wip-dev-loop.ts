@@ -1,34 +1,18 @@
 import type { SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
-import type { GeneratePending } from "../generate/migration-planner.js";
 import type { GenerateResult } from "../generate/run-generate.js";
 import type { MigrateResult } from "../migrate/run-migrate.js";
+import {
+	SCHEMA_KIT_STATUS_EVENT,
+	type SchemaKitStatusEvent,
+} from "./overlay-protocol.js";
 
-export const SCHEMA_KIT_STATUS_EVENT = "schema-kit:status" as const;
-
-export type SchemaKitStatusPhase = "generate" | "migrate";
-
-export type SchemaKitStatus =
-	| "noop"
-	| "written"
-	| "blocked"
-	| "error"
-	| "applied"
-	| "failed"
-	| "skipped"
-	| "baselined";
-
-export type SchemaKitStatusReason = "destructive" | "blocked" | "enableMigrate" | "threw";
-
-export type SchemaKitStatusEvent = {
-	type: typeof SCHEMA_KIT_STATUS_EVENT;
-	phase: SchemaKitStatusPhase;
-	status: SchemaKitStatus;
-	message?: string;
-	migrationId?: string;
-	appliedMigrationIds?: string[];
-	reason?: SchemaKitStatusReason;
-	pending?: GeneratePending;
-};
+export {
+	SCHEMA_KIT_STATUS_EVENT,
+	type SchemaKitStatus,
+	type SchemaKitStatusEvent,
+	type SchemaKitStatusPhase,
+	type SchemaKitStatusReason,
+} from "./overlay-protocol.js";
 
 export type WipDevLogger = {
 	info: (msg: string) => void;

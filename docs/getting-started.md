@@ -136,20 +136,18 @@ Day-to-day: edit `schema/index.ts` under `astro dev`. The Vite plugin keeps one 
 
 ```ts
 import { defineConfig } from "astro/config";
-import { schemaKitDev } from "@bbtgnn/emdash-schema-kit/vite";
+import { schemaKitAstro } from "@bbtgnn/emdash-schema-kit/vite";
 
 export default defineConfig({
-  vite: {
-    plugins: [
-      schemaKitDev({
-        // root?, env? ("local"), debounceMs?, watch?, enableMigrate?
-      }),
-    ],
-  },
+  integrations: [
+    schemaKitAstro({
+      // root?, env? ("local"), debounceMs?, watch?, enableMigrate?
+    }),
+  ],
 });
 ```
 
-This is a **Vite** plugin (`vite.plugins`), not an EmDash `sandboxed` / `plugins` entry.
+Prefer `schemaKitAstro()` in Astro sites (registers the Vite plugin and injects the status-chip client on every page). Plain `schemaKitDev()` is the Vite-only plugin (`vite.plugins`) — use it outside Astro; Astro SSR skips `transformIndexHtml`, so the chip will not mount without `schemaKitAstro` or a manual client import. Not an EmDash `sandboxed` / `plugins` entry.
 
 Serve-only (no-op on `astro build`). Set `EMDASH_URL` and `EMDASH_TOKEN` in the dev shell so migrate can run. Watches `schema/` except `migrations/**` and `snapshot.json`. On change: regenerate the WIP, then `migrate --env local` only when that generate is **all-safe** and wrote a WIP. Blocked or destructive plans log and skip auto-migrate — use the [WIP CLI](#wip-cli), then finalize when ready. `enableMigrate: false` regenerates WIP only. During serve, a corner status chip updates over Vite HMR with the latest generate and migrate outcomes; when generate is blocked on rename hints or destructive confirmation, the chip expands into controls that collect answers (equivalent to `--hints` / `--yes-destructive` + `--approved-impact`) and re-kick the WIP loop.
 

@@ -1,4 +1,6 @@
+export { schemaKitAstro } from "./vite/schema-kit-astro.js";
 export {
+	injectStatusChipScript,
 	type SchemaKitDevOptions,
 	schemaKitDev,
 	schemaKitVite,
@@ -16,3 +18,8 @@ export {
 	type WipDevLoopOptions,
 	type WipDevMigrate,
 } from "./vite/wip-dev-loop.js";
+export {
+	SCHEMA_KIT_ANSWER_EVENT,
+	type SchemaKitAnswerHints,
+	type SchemaKitAnswerPayload,
+} from "./vite/overlay-protocol.js";

@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import type { ViteDevServer } from "vite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { schemaKitDev } from "../../src/vite/schema-kit-dev.js";
+import { injectStatusChipScript, schemaKitDev } from "../../src/vite/schema-kit-dev.js";
 import {
 	createWipDevLoop,
 	SCHEMA_KIT_STATUS_EVENT,
@@ -20,6 +23,14 @@ vi.mock("../../src/vite/wip-dev-loop.js", async (importOriginal) => {
 });
 
 describe("schemaKitDev status chip injection", () => {
+	it("injectStatusChipScript inserts before </body> when missing", () => {
+		const html = "<html><body><main></main></body></html>";
+		const out = injectStatusChipScript(html);
+		expect(out).toContain(`/@id/${STATUS_CHIP_CLIENT_VIRTUAL}`);
+		expect(out.indexOf(STATUS_CHIP_CLIENT_VIRTUAL)).toBeLessThan(out.indexOf("</body>"));
+		expect(injectStatusChipScript(out)).toBe(out);
+	});
+
 	it("injects the virtual status-chip client on transformIndexHtml (serve-only plugin)", () => {
 		const plugin = schemaKitDev({ root: "/tmp/kit" });
 		expect(plugin.apply).toBe("serve");
@@ -46,7 +57,7 @@ describe("schemaKitDev status chip injection", () => {
 		]);
 	});
 
-	it("resolves the virtual status-chip id to the compiled client module", () => {
+	it("resolves the virtual status-chip id to a null-prefixed virtual module", () => {
 		const plugin = schemaKitDev({ root: "/tmp/kit" });
 		expect(plugin.resolveId).toBeTypeOf("function");
 		const resolved =
@@ -56,7 +67,25 @@ describe("schemaKitDev status chip injection", () => {
 						isEntry: false,
 					} as never)
 				: undefined;
-		expect(resolved).toEqual(expect.stringMatching(/status-chip-client\.js$/));
+		expect(resolved).toBe(`\0${STATUS_CHIP_CLIENT_VIRTUAL}`);
+	});
+
+	it("emits contiguous import.meta.hot so Vite injects createHotContext", () => {
+		const sourcePath = fileURLToPath(
+			new URL("../../src/vite/status-chip-client.ts", import.meta.url),
+		);
+		const source = readFileSync(sourcePath, "utf8");
+		const { outputText } = ts.transpileModule(source, {
+			compilerOptions: {
+				module: ts.ModuleKind.ESNext,
+				target: ts.ScriptTarget.ESNext,
+				verbatimModuleSyntax: true,
+			},
+			fileName: sourcePath,
+		});
+		// Vite importAnalysis sets hasHMR only when `import.meta` is immediately followed by `.hot`.
+		expect(outputText).toMatch(/import\.meta\.hot\b/);
+		expect(outputText).not.toMatch(/=\s*import\.meta\s*;/);
 	});
 });
 

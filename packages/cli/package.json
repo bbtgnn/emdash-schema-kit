@@ -23,7 +23,8 @@
 	"scripts": {
 		"build": "tsc -b",
 		"typecheck": "tsc -b",
-		"test": "vitest run"
+		"test": "vitest run",
+		"test:vite-e2e": "playwright test"
 	},
 	"repository": {
 		"type": "git",
@@ -49,6 +50,7 @@
 		}
 	},
 	"devDependencies": {
+		"@playwright/test": "^1.57.0",
 		"typescript": "^5.9.2",
 		"vite": "^8.0.0",
 		"vitest": "^4.1.12"

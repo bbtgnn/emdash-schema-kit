@@ -28,6 +28,9 @@ coverage/
 .cache/
 .spike-tmp/
 .spike-tmp2/
+test-results/
+playwright-report/
+playwright/.cache/
 
 # editor
 .idea/

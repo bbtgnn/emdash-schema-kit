@@ -10,8 +10,11 @@ import {
 	idleChipUiView,
 	submitChipUiAnswers,
 } from "./chip-ui.js";
-import { SCHEMA_KIT_ANSWER_EVENT } from "./overlay-answers.js";
-import { SCHEMA_KIT_STATUS_EVENT, type SchemaKitStatusEvent } from "./wip-dev-loop.js";
+import {
+	SCHEMA_KIT_ANSWER_EVENT,
+	SCHEMA_KIT_STATUS_EVENT,
+	type SchemaKitStatusEvent,
+} from "./overlay-protocol.js";
 
 const HOST_ATTR = "data-emdash-schema-kit-status";
 
@@ -26,11 +29,6 @@ type ChipEls = {
 	migrateEl: HTMLElement;
 	decisionEl: HTMLElement;
 };
-
-function getHot(): HotApi | undefined {
-	const meta = import.meta as ImportMeta & { hot?: HotApi };
-	return meta.hot;
-}
 
 function ensureChip(): ChipEls {
 	const existing = document.querySelector(`[${HOST_ATTR}]`);
@@ -242,7 +240,8 @@ const els = ensureChip();
 let view: ChipUiView = idleChipUiView;
 render(view, els);
 
-const hot = getHot();
+// Vite's importAnalysis only injects createHotContext when source has contiguous `import.meta.hot`.
+const hot = (import.meta as ImportMeta & { hot?: HotApi }).hot;
 
 els.decisionEl.addEventListener("submit", (event) => {
 	event.preventDefault();

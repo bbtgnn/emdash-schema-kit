@@ -1,7 +1,7 @@
 import node from "@astrojs/node";
 import react from "@astrojs/react";
 import schemaKit from "@bbtgnn/emdash-schema-kit-plugin";
-import { schemaKitDev } from "@bbtgnn/emdash-schema-kit/vite";
+import { schemaKitAstro } from "@bbtgnn/emdash-schema-kit/vite";
 import { defineConfig } from "astro/config";
 import emdash, { local } from "emdash/astro";
 import { sqlite } from "emdash/db";
@@ -32,9 +32,8 @@ export default defineConfig({
 			sandboxRunner: "@emdash-cms/sandbox-workerd/sandbox",
 			sandboxed: [schemaKit],
 		}),
+		// WIP overlay + generate/migrate loop (injects chip; Astro SSR skips transformIndexHtml).
+		schemaKitAstro(),
 	],
 	devToolbar: { enabled: false },
-	vite: {
-		plugins: [schemaKitDev()],
-	},
 });

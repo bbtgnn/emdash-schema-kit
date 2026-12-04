@@ -1,7 +1,6 @@
 import type { ApprovedImpactInput } from "../generate/confirm-destructive.js";
 import type { GeneratePending } from "../generate/migration-planner.js";
-import type { SchemaKitAnswerPayload } from "./overlay-answers.js";
-import type { SchemaKitStatusEvent } from "./wip-dev-loop.js";
+import type { SchemaKitAnswerPayload, SchemaKitStatusEvent } from "./overlay-protocol.js";
 
 export type DecisionPanelRename = {
 	kind: "field" | "collection";

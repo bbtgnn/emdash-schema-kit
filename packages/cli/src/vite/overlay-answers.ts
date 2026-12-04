@@ -3,20 +3,16 @@ import { join } from "node:path";
 import type { ApprovedImpactInput } from "../generate/confirm-destructive.js";
 import { type GenerateHints, parseHints } from "../generate/hints.js";
 import { parseApprovedImpact } from "../generate/parse-approved-impact.js";
+import {
+	SCHEMA_KIT_ANSWER_EVENT,
+	type SchemaKitAnswerPayload,
+} from "./overlay-protocol.js";
 
-export const SCHEMA_KIT_ANSWER_EVENT = "schema-kit:answer" as const;
-
-/** Subset of CLI `--hints` JSON the overlay collects (rename maps). */
-export type SchemaKitAnswerHints = Pick<GenerateHints, "fields" | "collections">;
-
-/**
- * Client → server payload on {@link SCHEMA_KIT_ANSWER_EVENT}.
- * Mirrors durable CLI inputs: `--hints` object and/or `--approved-impact` rows.
- */
-export type SchemaKitAnswerPayload = {
-	hints?: SchemaKitAnswerHints;
-	approvedImpact?: ApprovedImpactInput[];
-};
+export {
+	SCHEMA_KIT_ANSWER_EVENT,
+	type SchemaKitAnswerHints,
+	type SchemaKitAnswerPayload,
+} from "./overlay-protocol.js";
 
 export type OverlayGenerateInputs = {
 	hints?: GenerateHints;
