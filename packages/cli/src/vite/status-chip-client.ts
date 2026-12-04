@@ -2,18 +2,16 @@
 
 import type { ApprovedImpactInput } from "../generate/confirm-destructive.js";
 import {
+	applyChipUiStatus,
+	type ChipUiView,
+	collectChipUiAnswers,
 	type DecisionPanelModel,
 	type DecisionPanelRename,
-	decisionAnswersToPayload,
-	pendingToDecisionPanel,
-} from "./decision-panel.js";
+	idleChipUiView,
+	submitChipUiAnswers,
+} from "./chip-ui.js";
 import { SCHEMA_KIT_ANSWER_EVENT } from "./overlay-answers.js";
-import {
-	reduceStatusChipState,
-	SCHEMA_KIT_STATUS_EVENT,
-	type StatusChipState,
-} from "./status-chip.js";
-import type { SchemaKitStatusEvent } from "./wip-dev-loop.js";
+import { SCHEMA_KIT_STATUS_EVENT, type SchemaKitStatusEvent } from "./wip-dev-loop.js";
 
 const HOST_ATTR = "data-emdash-schema-kit-status";
 
@@ -214,10 +212,7 @@ function renderDecisionForm(decisionEl: HTMLElement, model: DecisionPanelModel |
 	decisionEl.append(form);
 }
 
-function collectAnswers(
-	form: HTMLFormElement,
-	model: DecisionPanelModel,
-): ReturnType<typeof decisionAnswersToPayload> {
+function scrapeAnswerFields(form: HTMLFormElement) {
 	const acceptedRenames = Array.from(
 		form.querySelectorAll<HTMLInputElement>("input[data-rename]:checked"),
 	).map((el) => ({
@@ -226,51 +221,39 @@ function collectAnswers(
 		to: el.dataset.to ?? "",
 	}));
 
-	const maxInputs = Array.from(
+	const maxNonEmptyRaw = Array.from(
 		form.querySelectorAll<HTMLInputElement>("input[data-max-non-empty]"),
-	);
-	const destructive = model.destructive.map((target, index) => {
-		const raw = maxInputs.find((el) => el.dataset.index === String(index))?.value ?? "0";
-		const parsed = Number.parseInt(raw, 10);
-		return {
-			...target,
-			maxNonEmptyValues: Number.isFinite(parsed) && parsed >= 0 ? parsed : 0,
-		};
-	});
+	).map((el) => ({
+		index: Number.parseInt(el.dataset.index ?? "", 10),
+		value: el.value,
+	}));
 
-	return decisionAnswersToPayload({
-		...(acceptedRenames.length > 0 ? { acceptedRenames } : {}),
-		...(destructive.length > 0 ? { destructive } : {}),
-	});
+	return { acceptedRenames, maxNonEmptyRaw };
 }
 
-function render(state: StatusChipState, els: ChipEls, model: DecisionPanelModel | null): void {
-	els.generateEl.textContent = state.generate;
-	els.migrateEl.textContent = state.migrate;
-	els.host.style.pointerEvents = state.interactive ? "auto" : "none";
-	renderDecisionForm(els.decisionEl, model);
+function render(view: ChipUiView, els: ChipEls): void {
+	els.generateEl.textContent = view.lines.generate;
+	els.migrateEl.textContent = view.lines.migrate;
+	els.host.style.pointerEvents = view.interactive ? "auto" : "none";
+	renderDecisionForm(els.decisionEl, view.panelModel);
 }
 
 const els = ensureChip();
-let state: StatusChipState = {
-	generate: "generate: —",
-	migrate: "migrate: —",
-	interactive: false,
-};
-let panelModel: DecisionPanelModel | null = null;
-render(state, els, panelModel);
+let view: ChipUiView = idleChipUiView;
+render(view, els);
 
 const hot = getHot();
 
 els.decisionEl.addEventListener("submit", (event) => {
 	event.preventDefault();
-	if (!(event.target instanceof HTMLFormElement) || panelModel === null) return;
-	const payload = collectAnswers(event.target, panelModel);
+	if (!(event.target instanceof HTMLFormElement) || view.panelModel === null) return;
+	const payload = submitChipUiAnswers(
+		collectChipUiAnswers(view.panelModel, scrapeAnswerFields(event.target)),
+	);
 	hot?.send(SCHEMA_KIT_ANSWER_EVENT, payload);
 });
 
 hot?.on(SCHEMA_KIT_STATUS_EVENT, (event) => {
-	state = reduceStatusChipState(state, event);
-	panelModel = pendingToDecisionPanel(state.pending);
-	render(state, els, panelModel);
+	view = applyChipUiStatus(view, event);
+	render(view, els);
 });

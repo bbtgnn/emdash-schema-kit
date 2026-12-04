@@ -1,7 +1,6 @@
 import type { ViteDevServer } from "vite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { schemaKitDev } from "../../src/vite/schema-kit-dev.js";
-import { formatStatusChip, reduceStatusChipState } from "../../src/vite/status-chip.js";
 import {
 	createWipDevLoop,
 	SCHEMA_KIT_STATUS_EVENT,
@@ -18,80 +17,6 @@ vi.mock("../../src/vite/wip-dev-loop.js", async (importOriginal) => {
 		...actual,
 		createWipDevLoop: vi.fn(),
 	};
-});
-
-describe("formatStatusChip", () => {
-	it("formats generate written with migration id", () => {
-		expect(
-			formatStatusChip({
-				type: SCHEMA_KIT_STATUS_EVENT,
-				phase: "generate",
-				status: "written",
-				migrationId: "20260101120000_wip",
-			}),
-		).toBe("generate: written (20260101120000_wip)");
-	});
-
-	it("formats destructive blocked generate", () => {
-		expect(
-			formatStatusChip({
-				type: SCHEMA_KIT_STATUS_EVENT,
-				phase: "generate",
-				status: "blocked",
-				reason: "destructive",
-				message: "Destructive changes detected",
-			}),
-		).toBe("generate: blocked (destructive)");
-	});
-
-	it("formats migrate applied with ids", () => {
-		expect(
-			formatStatusChip({
-				type: SCHEMA_KIT_STATUS_EVENT,
-				phase: "migrate",
-				status: "applied",
-				appliedMigrationIds: ["20260101120000_wip"],
-			}),
-		).toBe("migrate: applied (20260101120000_wip)");
-	});
-
-	it("formats migrate skipped", () => {
-		expect(
-			formatStatusChip({
-				type: SCHEMA_KIT_STATUS_EVENT,
-				phase: "migrate",
-				status: "skipped",
-				reason: "enableMigrate",
-				message: "enableMigrate: false",
-			}),
-		).toBe("migrate: skipped (enableMigrate)");
-	});
-});
-
-describe("reduceStatusChipState", () => {
-	it("keeps last generate and migrate lines independently", () => {
-		const written: SchemaKitStatusEvent = {
-			type: SCHEMA_KIT_STATUS_EVENT,
-			phase: "generate",
-			status: "written",
-			migrationId: "wip",
-		};
-		const applied: SchemaKitStatusEvent = {
-			type: SCHEMA_KIT_STATUS_EVENT,
-			phase: "migrate",
-			status: "applied",
-			appliedMigrationIds: ["wip"],
-		};
-		const next = reduceStatusChipState(
-			reduceStatusChipState({ generate: "—", migrate: "—", interactive: false }, written),
-			applied,
-		);
-		expect(next).toEqual({
-			generate: "generate: written (wip)",
-			migrate: "migrate: applied (wip)",
-			interactive: false,
-		});
-	});
 });
 
 describe("schemaKitDev status chip injection", () => {
