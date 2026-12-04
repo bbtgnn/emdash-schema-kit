@@ -1,3 +1,4 @@
+import type { ApprovedImpactInput } from "../generate/confirm-destructive.js";
 import type { GeneratePending } from "../generate/migration-planner.js";
 import type { SchemaKitAnswerPayload } from "./overlay-answers.js";
 
@@ -9,17 +10,9 @@ export type DecisionPanelRename = {
 	collectionSlug?: string;
 };
 
-export type DecisionPanelDestructive = {
-	op: "deleteField" | "deleteCollection" | "deleteMenu";
-	collection?: string;
-	field?: string;
-	menu?: string;
-	maxNonEmptyValues: number;
-};
-
 export type DecisionPanelModel = {
 	renames: DecisionPanelRename[];
-	destructive: DecisionPanelDestructive[];
+	destructive: ApprovedImpactInput[];
 };
 
 export type DecisionPanelAcceptedRename = {
@@ -30,7 +23,7 @@ export type DecisionPanelAcceptedRename = {
 
 export type DecisionPanelAnswers = {
 	acceptedRenames?: DecisionPanelAcceptedRename[];
-	destructive?: DecisionPanelDestructive[];
+	destructive?: ApprovedImpactInput[];
 };
 
 export function pendingToDecisionPanel(
@@ -56,11 +49,8 @@ export function pendingToDecisionPanel(
 		};
 	});
 
-	const destructive: DecisionPanelDestructive[] = (pending.destructive ?? []).map((target) => ({
-		op: target.op,
-		...(target.collection !== undefined ? { collection: target.collection } : {}),
-		...(target.field !== undefined ? { field: target.field } : {}),
-		...(target.menu !== undefined ? { menu: target.menu } : {}),
+	const destructive: ApprovedImpactInput[] = (pending.destructive ?? []).map((target) => ({
+		...target,
 		maxNonEmptyValues: 0,
 	}));
 

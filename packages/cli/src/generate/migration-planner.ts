@@ -31,12 +31,12 @@ import {
 } from "./confirm-destructive.js";
 import { rewriteNeedsDataFlips } from "./rewrite-needs-data.js";
 
-/** Structured overlay choices when generate blocks on rename or destructive deletes. */
-export type GeneratePendingDestructive = {
+/** Pending destructive row (no max / opIndex); narrows {@link ApprovedImpactInput}. */
+export type GeneratePendingDestructive = Omit<
+	ApprovedImpactInput,
+	"maxNonEmptyValues" | "opIndex"
+> & {
 	op: "deleteField" | "deleteCollection" | "deleteMenu";
-	collection?: string;
-	field?: string;
-	menu?: string;
 };
 
 export type GeneratePending = {

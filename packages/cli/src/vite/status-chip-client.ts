@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 
+import type { ApprovedImpactInput } from "../generate/confirm-destructive.js";
 import {
-	type DecisionPanelDestructive,
 	type DecisionPanelModel,
 	type DecisionPanelRename,
 	decisionAnswersToPayload,
@@ -134,7 +134,7 @@ function renameLabel(rename: DecisionPanelRename): string {
 	return `${rename.from} → ${rename.to} (collection)`;
 }
 
-function destructiveLabel(target: DecisionPanelDestructive): string {
+function destructiveLabel(target: ApprovedImpactInput): string {
 	if (target.op === "deleteField") {
 		return `delete field ${target.collection}.${target.field}`;
 	}
