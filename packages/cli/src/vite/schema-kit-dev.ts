@@ -12,6 +12,7 @@ import { resolvePaths } from "../fs/paths.js";
 import { runGenerate } from "../generate/run-generate.js";
 import { runMigrate } from "../migrate/run-migrate.js";
 import {
+	type OverlayGenerateInputs,
 	resolveOverlayGenerateInputs,
 	SCHEMA_KIT_ANSWER_EVENT,
 	type SchemaKitAnswerPayload,
@@ -121,7 +122,7 @@ async function loadTargetViaSsr(
  * via `runGenerate({ wip: true })` and auto-migrate only when the write is all-safe.
  *
  * Destructive / rename answers arrive on {@link SCHEMA_KIT_ANSWER_EVENT}, persist under
- * `.schema-kit/overlay/`, then re-kick the loop; generate reads those durable CLI inputs.
+ * `.schema-kit/overlay/` for inspectability, then re-kick the loop with in-memory objects.
  * Soft-fails into the Vite logger.
  */
 export function schemaKitDev(options: SchemaKitDevOptions = {}): Plugin {
@@ -151,6 +152,8 @@ export function schemaKitDev(options: SchemaKitDevOptions = {}): Plugin {
 			const root = resolve(options.root ?? server.config.root ?? process.cwd());
 			const paths = resolvePaths(root);
 			const defsEntry = join(paths.schemaDir, "index.ts");
+			// Consume-once: answer WS avoids re-read; file-watch / retries use resolve.
+			let pendingOverlay: OverlayGenerateInputs | undefined;
 
 			const watchTargets = [
 				paths.schemaDir,
@@ -173,7 +176,8 @@ export function schemaKitDev(options: SchemaKitDevOptions = {}): Plugin {
 				},
 				loadTarget: () => loadTargetViaSsr(server, defsEntry),
 				generate: async (input) => {
-					const overlay = await resolveOverlayGenerateInputs(input.root);
+					const overlay = pendingOverlay ?? (await resolveOverlayGenerateInputs(input.root));
+					pendingOverlay = undefined;
 					return runGenerate({
 						root: input.root,
 						wip: true,
@@ -190,7 +194,8 @@ export function schemaKitDev(options: SchemaKitDevOptions = {}): Plugin {
 
 			server.ws.on(SCHEMA_KIT_ANSWER_EVENT, async (data: SchemaKitAnswerPayload) => {
 				try {
-					await writeOverlayAnswers(root, data ?? {});
+					const pending = await writeOverlayAnswers(root, data ?? {});
+					pendingOverlay = pending;
 					loop?.notify();
 				} catch (err) {
 					const message = err instanceof Error ? err.message : String(err);

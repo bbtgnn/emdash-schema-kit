@@ -100,19 +100,17 @@ describe("schemaKitDev schema-kit:answer protocol", () => {
 			await wsHandlers.get(SCHEMA_KIT_ANSWER_EVENT)?.(payload);
 
 			expect(notify).toHaveBeenCalledTimes(1);
-			await expect(resolveOverlayGenerateInputs(root)).resolves.toEqual(
-				expect.objectContaining({
-					hints: expect.any(String),
-					approvedImpact: expect.any(String),
-					yesDestructive: true,
-				}),
-			);
+			await expect(resolveOverlayGenerateInputs(root)).resolves.toEqual({
+				hints: payload.hints,
+				approvedImpact: payload.approvedImpact,
+				yesDestructive: true,
+			});
 		} finally {
 			await cleanup();
 		}
 	});
 
-	it("generate adapter passes overlay path strings and yesDestructive to runGenerate", async () => {
+	it("generate adapter passes overlay objects and yesDestructive to runGenerate", async () => {
 		const { root, cleanup } = await createTempWorkspace();
 		try {
 			let generate: WipDevGenerate | undefined;
@@ -134,25 +132,33 @@ describe("schemaKitDev schema-kit:answer protocol", () => {
 			const configure = plugin.configureServer as (server: ViteDevServer) => void;
 			configure(fakeDevServer({ on, root }));
 
-			await wsHandlers.get(SCHEMA_KIT_ANSWER_EVENT)?.({
+			const payload = {
 				hints: { collections: { posts: "articles" } },
 				approvedImpact: [{ collection: "drafts", maxNonEmptyValues: 2 }],
-			} satisfies SchemaKitAnswerPayload);
+			} satisfies SchemaKitAnswerPayload;
+
+			await wsHandlers.get(SCHEMA_KIT_ANSWER_EVENT)?.(payload);
 
 			expect(generate).toBeTypeOf("function");
 			if (typeof generate !== "function") {
 				throw new Error("expected generate callback");
 			}
 
-			const expectedOverlay = await resolveOverlayGenerateInputs(root);
 			await generate({ root, wip: true, targetSnapshot: emptySnap });
 
 			expect(runGenerate).toHaveBeenCalledWith({
 				root,
 				wip: true,
 				targetSnapshot: emptySnap,
-				...expectedOverlay,
+				hints: payload.hints,
+				approvedImpact: payload.approvedImpact,
+				yesDestructive: true,
 			});
+			const call = vi.mocked(runGenerate).mock.calls[0]?.[0];
+			expect(typeof call?.hints).toBe("object");
+			expect(typeof call?.approvedImpact).toBe("object");
+			expect(typeof call?.hints).not.toBe("string");
+			expect(typeof call?.approvedImpact).not.toBe("string");
 		} finally {
 			await cleanup();
 		}
