@@ -1,4 +1,6 @@
-import { join, resolve, sep } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
 	assertValidSchema,
 	buildFromDefinitions,
@@ -10,7 +12,19 @@ import type { Plugin, ViteDevServer } from "vite";
 import { resolvePaths } from "../fs/paths.js";
 import { runGenerate } from "../generate/run-generate.js";
 import { runMigrate } from "../migrate/run-migrate.js";
-import { createWipDevLoop, type WipDevLogger, type WipDevLoop } from "./wip-dev-loop.js";
+import {
+	type OverlayGenerateInputs,
+	resolveOverlayGenerateInputs,
+	SCHEMA_KIT_ANSWER_EVENT,
+	type SchemaKitAnswerPayload,
+	writeOverlayAnswers,
+} from "./overlay-answers.js";
+import {
+	createWipDevLoop,
+	SCHEMA_KIT_STATUS_EVENT,
+	type WipDevLogger,
+	type WipDevLoop,
+} from "./wip-dev-loop.js";
 
 export type SchemaKitDevOptions = {
 	/** Kit root (defaults to Vite `config.root` / cwd). */
@@ -29,6 +43,33 @@ export type SchemaKitDevOptions = {
 };
 
 const PLUGIN_NAME = "emdash-schema-kit-dev";
+
+const STATUS_CHIP_CLIENT_VIRTUAL = "virtual:emdash-schema-kit/status-chip";
+const STATUS_CHIP_CLIENT_RESOLVED = `\0${STATUS_CHIP_CLIENT_VIRTUAL}`;
+
+const STATUS_CHIP_SCRIPT_TAG = `<script type="module" src="/@id/${STATUS_CHIP_CLIENT_VIRTUAL}"></script>`;
+
+function statusChipClientFile(): string {
+	return fileURLToPath(new URL("./status-chip-client.js", import.meta.url));
+}
+
+function sendStatusEvent(server: ViteDevServer, event: unknown): void {
+	const extended = server as ViteDevServer & {
+		hot?: { send?: (event: string, data: unknown) => void };
+		environments?: { client?: { hot?: { send?: (event: string, data: unknown) => void } } };
+	};
+	extended.hot?.send?.(SCHEMA_KIT_STATUS_EVENT, event);
+	extended.environments?.client?.hot?.send?.(SCHEMA_KIT_STATUS_EVENT, event);
+	server.ws.send(SCHEMA_KIT_STATUS_EVENT, event);
+}
+
+/** Inject the status-chip client before `</body>` when missing (Astro SSR skips transformIndexHtml). */
+export function injectStatusChipScript(html: string): string {
+	if (html.includes(STATUS_CHIP_CLIENT_VIRTUAL)) return html;
+	const close = html.lastIndexOf("</body>");
+	if (close === -1) return `${html}${STATUS_CHIP_SCRIPT_TAG}`;
+	return `${html.slice(0, close)}${STATUS_CHIP_SCRIPT_TAG}${html.slice(close)}`;
+}
 
 function toLogger(server: ViteDevServer): WipDevLogger {
 	const viteLogger = server.config.logger;
@@ -73,7 +114,6 @@ async function invalidateSsrEntry(server: ViteDevServer, defsEntry: string): Pro
 	if (mod) {
 		server.moduleGraph.invalidateModule(mod);
 	}
-	// Also clear by file URL variants Vite may have registered.
 	for (const graphMod of server.moduleGraph.urlToModuleMap.values()) {
 		if (graphMod.file && resolve(graphMod.file) === resolve(defsEntry)) {
 			server.moduleGraph.invalidateModule(graphMod);
@@ -102,7 +142,8 @@ async function loadTargetViaSsr(
  * Vite plugin: on schema def changes during `vite`/`astro` serve, rewrite WIP
  * via `runGenerate({ wip: true })` and auto-migrate only when the write is all-safe.
  *
- * Never passes `--yes-destructive` / approved impact. Soft-fails into the Vite logger.
+ * Soft-fails into the Vite logger. Prefer {@link schemaKitAstro} in Astro sites so the
+ * status-chip client is injected (SSR skips transformIndexHtml).
  */
 export function schemaKitDev(options: SchemaKitDevOptions = {}): Plugin {
 	let loop: WipDevLoop | undefined;
@@ -110,10 +151,51 @@ export function schemaKitDev(options: SchemaKitDevOptions = {}): Plugin {
 	return {
 		name: PLUGIN_NAME,
 		apply: "serve",
+		resolveId(id) {
+			if (id === STATUS_CHIP_CLIENT_VIRTUAL || id === STATUS_CHIP_CLIENT_RESOLVED) {
+				return STATUS_CHIP_CLIENT_RESOLVED;
+			}
+		},
+		load(id) {
+			if (id !== STATUS_CHIP_CLIENT_RESOLVED) return;
+			const file = statusChipClientFile();
+			const dir = dirname(file);
+			const source = readFileSync(file, "utf8");
+			// Inline into the virtual module so Vite attaches import.meta.hot here.
+			return source.replaceAll(/from "(\.\/[^"]+)"/g, (_m, rel: string) => {
+				return `from ${JSON.stringify(`/@fs${join(dir, rel)}`)}`;
+			});
+		},
+		transformIndexHtml() {
+			return [
+				{
+					tag: "script",
+					attrs: {
+						type: "module",
+						src: `/@id/${STATUS_CHIP_CLIENT_VIRTUAL}`,
+					},
+					injectTo: "body",
+				},
+			];
+		},
 		configureServer(server) {
+			const clientFile = statusChipClientFile();
+			const serverCfg = server.config as {
+				server?: { fs?: { allow?: string[] } };
+			};
+			if (serverCfg.server) {
+				const fsCfg = serverCfg.server.fs ?? (serverCfg.server.fs = {});
+				fsCfg.allow = [
+					...(fsCfg.allow ?? []),
+					resolve(clientFile, ".."),
+					resolve(clientFile, "../.."),
+				];
+			}
+
 			const root = resolve(options.root ?? server.config.root ?? process.cwd());
 			const paths = resolvePaths(root);
 			const defsEntry = join(paths.schemaDir, "index.ts");
+			let pendingOverlay: OverlayGenerateInputs | undefined;
 
 			const watchTargets = [
 				paths.schemaDir,
@@ -131,18 +213,36 @@ export function schemaKitDev(options: SchemaKitDevOptions = {}): Plugin {
 				...(options.debounceMs !== undefined ? { debounceMs: options.debounceMs } : {}),
 				...(options.enableMigrate !== undefined ? { enableMigrate: options.enableMigrate } : {}),
 				logger: toLogger(server),
+				onStatus: (event) => {
+					sendStatusEvent(server, event);
+				},
 				loadTarget: () => loadTargetViaSsr(server, defsEntry),
-				generate: (input) =>
-					runGenerate({
+				generate: async (input) => {
+					const overlay = pendingOverlay ?? (await resolveOverlayGenerateInputs(input.root));
+					pendingOverlay = undefined;
+					return runGenerate({
 						root: input.root,
 						wip: true,
 						targetSnapshot: input.targetSnapshot,
-					}),
+						...overlay,
+					});
+				},
 				migrate: (input) =>
 					runMigrate({
 						environment: input.environment,
 						root: input.root,
 					}),
+			});
+
+			server.ws.on(SCHEMA_KIT_ANSWER_EVENT, async (data: SchemaKitAnswerPayload) => {
+				try {
+					const pending = await writeOverlayAnswers(root, data ?? {});
+					pendingOverlay = pending;
+					loop?.notify();
+				} catch (err) {
+					const message = err instanceof Error ? err.message : String(err);
+					server.config.logger.error(`[schema-kit] failed to persist answer: ${message}`);
+				}
 			});
 
 			const onFsEvent = (file: string) => {
@@ -164,6 +264,35 @@ export function schemaKitDev(options: SchemaKitDevOptions = {}): Plugin {
 				loop?.dispose();
 				loop = undefined;
 			});
+
+			return () => {
+				server.middlewares.use((_req, res, next) => {
+					const end = res.end.bind(res);
+					res.end = ((chunk?: unknown, encoding?: unknown, cb?: unknown) => {
+						const typeHeader = String(res.getHeader("content-type") ?? "");
+						if (typeof chunk === "string" && typeHeader.includes("text/html")) {
+							const injected = injectStatusChipScript(chunk);
+							if (injected !== chunk && !res.headersSent) {
+								res.setHeader("content-length", Buffer.byteLength(injected));
+							}
+							return end(injected as never, encoding as never, cb as never);
+						}
+						if (Buffer.isBuffer(chunk) && typeHeader.includes("text/html")) {
+							const asText = chunk.toString("utf8");
+							const injected = injectStatusChipScript(asText);
+							if (injected !== asText) {
+								const buf = Buffer.from(injected, "utf8");
+								if (!res.headersSent) {
+									res.setHeader("content-length", buf.byteLength);
+								}
+								return end(buf as never, encoding as never, cb as never);
+							}
+						}
+						return end(chunk as never, encoding as never, cb as never);
+					}) as typeof res.end;
+					next();
+				});
+			};
 		},
 	};
 }

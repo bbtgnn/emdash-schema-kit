@@ -133,6 +133,40 @@ describe("planMigrationGenerate", () => {
 		expect(result.migration.deferredContract?.length).toBeGreaterThan(0);
 	});
 
+	it("blocks rename ambiguity with structured pending renames", () => {
+		const from = postsSnapshot();
+		const to = buildSnapshot(
+			normalizeSchema(
+				defineSchema({
+					collections: [
+						defineCollection({
+							slug: "posts",
+							label: "Posts",
+							fields: [defineField({ slug: "headline", label: "Headline", type: "string" })],
+						}),
+					],
+				}),
+			),
+		);
+		const result = planMigrationGenerate({
+			from,
+			to,
+			migrationId: "20260101000000_rename",
+		});
+		expect(result.status).toBe("blocked");
+		if (result.status !== "blocked") return;
+		expect(result.pending).toEqual({
+			renames: [
+				{
+					kind: "field",
+					collectionSlug: "posts",
+					deletedSlug: "title",
+					createdSlug: "headline",
+				},
+			],
+		});
+	});
+
 	it("blocks destructive without confirmation flags", () => {
 		const from = postsSnapshot({ withDrop: true });
 		const to = postsSnapshot();
@@ -144,6 +178,22 @@ describe("planMigrationGenerate", () => {
 		expect(result.status).toBe("blocked");
 		if (result.status !== "blocked") return;
 		expect(result.messages[0]).toMatch(/--yes-destructive/);
+		expect(result.pending).toEqual({
+			destructive: [{ op: "deleteField", collection: "posts", field: "drop" }],
+		});
+	});
+
+	it("omits pending on non-decision blocks", () => {
+		const from = postsSnapshot({ titleRequired: false });
+		const to = postsSnapshot({ titleRequired: true });
+		const result = planMigrationGenerate({
+			from,
+			to,
+			migrationId: "20260101000000_needs_no_pending",
+		});
+		expect(result.status).toBe("blocked");
+		if (result.status !== "blocked") return;
+		expect(result.pending).toBeUndefined();
 	});
 
 	it("returns ready destructive migration when confirmed", () => {

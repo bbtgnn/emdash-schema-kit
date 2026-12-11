@@ -61,6 +61,13 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Install Playwright Chromium
+        working-directory: packages/cli
+        run: pnpm exec playwright install chromium --with-deps
+
+      - name: Vite overlay Playwright e2e
+        run: pnpm test:vite-e2e
+
       - name: Plugin validate
         run: pnpm --filter @bbtgnn/emdash-schema-kit-plugin validate
 

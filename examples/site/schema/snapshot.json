@@ -1,0 +1,192 @@
+{
+  "format": "emdash-schema-kit.snapshot",
+  "formatVersion": 1,
+  "collections": [
+    {
+      "slug": "pages",
+      "label": "Pages",
+      "labelSingular": "Page",
+      "description": null,
+      "icon": null,
+      "supports": [
+        "drafts",
+        "revisions",
+        "preview",
+        "search",
+        "seo"
+      ],
+      "routable": true,
+      "urlPattern": "/{slug}",
+      "hidden": false,
+      "group": null,
+      "sortOrder": null,
+      "titleField": null,
+      "dateField": null,
+      "commentsEnabled": null,
+      "editLocking": true,
+      "admin": null,
+      "fields": [
+        {
+          "slug": "title",
+          "label": "Title",
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "searchable": true,
+          "indexed": false,
+          "translatable": true,
+          "sortOrder": 0,
+          "defaultValue": null,
+          "validation": null,
+          "options": null,
+          "widget": null
+        },
+        {
+          "slug": "content",
+          "label": "Content",
+          "type": "portableText",
+          "required": false,
+          "unique": false,
+          "searchable": true,
+          "indexed": false,
+          "translatable": true,
+          "sortOrder": 1,
+          "defaultValue": null,
+          "validation": null,
+          "options": null,
+          "widget": null
+        }
+      ]
+    },
+    {
+      "slug": "posts",
+      "label": "Posts",
+      "labelSingular": "Post",
+      "description": null,
+      "icon": null,
+      "supports": [
+        "drafts",
+        "revisions",
+        "preview",
+        "search",
+        "seo"
+      ],
+      "routable": true,
+      "urlPattern": "/posts/{slug}",
+      "hidden": false,
+      "group": null,
+      "sortOrder": null,
+      "titleField": null,
+      "dateField": null,
+      "commentsEnabled": null,
+      "editLocking": true,
+      "admin": null,
+      "fields": [
+        {
+          "slug": "title",
+          "label": "Title",
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "searchable": true,
+          "indexed": false,
+          "translatable": true,
+          "sortOrder": 0,
+          "defaultValue": null,
+          "validation": null,
+          "options": null,
+          "widget": null
+        },
+        {
+          "slug": "featured_image",
+          "label": "Featured Image",
+          "type": "image",
+          "required": false,
+          "unique": false,
+          "searchable": false,
+          "indexed": false,
+          "translatable": true,
+          "sortOrder": 1,
+          "defaultValue": null,
+          "validation": null,
+          "options": null,
+          "widget": null
+        },
+        {
+          "slug": "content",
+          "label": "Content",
+          "type": "portableText",
+          "required": false,
+          "unique": false,
+          "searchable": true,
+          "indexed": false,
+          "translatable": true,
+          "sortOrder": 2,
+          "defaultValue": null,
+          "validation": null,
+          "options": null,
+          "widget": null
+        },
+        {
+          "slug": "excerpt",
+          "label": "Excerpt",
+          "type": "text",
+          "required": false,
+          "unique": false,
+          "searchable": false,
+          "indexed": false,
+          "translatable": true,
+          "sortOrder": 3,
+          "defaultValue": null,
+          "validation": null,
+          "options": null,
+          "widget": null
+        }
+      ]
+    }
+  ],
+  "blockTypes": [],
+  "relations": [],
+  "menus": [
+    {
+      "name": "primary",
+      "label": "Primary Navigation",
+      "items": [
+        {
+          "type": "custom",
+          "label": "Home",
+          "url": "/",
+          "ref": null,
+          "collection": null,
+          "target": null,
+          "titleAttr": null,
+          "cssClasses": null,
+          "children": []
+        },
+        {
+          "type": "custom",
+          "label": "Posts",
+          "url": "/posts",
+          "ref": null,
+          "collection": null,
+          "target": null,
+          "titleAttr": null,
+          "cssClasses": null,
+          "children": []
+        },
+        {
+          "type": "custom",
+          "label": "About",
+          "url": "/about",
+          "ref": null,
+          "collection": null,
+          "target": null,
+          "titleAttr": null,
+          "cssClasses": null,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "checksum": "sha256:d64e55b411bd2bc746f6cb598cf296366097899c122019b8548b8033032363a2"
+}

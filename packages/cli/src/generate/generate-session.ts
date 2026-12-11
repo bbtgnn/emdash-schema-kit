@@ -32,7 +32,7 @@ import {
 } from "./backfill-flags.js";
 import type { ApprovedImpactInput } from "./confirm-destructive.js";
 import { type GenerateHints, parseHints } from "./hints.js";
-import { planMigrationGenerate } from "./migration-planner.js";
+import { type GeneratePending, planMigrationGenerate } from "./migration-planner.js";
 import { writeMigrationArtifacts } from "./migration-writer.js";
 
 const WIP_PRESENT_PLAIN_GENERATE =
@@ -49,7 +49,9 @@ export type GenerateResult =
 			message?: string;
 			deferredMigrateBlocks?: DeferredMigrateBlocksNote[];
 	  }
-	| { ok: false; status: "blocked"; messages: string[] };
+	| { ok: false; status: "blocked"; messages: string[]; pending?: GeneratePending };
+
+export type { GeneratePending, GeneratePendingDestructive } from "./migration-planner.js";
 
 /**
  * Session options for {@link GenerateSession}. Production callers (`runGenerate`) supply these.
@@ -310,7 +312,12 @@ async function generateWithSession(
 		return { ok: true, status: "noop", message: plan.message };
 	}
 	if (plan.status === "blocked") {
-		return { ok: false, status: "blocked", messages: plan.messages };
+		return {
+			ok: false,
+			status: "blocked",
+			messages: plan.messages,
+			...(plan.pending !== undefined ? { pending: plan.pending } : {}),
+		};
 	}
 
 	await writeMigrationArtifacts({ paths, plan, seedExtras: extras });

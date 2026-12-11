@@ -1,6 +1,18 @@
 import type { SnapshotDocument } from "@bbtgnn/emdash-schema-kit-core";
 import type { GenerateResult } from "../generate/run-generate.js";
 import type { MigrateResult } from "../migrate/run-migrate.js";
+import {
+	SCHEMA_KIT_STATUS_EVENT,
+	type SchemaKitStatusEvent,
+} from "./overlay-protocol.js";
+
+export {
+	SCHEMA_KIT_STATUS_EVENT,
+	type SchemaKitStatus,
+	type SchemaKitStatusEvent,
+	type SchemaKitStatusPhase,
+	type SchemaKitStatusReason,
+} from "./overlay-protocol.js";
 
 export type WipDevLogger = {
 	info: (msg: string) => void;
@@ -28,6 +40,8 @@ export type WipDevLoopOptions = {
 	generate: WipDevGenerate;
 	migrate: WipDevMigrate;
 	logger: WipDevLogger;
+	/** Structured status for overlays / HMR; logger remains authoritative for the terminal. */
+	onStatus?: (event: SchemaKitStatusEvent) => void;
 	/** Test hook: injectable clock (ms). */
 	now?: () => number;
 	/** Test hook: injectable timers. */
@@ -46,11 +60,10 @@ export type WipDevLoop = {
 
 const LOG_PREFIX = "[schema-kit]";
 
-const DESTRUCTIVE_HINT = /yes-destructive|approved-impact|Destructive changes detected/i;
-
 /**
  * Debounced, single-flight WIP generate → conditional migrate loop.
- * Never passes destructive confirm flags. Migrate runs only on all-safe `written`.
+ * Destructive / hint inputs are the caller's concern (e.g. overlay files in schemaKitDev).
+ * Migrate runs only on all-safe `written`.
  */
 export function createWipDevLoop(options: WipDevLoopOptions): WipDevLoop {
 	const root = options.root;
@@ -60,12 +73,16 @@ export function createWipDevLoop(options: WipDevLoopOptions): WipDevLoop {
 	const now = options.now ?? Date.now;
 	const setTimeoutFn = options.setTimeoutFn ?? setTimeout;
 	const clearTimeoutFn = options.clearTimeoutFn ?? clearTimeout;
-	const { loadTarget, generate, migrate, logger } = options;
+	const { loadTarget, generate, migrate, logger, onStatus } = options;
 
 	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 	let inFlight: Promise<void> | undefined;
 	let trailing = false;
 	let disposed = false;
+
+	function emitStatus(event: Omit<SchemaKitStatusEvent, "type">): void {
+		onStatus?.({ type: SCHEMA_KIT_STATUS_EVENT, ...event });
+	}
 
 	function clearDebounce(): void {
 		if (debounceTimer !== undefined) {
@@ -82,8 +99,19 @@ export function createWipDevLoop(options: WipDevLoopOptions): WipDevLoop {
 			if (result.ok && result.status === "written") {
 				const id = result.migrationId ? ` (${result.migrationId})` : "";
 				logger.info(`${LOG_PREFIX} WIP generate written${id}`);
+				emitStatus({
+					phase: "generate",
+					status: "written",
+					...(result.migrationId !== undefined ? { migrationId: result.migrationId } : {}),
+				});
 				if (!enableMigrate) {
 					logger.info(`${LOG_PREFIX} migrate skipped (enableMigrate: false)`);
+					emitStatus({
+						phase: "migrate",
+						status: "skipped",
+						reason: "enableMigrate",
+						message: "enableMigrate: false",
+					});
 					return;
 				}
 				try {
@@ -97,6 +125,11 @@ export function createWipDevLoop(options: WipDevLoopOptions): WipDevLoop {
 						for (const msg of migrateResult.messages) {
 							logger.info(`${LOG_PREFIX} ${msg}`);
 						}
+						emitStatus({
+							phase: "migrate",
+							status: migrateResult.status,
+							appliedMigrationIds: migrateResult.appliedMigrationIds,
+						});
 					} else {
 						logger.warn(
 							`${LOG_PREFIX} migrate failed (${migrateResult.code}): ${migrateResult.message}`,
@@ -104,10 +137,21 @@ export function createWipDevLoop(options: WipDevLoopOptions): WipDevLoop {
 						for (const msg of migrateResult.messages) {
 							logger.warn(`${LOG_PREFIX} ${msg}`);
 						}
+						emitStatus({
+							phase: "migrate",
+							status: "failed",
+							message: `${migrateResult.code}: ${migrateResult.message}`,
+						});
 					}
 				} catch (err) {
 					const message = err instanceof Error ? err.message : String(err);
 					logger.warn(`${LOG_PREFIX} migrate threw: ${message}`);
+					emitStatus({
+						phase: "migrate",
+						status: "failed",
+						reason: "threw",
+						message,
+					});
 				}
 				return;
 			}
@@ -116,12 +160,17 @@ export function createWipDevLoop(options: WipDevLoopOptions): WipDevLoop {
 				logger.info(
 					`${LOG_PREFIX} WIP generate noop${result.message ? `: ${result.message}` : ""}`,
 				);
+				emitStatus({
+					phase: "generate",
+					status: "noop",
+					...(result.message !== undefined ? { message: result.message } : {}),
+				});
 				return;
 			}
 
 			if (!result.ok) {
-				const joined = result.messages.join("\n");
-				if (DESTRUCTIVE_HINT.test(joined)) {
+				const destructive = (result.pending?.destructive?.length ?? 0) > 0;
+				if (destructive) {
 					logger.warn(
 						`${LOG_PREFIX} Destructive schema change blocked — migrate skipped. ` +
 							`Confirm with \`schema-kit generate --wip --yes-destructive --approved-impact …\` ` +
@@ -133,10 +182,23 @@ export function createWipDevLoop(options: WipDevLoopOptions): WipDevLoop {
 				for (const msg of result.messages) {
 					logger.warn(`${LOG_PREFIX} ${msg}`);
 				}
+				emitStatus({
+					phase: "generate",
+					status: "blocked",
+					reason: destructive ? "destructive" : "blocked",
+					...(result.messages[0] !== undefined ? { message: result.messages[0] } : {}),
+					...(result.pending !== undefined ? { pending: result.pending } : {}),
+				});
 			}
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			logger.error(`${LOG_PREFIX} WIP loop error: ${message}`);
+			emitStatus({
+				phase: "generate",
+				status: "error",
+				reason: "threw",
+				message,
+			});
 		}
 	}
 

@@ -39,7 +39,7 @@ Note: EmDash 1.6.0 requires auth for `/_emdash/api/openapi.json` (session cookie
 
 ## Schema hot reload (WIP)
 
-`astro.config.mjs` registers `schemaKitDev` from `@bbtgnn/emdash-schema-kit/vite` under `vite.plugins`. While `pnpm dev` runs, edits under `schema/` trigger `generate --wip` and, when the change is all-safe, `migrate --env local`.
+`astro.config.mjs` registers `schemaKitAstro` from `@bbtgnn/emdash-schema-kit/vite` under `integrations` (Vite WIP loop + status-chip inject). While `pnpm dev` runs, edits under `schema/` trigger `generate --wip` and, when the change is all-safe, `migrate --env local`.
 
 Set credentials in the dev shell (same as schema-kit CLI):
 
